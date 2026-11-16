@@ -44,16 +44,15 @@ export default defineConfig({
     registerType: 'autoUpdate',
     includeAssets: ['images/notebook/*', 'pdf.worker.min.*'],
     manifest: {
-      name: 'Rankify PDF2CBT',
-      short_name: 'Rankify',
+      name: 'Examinx PDF2CBT',
+      short_name: 'Examinx',
       description: 'Any PDF → real CBT exam. Offline capable.',
       theme_color: '#2F5FE0',
       background_color: '#FBF8F1',
       display: 'standalone',
       start_url: '/',
       icons: [
-        { src: '/images/notebook/tape-washi.webp', sizes: '192x192', type: 'image/webp' },
-        { src: '/images/notebook/tape-washi.webp', sizes: '512x512', type: 'image/webp', purpose: 'any maskable' }
+        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }
       ]
     },
     workbox: {

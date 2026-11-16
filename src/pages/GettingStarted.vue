@@ -8,7 +8,7 @@ import { SplitText } from 'gsap/SplitText'
 import { t } from '@/lib/i18n'
 
 gsap.registerPlugin(ScrollTrigger, SplitText)
-useHead(() => ({ title: t("gs.docTitle") + " — Rankify PDF2CBT" }))
+useHead(() => ({ title: t("gs.docTitle") + " — Examinx PDF2CBT" }))
 
 let ctx: gsap.Context | null = null
 
@@ -55,7 +55,7 @@ onBeforeUnmount(() => { ctx?.revert() })
       <div class="gs-card mt-6 rounded-2xl overflow-hidden bg-white ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] p-4 lg:p-5">
         <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3 text-center">▶ watch tutorial — 60s walkthrough</div>
         <div class="relative rounded-xl overflow-hidden bg-ink aspect-video">
-          <iframe class="absolute inset-0 w-full h-full" src="https://www.youtube.com/embed/VQVJe_dz6AQ" title="Rankify PDF2CBT Tutorial" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
+          <iframe class="absolute inset-0 w-full h-full" src="https://www.youtube.com/embed/VQVJe_dz6AQ" title="Examinx PDF2CBT Tutorial" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
         </div>
         <div class="mt-3 flex flex-wrap justify-center gap-2">
           <a href="https://www.youtube.com/watch?v=VQVJe_dz6AQ" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-redmargin hover:underline">Open on YouTube ↗</a>

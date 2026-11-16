@@ -25,40 +25,85 @@ function stripFences(s: string): string {
   return t
 }
 
+function escapeUnescapedBackslashesInJsonStrings(input: string): string {
+  const jsonControlEscapes = new Set(["b", "f", "n", "r", "t"])
+  const latexControlEscapeCommands = new Set([
+    "bar", "begin", "beta", "big", "boldsymbol", "frac", "flat", "forall",
+    "nabla", "neq", "not", "notin", "nu", "rangle", "rceil", "ref", "right",
+    "rightarrow", "rho", "rm", "tan", "tanh", "text", "textbf", "textit",
+    "textrm", "tfrac", "theta", "therefore", "times", "to", "top",
+  ])
+  let output = ""
+  let insideString = false
+
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i]
+    if (!insideString) {
+      output += char
+      if (char === '"') insideString = true
+      continue
+    }
+    if (char === '"') {
+      output += char
+      insideString = false
+      continue
+    }
+    if (char !== "\\") {
+      output += char
+      continue
+    }
+
+    const next = input[i + 1]
+    const unicodeEscape = next === "u" && /^[\da-f]{4}$/i.test(input.slice(i + 2, i + 6))
+    if (next && (next === "\\" || next === '"' || next === "/" || unicodeEscape)) {
+      output += input.slice(i, unicodeEscape ? i + 6 : i + 2)
+      i += unicodeEscape ? 5 : 1
+      continue
+    }
+
+    const command = input.slice(i + 1).match(/^[A-Za-z]+/)?.[0]
+    if (
+      next &&
+      jsonControlEscapes.has(next) &&
+      (!command || !latexControlEscapeCommands.has(command))
+    ) {
+      output += `\\${next}`
+      i++
+      continue
+    }
+
+    output += "\\\\"
+  }
+
+  return output
+}
+
 export function parsePastedJSON(raw: string): ParseResult {
   const stripped = stripFences(raw)
+  const escaped = escapeUnescapedBackslashesInJsonStrings(stripped)
   let json: unknown
   try {
-    json = JSON.parse(stripped)
+    json = JSON.parse(escaped)
   } catch {
     // LLM output often has trailing commas / single quotes / smart quotes / truncation — repair then retry
     try {
-      json = JSON.parse(jsonrepair(stripped))
+      json = JSON.parse(jsonrepair(escaped))
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e)
       return { ok: false, error: `Invalid JSON: ${msg}` }
     }
   }
 
-  // Support both {questions:[]} and full UniversalPaper {meta, sections, questions}
-  // Normalize to UniversalPaper
+  // Support UniversalPaper, {questions:[]}, and raw question arrays.
   let paper: UniversalPaper
   if (isUniversalPaper(json)) {
     paper = json
+  } else if (isQuestionArray(json)) {
+    paper = createPastedPaper(json)
   } else if (isQuestionsArray(json)) {
-    const qs = (json as { questions: unknown[] }).questions as UniversalPaper["questions"]
-    paper = {
-      meta: {
-        title: "Pasted Test",
-        durationMinutes: 180,
-        totalQuestions: qs.length,
-        createdAt: new Date().toISOString(),
-      },
-      sections: [],
-      questions: qs as UniversalPaper["questions"],
-    }
+    paper = createPastedPaper(json.questions)
   } else {
-    return { ok: false, error: "JSON must be {meta,sections,questions} or {questions:[]}" }
+    return { ok: false, error: "JSON must be {meta,sections,questions}, {questions:[]}, or an array of question objects" }
   }
 
   // normalize — options single-line, text preserve math
@@ -98,10 +143,30 @@ export function parsePastedJSON(raw: string): ParseResult {
 }
 
 function isUniversalPaper(v: unknown): v is UniversalPaper {
-  return !!v && typeof v === "object" && "questions" in (v as Record<string, unknown>) && "meta" in (v as Record<string, unknown>)
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false
+  const paper = v as Record<string, unknown>
+  return !!paper.meta && typeof paper.meta === "object" && Array.isArray(paper.sections) && isQuestionArray(paper.questions)
 }
-function isQuestionsArray(v: unknown): v is { questions: unknown[] } {
-  return !!v && typeof v === "object" && Array.isArray((v as Record<string, unknown>).questions) && !("meta" in (v as Record<string, unknown>))
+function isQuestionsArray(v: unknown): v is { questions: UniversalPaper["questions"] } {
+  if (!v || typeof v !== "object" || Array.isArray(v) || "meta" in v) return false
+  return isQuestionArray((v as Record<string, unknown>).questions)
+}
+function isQuestionArray(v: unknown): v is UniversalPaper["questions"] {
+  return Array.isArray(v) && v.every((q) =>
+    !!q && typeof q === "object" && !Array.isArray(q) && typeof (q as Record<string, unknown>).text === "string",
+  )
+}
+function createPastedPaper(questions: UniversalPaper["questions"]): UniversalPaper {
+  return {
+    meta: {
+      title: "Pasted Test",
+      durationMinutes: 180,
+      totalQuestions: questions.length,
+      createdAt: new Date().toISOString(),
+    },
+    sections: [],
+    questions,
+  }
 }
 
 // For paste URL fetch (GEM share link)

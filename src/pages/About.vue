@@ -8,7 +8,7 @@ import { SplitText } from 'gsap/SplitText'
 import { t } from '@/lib/i18n'
 
 gsap.registerPlugin(ScrollTrigger, SplitText)
-useHead(() => ({ title: t("about.docTitle") + " — Rankify PDF2CBT" }))
+useHead(() => ({ title: t("about.docTitle") + " — Examinx PDF2CBT" }))
 
 let ctx: gsap.Context | null = null
 

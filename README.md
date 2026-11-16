@@ -1,6 +1,6 @@
 ﻿<div align="center">
 
-<img src="public/readme-bg.webp" alt="Rankify Background" width="100%" style="border-radius: 20px;" />
+<img src="public/readme-bg.webp" alt="Examinx Background" width="100%" style="border-radius: 20px;" />
 
 <br>
 
@@ -15,7 +15,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Web_Light-00DC82?style=for-the-badge&logo=vite&logoColor=white)](https://rankify-pdf2cbt.vercel.app)
 [![License](https://img.shields.io/badge/License-PolyForm--Noncommercial-4a4a4a?style=for-the-badge)](https://polyformproject.org/licenses/noncommercial/1.0.0)
 
-<a href="https://www.producthunt.com/products/rankify-2?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-rankify-3" target="_blank" rel="noopener noreferrer"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1232134&theme=light" alt="Rankify - Any question-paper PDF becomes a real CBT in your browser | Product Hunt" style="width: 250px; height: 54px;" width="250" height="54" /></a>
+<a href="https://www.producthunt.com/products/rankify-2?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-rankify-3" target="_blank" rel="noopener noreferrer"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1232134&theme=light" alt="Examinx - Any question-paper PDF becomes a real CBT in your browser | Product Hunt" style="width: 250px; height: 54px;" width="250" height="54" /></a>
 
 <p align="center">
   <a href="#-quick-start">
@@ -38,7 +38,7 @@
 
 <br>
 
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Fire.png" alt="Fire" width="35" height="35" /> Why Rankify PDF2CBT Light?
+## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Fire.png" alt="Fire" width="35" height="35" /> Why Examinx PDF2CBT Light?
 
 <div align="center">
 
@@ -53,7 +53,7 @@
 </td>
 <td width="50%" align="center">
 <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Laptop.png" alt="Laptop" width="80" height="80" />
-<h3>✅ Rankify Fast Way</h3>
+<h3>✅ Examinx Fast Way</h3>
 <p>GEM JSON paste<br>Manual crop per Q<br>Instant CBT + results<br>Light & universal</p>
 </td>
 </tr>
@@ -524,7 +524,7 @@ pnpm build                     # 2305 modules, PWA 109 precache, 121k CSS — ke
 
 <br>
 
-<img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&size=32&duration=2800&pause=2000&color=7c3aed&center=true&vCenter=true&width=940&lines=MADE+BY+NAMAN;BUILT+FOR+EVERY+EXAM;UNIVERSAL+EXAM+READYs" alt="Typing SVG" style="max-width: 100%;" />
+<img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&size=32&duration=2800&pause=2000&color=7c3aed&center=true&vCenter=true&width=940&lines=MADE+BY+PRIYANSHU;BUILT+FOR+EVERY+EXAM;UNIVERSAL+EXAM+READYs" alt="Typing SVG" style="max-width: 100%;" />
 
 <br><br>
 

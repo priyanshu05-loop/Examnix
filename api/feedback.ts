@@ -21,7 +21,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const path = String(body.path ?? "").slice(0, 200)
   if (!text && !mood && !hardest) return res.status(400).json({ error: "empty" })
 
-  const payload = `📝 Rankify feedback\nMood: ${mood || "-"} · Hardest: ${hardest || "-"} · Exam: ${exam || "-"} · NPS:${nps || "-"} · Path:${path}\n${text}`.slice(0, 3500)
+  const payload = `📝 Examinx feedback\nMood: ${mood || "-"} · Hardest: ${hardest || "-"} · Exam: ${exam || "-"} · NPS:${nps || "-"} · Path:${path}\n${text}`.slice(0, 3500)
 
   const webhook = process.env.FEEDBACK_WEBHOOK_URL?.trim()
   const tgToken = process.env.FEEDBACK_TELEGRAM_BOT_TOKEN?.trim()

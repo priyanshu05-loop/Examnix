@@ -57,6 +57,62 @@ const tinyFontClass = computed(() => {
   return m[fontLevel.value] || m[1]
 })
 const isFullscreen = ref(false)
+const violationCount = ref(0)
+const violations = ref<{ reason: string; at: string }[]>([])
+const warningOpen = ref(false)
+const submitted = ref(false)
+let focusIncident = false
+const MAX_WARNINGS = 2
+const MAX_VIOLATIONS = MAX_WARNINGS + 1
+const CUSTOM_TONE_URL = `${import.meta.env.BASE_URL}audio/third-interruption.mp3`
+let audioContext: AudioContext | null = null
+const warningMessage = computed(() =>
+  t("test.security.warningText").replace("{{count}}", String(violationCount.value)),
+)
+
+function primeAudio() {
+  try {
+    audioContext ??= new AudioContext()
+    if (audioContext.state === "suspended") {
+      void audioContext.resume().catch((error: unknown) => {
+        console.warn("Unable to enable the test alert sound.", error)
+      })
+    }
+  } catch (error) {
+    console.warn("Web Audio is unavailable for the test alert sound.", error)
+  }
+}
+function playFallbackTone() {
+  if (!audioContext) {
+    console.warn("The test alert tone could not be played because audio is unavailable.")
+    return
+  }
+  try {
+    const oscillator = audioContext.createOscillator()
+    const gain = audioContext.createGain()
+    const startAt = audioContext.currentTime
+    oscillator.type = "sine"
+    oscillator.frequency.value = 880
+    gain.gain.setValueAtTime(0.0001, startAt)
+    gain.gain.exponentialRampToValueAtTime(0.2, startAt + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.35)
+    oscillator.connect(gain)
+    gain.connect(audioContext.destination)
+    oscillator.start(startAt)
+    oscillator.stop(startAt + 0.36)
+  } catch (error) {
+    console.warn("Unable to play the built-in test alert tone.", error)
+  }
+}
+function playViolationTone() {
+  const audio = new Audio(CUSTOM_TONE_URL)
+  audio.volume = 0.8
+  void audio.play().catch((error: unknown) => {
+    console.warn("Custom test alert audio could not be played; using the built-in tone.", error)
+    playFallbackTone()
+  })
+}
+
 function toggleFullscreen() {
   const el = document.getElementById("test-root")
   if (!el) return
@@ -64,8 +120,41 @@ function toggleFullscreen() {
   else document.exitFullscreen?.()
 }
 function onFsChange() { isFullscreen.value = !!document.fullscreenElement }
-onMounted(() => { document.addEventListener("fullscreenchange", onFsChange) })
-onBeforeUnmount(() => { document.removeEventListener("fullscreenchange", onFsChange) })
+function recordViolation(reason: string) {
+  if (submitted.value || focusIncident) return
+  focusIncident = true
+  violationCount.value += 1
+  violations.value.push({ reason, at: new Date().toISOString() })
+  if (violationCount.value >= MAX_VIOLATIONS) {
+    playViolationTone()
+    submit("violation_limit")
+    return
+  }
+  warningOpen.value = true
+}
+function onVisibilityChange() {
+  if (document.visibilityState === "hidden") recordViolation("page_hidden")
+  else focusIncident = false
+}
+function onWindowBlur() {
+  if (document.visibilityState !== "hidden") recordViolation("window_blurred")
+}
+function onWindowFocus() {
+  if (document.visibilityState !== "hidden") focusIncident = false
+}
+onMounted(() => {
+  document.addEventListener("fullscreenchange", onFsChange)
+  window.addEventListener("pointerdown", primeAudio)
+  window.addEventListener("keydown", primeAudio)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener("fullscreenchange", onFsChange)
+  document.removeEventListener("visibilitychange", onVisibilityChange)
+  window.removeEventListener("blur", onWindowBlur)
+  window.removeEventListener("focus", onWindowFocus)
+  window.removeEventListener("pointerdown", primeAudio)
+  window.removeEventListener("keydown", primeAudio)
+})
 
 const practiceFeedback = computed(() => {
   if (!practiceMode.value || !q.value) return null
@@ -126,9 +215,13 @@ onMounted(async () => {
     if (rec) paper.value = rec.paper
   }
   if (!paper.value) return
+  if (!paper.value.questions.length) return
   // restore bookmarks
   try { bookmarks.value = JSON.parse(localStorage.getItem("rpdf2cbt-bookmarks") || "{}") } catch { bookmarks.value = {} }
   timeLeft.value = paper.value.meta.durationMinutes * 60
+  document.addEventListener("visibilitychange", onVisibilityChange)
+  window.addEventListener("blur", onWindowBlur)
+  window.addEventListener("focus", onWindowFocus)
   paper.value.questions.forEach((qq) => {
     if (!status.value[qq.id]) status.value[qq.id] = "notVisited"
     if (timeSpent.value[qq.id] == null) timeSpent.value[qq.id] = 0
@@ -136,8 +229,12 @@ onMounted(async () => {
   status.value[paper.value.questions[0].id] = "notAnswered"
   startQTimer(paper.value.questions[0].id)
   timer = window.setInterval(() => {
-    if (!practiceMode.value && timeLeft.value > 0) {
-      timeLeft.value -= 1
+    if (!practiceMode.value) {
+      if (timeLeft.value > 1) timeLeft.value -= 1
+      else {
+        timeLeft.value = 0
+        submit("time_expired")
+      }
     }
     // also accumulate per-q (1s granularity) even in practice for analytics
     if (activeQId) timeSpent.value[activeQId] = (timeSpent.value[activeQId] || 0) + 1
@@ -287,8 +384,11 @@ const practiceCounts = computed(() => {
   return { correct, wrong }
 })
 
-function submit() {
-  if (!paper.value) return
+function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual") {
+  if (!paper.value || submitted.value) return
+  submitted.value = true
+  warningOpen.value = false
+  if (timer) clearInterval(timer)
   flushQTimer()
   // 9. streak — local daily
   try {
@@ -311,6 +411,12 @@ function submit() {
     timeLeft: timeLeft.value,
     timeSpent: { ...timeSpent.value },
     bookmarks: { ...bookmarks.value },
+    security: {
+      autoSubmitted: reason !== "manual",
+      reason,
+      violationCount: violationCount.value,
+      violations: [...violations.value],
+    },
     createdAt: Date.now(),
   }
   localStorage.setItem("rpdf2cbt-last-result", JSON.stringify(result))
@@ -362,6 +468,16 @@ watch(timeLeft, (val) => {
     </div>
   </div>
   <div id="test-root" v-else class="min-h-screen lg:h-screen lg:overflow-hidden bg-paper flex flex-col text-ink">
+    <div v-if="warningOpen" class="fixed inset-0 z-[100] grid place-items-center bg-ink/60 px-4 py-6" role="alertdialog" aria-modal="true" aria-labelledby="security-warning-title">
+      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-redmargin/10 text-xl text-redmargin">!</div>
+        <h2 id="security-warning-title" class="font-display text-xl font-extrabold">{{ t('test.security.warningTitle') }}</h2>
+        <p class="mt-2 text-sm leading-relaxed text-ink/70">{{ warningMessage }}</p>
+        <p class="mt-3 rounded-lg bg-paper px-3 py-2 text-sm font-bold">{{ t('test.security.warningCount') }} {{ violationCount }} / {{ MAX_WARNINGS }}</p>
+        <p class="mt-3 text-xs leading-relaxed text-ink/50">{{ t('test.security.limitation') }}</p>
+        <button class="mt-5 min-h-[44px] w-full rounded-xl bg-pen px-4 py-2.5 text-sm font-bold text-white" @click="warningOpen = false">{{ t('test.security.continue') }}</button>
+      </div>
+    </div>
     <!-- exam header -->
     <div class="bg-white/90 backdrop-blur border-b-2 border-ink/[0.07] px-4 lg:px-5 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30">
       <div class="font-display font-bold flex items-center gap-2.5 tracking-tight min-w-0 flex-1">
@@ -394,7 +510,7 @@ watch(timeLeft, (val) => {
             <button @click="showPresetMenu=false" class="mt-2 w-full py-1.5 text-[11px] text-ink/40 hover:text-ink">Close</button>
           </div>
         </div>
-        <button class="min-h-[40px] px-5 py-2.5 rounded-xl bg-pen hover:bg-pen/90 text-white text-sm font-bold transition-colors" @click="submit">{{ t('test.submit') }}</button>
+        <button class="min-h-[40px] px-5 py-2.5 rounded-xl bg-pen hover:bg-pen/90 text-white text-sm font-bold transition-colors" @click="submit()">{{ t('test.submit') }}</button>
       </div>
     </div>
     <div v-if="showPresetMenu" class="fixed inset-0 z-20" @click="showPresetMenu=false"></div>
@@ -461,7 +577,7 @@ watch(timeLeft, (val) => {
             <button class="min-h-[40px] px-3 lg:px-4 py-2.5 rounded-lg border-2 border-correct/50 text-sm font-bold text-green-700 hover:bg-correct/[0.06] transition-colors break-words" @click="clearResponse">{{ t('test.clearResponse') }}</button>
             <button :disabled="idx===0" @click="go(idx-1)" class="min-h-[40px] ml-auto px-3 lg:px-4 py-2.5 rounded-lg bg-ink/[0.06] text-sm font-bold text-ink/70 hover:bg-ink/[0.1] transition-colors disabled:opacity-40 disabled:pointer-events-none">‹‹ {{ t('test.back') }}</button>
             <button v-if="idx < total-1" @click="saveNext" class="min-h-[40px] px-6 lg:px-8 py-2.5 rounded-lg bg-pen text-white text-sm font-bold transition-transform hover:-translate-y-0.5 break-words">{{ t('test.saveNext') }}</button>
-            <button v-else @click="submit" class="min-h-[40px] px-6 lg:px-8 py-2.5 rounded-lg bg-correct text-white text-sm font-bold break-words">{{ t('test.submitTest') }}</button>
+            <button v-else @click="submit()" class="min-h-[40px] px-6 lg:px-8 py-2.5 rounded-lg bg-correct text-white text-sm font-bold break-words">{{ t('test.submitTest') }}</button>
           </div>
         </div>
       </div>
@@ -497,7 +613,7 @@ watch(timeLeft, (val) => {
 
         <div class="shrink-0 p-4 pt-3 border-t border-ink/[0.08] bg-paper/40">
           <div class="text-[11px] font-mono text-ink/50 mb-2 break-words">{{ counts.answered + counts.markedAnswered }}/{{ total }} {{ t('test.attemptedSuffix') }}</div>
-          <button class="w-full min-h-[44px] py-3 rounded-xl bg-correct text-white text-sm font-extrabold tracking-wide hover:brightness-110 transition-colors" @click="submit">{{ t('test.submit') }}</button>
+          <button class="w-full min-h-[44px] py-3 rounded-xl bg-correct text-white text-sm font-extrabold tracking-wide hover:brightness-110 transition-colors" @click="submit()">{{ t('test.submit') }}</button>
         </div>
       </aside>
     </div>

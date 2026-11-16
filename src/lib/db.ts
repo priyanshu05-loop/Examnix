@@ -46,7 +46,7 @@ export interface ExtractJob {
   updatedAt: number
 }
 
-export class RankifyPDF2CBTDB extends Dexie {
+export class ExaminxPDF2CBTDB extends Dexie {
   papers!: Table<StoredPaper, string>
   results!: Table<Result, number>
   settings!: Table<Settings, string>
@@ -54,6 +54,7 @@ export class RankifyPDF2CBTDB extends Dexie {
   extractJobs!: Table<ExtractJob, string>
 
   constructor() {
+    // Keep the database name so existing user data remains available after rebranding.
     super("RankifyPDF2CBT")
     this.version(1).stores({
       papers: "id",
@@ -76,8 +77,8 @@ export class RankifyPDF2CBTDB extends Dexie {
   }
 }
 
-let db: RankifyPDF2CBTDB | null = null
+let db: ExaminxPDF2CBTDB | null = null
 export function getDB() {
-  if (!db) db = new RankifyPDF2CBTDB()
+  if (!db) db = new ExaminxPDF2CBTDB()
   return db
 }

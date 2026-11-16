@@ -510,7 +510,7 @@ async function exportAllJSON() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `rankify-export-${new Date().toISOString().slice(0,10)}-${all.length}papers.json`
+  a.download = `examinx-export-${new Date().toISOString().slice(0,10)}-${all.length}papers.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1200)
 }
@@ -621,13 +621,18 @@ void (async () => {
               <div class="rounded-2xl border border-ink/10 bg-paper p-4">
                 <div class="font-hand text-2xl text-pen leading-none">2</div>
                 <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.gem.step2') }}</p>
-                <span class="font-hand text-lg text-ink/45 -rotate-2 inline-block mt-2">ctrl+A, ctrl+C</span>
               </div>
               <div class="rounded-2xl border border-ink/10 bg-paper p-4">
                 <div class="font-hand text-2xl text-pen leading-none">3</div>
                 <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.gem.step3') }}</p>
                 <ClipboardPaste class="w-5 h-5 text-ink/35 mt-2" />
               </div>
+            </div>
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pen/15 bg-pen/[0.04] px-4 py-3">
+              <p class="text-xs leading-relaxed text-ink/70">{{ t('extract.gem.agentFallback') }}</p>
+              <button type="button" @click="activeTab='agent'" class="min-h-[38px] shrink-0 rounded-lg bg-white px-3 py-2 text-xs font-bold text-pen ring-1 ring-pen/20 hover:ring-pen/50 transition-colors">
+                {{ t('extract.tab.agent') }} <ArrowRight class="ml-1 inline h-3.5 w-3.5" />
+              </button>
             </div>
             <div class="mt-5 grid grid-cols-1 md:grid-cols-[3fr_1fr] gap-3">
               <div class="relative min-w-0 rounded-2xl border border-ink/12 bg-paper overflow-hidden focus-within:border-pen/50">

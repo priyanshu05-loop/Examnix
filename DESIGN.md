@@ -1,6 +1,6 @@
-# Rankify PDF2CBT — Design System
+# Examinx PDF2CBT — Design System
 
-> **"Notebook"** — the official design language of Rankify PDF2CBT.
+> **"Notebook"** — the official design language of Examinx PDF2CBT.
 > One idea drives everything: **the product is about question papers, so the product should feel like paper.**
 
 ---

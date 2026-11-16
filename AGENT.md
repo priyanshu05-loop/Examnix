@@ -1,4 +1,4 @@
-# Rankify PDF2CBT — GEM Extraction Prompt (AGENT.md)
+# Examinx PDF2CBT — GEM Extraction Prompt (AGENT.md)
 
 > **Purpose:** Instruction for the Gemini GEM and any fallback AI to extract a **valid `UniversalPaper` JSON** from an educational PDF. This is the *single source of truth* for extraction. The app's parser (`src/lib/parse.ts`), normalizer (`src/lib/normalize.ts`) and validator (`src/lib/validate.ts`) are built around this spec.
 
@@ -111,6 +111,7 @@ Flat papers (most): `[]`. Sectioned papers: one entry per section.
 - **Inline:** `$...$` and `\(...\)` — keep exactly as seen, e.g. `$x^2 + 2x + 1$`, `$\frac{1}{2}$`, `$\theta = 30^\circ$`
 - **Display:** `$$...$$`, `\[...\]`, `\begin{equation}...\end{equation}` — keep block form
 - **All LaTeX commands stay:** `\frac`, `\sqrt`, `\theta`, `\int`, `\sum`, `\le`, `\ge`, `\neq`, `\times`, `\alpha` etc.
+- When writing JSON, escape LaTeX backslashes for JSON strings: write `\\frac` in the raw JSON so the parsed question text contains `\frac`.
 - **Do NOT** replace with Unicode (`x²`, `√`, `θ`, `∫`). The app's `normalizeText` tokenizes `$...$` blocks and preserves them byte-for-byte.
 - Only *plain* text outside math is whitespace-collapsed (`\n{2,} → \n`, runs of spaces → one space, trim lines). Math blocks are untouched.
 - Options are **single-line** — the normalizer replaces `\n → space` inside options. Keep `$\sqrt{2gh}$` on one line.
@@ -181,7 +182,7 @@ Warnings (yellow — allowed to proceed):
 - `hasDiagram:true` with no `diagrams`/`_imageRefs`
 - Any other soft mismatch
 
-The app's `parsePastedJSON` also: accepts both full `UniversalPaper` and minimal `{ questions: [] }`, auto-fills missing `id/number/marks/negativeMarks/hasDiagram/diagrams/difficulty`, preserves math blocks, collapses whitespace outside them, and extracts JSON from fences (````json` / prose`).
+The app's `parsePastedJSON` also: accepts full `UniversalPaper`, minimal `{ questions: [] }`, or a raw array of question objects; auto-fills missing `id/number/marks/negativeMarks/hasDiagram/diagrams/difficulty`, preserves math blocks, collapses whitespace outside them, and extracts JSON from fences (````json` / prose`).
 
 ---
 

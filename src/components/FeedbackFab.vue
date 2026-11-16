@@ -29,7 +29,7 @@ async function submit() {
     const msg = e instanceof Error ? e.message : String(e)
     // fallback: open GitHub issue prefilled — no token needed, 100% free & open-source
     const title = encodeURIComponent(`Feedback: ${mood.value || hardest.value || 'student'} — ${exam.value || ''}`.slice(0, 80))
-    const bodyTxt = encodeURIComponent(`**Mood:** ${mood.value}\n**Hardest:** ${hardest.value}\n**Exam:** ${exam.value}\n**NPS:** ${nps.value}\n**Page:** ${route.fullPath}\n\n**Message:**\n${text.value}\n\n_Sent from Rankify FAB fallback — no webhook configured._`)
+    const bodyTxt = encodeURIComponent(`**Mood:** ${mood.value}\n**Hardest:** ${hardest.value}\n**Exam:** ${exam.value}\n**NPS:** ${nps.value}\n**Page:** ${route.fullPath}\n\n**Message:**\n${text.value}\n\n_Sent from Examinx FAB fallback — no webhook configured._`)
     window.open(`https://github.com/namandhakad712/Rankify-PDF2CBT/issues/new?title=${title}&body=${bodyTxt}`, '_blank')
     err.value = ''
     // still mark sent locally
