@@ -223,6 +223,11 @@ onMounted(async () => {
   const remotePaperId = new URLSearchParams(window.location.search).get("paper")
   const sharedPayload = new URLSearchParams(window.location.hash.slice(1)).get("exam")
   if (remotePaperId !== null) {
+    const submittedKey = `rpdf2cbt-submitted-${remotePaperId}`
+    if (sessionStorage.getItem(submittedKey) === "1") {
+      await router.replace("/results?shared=1")
+      return
+    }
     isSharedExam.value = true
     try {
       const response = await fetch(`/api/shared-exam?id=${encodeURIComponent(remotePaperId)}`)
@@ -489,6 +494,11 @@ function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual"
     createdAt: Date.now(),
   }
   localStorage.setItem("rpdf2cbt-last-result", JSON.stringify(result))
+  if (isSharedExam.value) {
+    const remotePaperId = new URLSearchParams(window.location.search).get("paper")
+    sessionStorage.setItem("rpdf2cbt-shared-submitted", "1")
+    if (remotePaperId) sessionStorage.setItem(`rpdf2cbt-submitted-${remotePaperId}`, "1")
+  }
   const isCorrect = (qq: typeof paper.value.questions[number]) => {
     const a = answers.value[qq.id]
     if (qq.type === "msq") {
@@ -500,7 +510,7 @@ function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual"
   }
   const correct = paper.value.questions.filter(isCorrect).length
   getDB().results.add({ paperId: "current", paper: paper.value, score: { total: total.value, obtained: correct, percentage: Math.round(100*correct/total.value) }, breakdown: [], createdAt: Date.now() })
-  if (isSharedExam.value) router.replace("/results")
+  if (isSharedExam.value) router.replace("/results?shared=1")
   else router.push("/results")
 }
 

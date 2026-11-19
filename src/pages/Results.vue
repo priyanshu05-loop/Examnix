@@ -12,7 +12,11 @@ const router = useRouter()
 interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<string,string | string[]>; createdAt: number; candidate?: { name: string; standard: string; rollNumber: string } | null; isSharedExam?: boolean; timeSpent?: Record<string, number>; bookmarks?: Record<string, boolean>; security?: { autoSubmitted: boolean; reason: string } }
 const result = ref<LastResult | null>(null)
 const scoreDisplay = ref(0)
-const isSharedExamResult = computed(() => result.value?.isSharedExam === true)
+const isSharedExamResult = computed(() => {
+  const sharedQuery = new URLSearchParams(window.location.search).get("shared") === "1"
+  const submittedSharedResult = sessionStorage.getItem("rpdf2cbt-shared-submitted") === "1"
+  return sharedQuery || submittedSharedResult || result.value?.isSharedExam === true
+})
 
 onMounted(async () => {
   const raw = localStorage.getItem("rpdf2cbt-last-result")
@@ -472,6 +476,7 @@ const grade = computed(() => {
           <h1 class="text-4xl md:text-6xl font-display font-extrabold tracking-tight">{{ t('results.h1a') }}<span class="relative inline-block">{{ t('results.h1b') }}<span class="absolute inset-x-[-4px] inset-y-[16%] -z-10 rounded-sm bg-hlgreen"></span></span></h1>
         </div>
         <div class="flex items-center gap-3">
+          <button v-if="isSharedExamResult" class="no-print px-4 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="exportPdf">Download PDF</button>
           <button v-if="!isSharedExamResult" class="no-print px-4 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="exportPdf">⤓ {{ t('results.exportPdf') }}</button>
           <button v-if="!isSharedExamResult && stats && stats.wrong>0" class="no-print px-4 py-2.5 rounded-xl bg-redmargin text-white text-sm font-bold hover:brightness-110 transition-colors" @click="exportMistakes">⤓ Mistakes ({{ stats.wrong }}) — with options</button>
           <div v-if="stats" class="grade grid h-20 w-20 rotate-6 place-items-center rounded-full border-[3px] border-redmargin font-hand text-4xl font-bold text-redmargin bg-redmargin/[0.04]">{{ grade }}</div>
