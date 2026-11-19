@@ -225,7 +225,7 @@ onMounted(async () => {
   if (remotePaperId !== null) {
     const submittedKey = `rpdf2cbt-submitted-${remotePaperId}`
     if (sessionStorage.getItem(submittedKey) === "1") {
-      await router.replace("/results?shared=1")
+      await router.replace("/shared-results")
       return
     }
     isSharedExam.value = true
@@ -510,7 +510,7 @@ function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual"
   }
   const correct = paper.value.questions.filter(isCorrect).length
   getDB().results.add({ paperId: "current", paper: paper.value, score: { total: total.value, obtained: correct, percentage: Math.round(100*correct/total.value) }, breakdown: [], createdAt: Date.now() })
-  if (isSharedExam.value) router.replace("/results?shared=1")
+  if (isSharedExam.value) router.replace("/shared-results")
   else router.push("/results")
 }
 

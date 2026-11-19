@@ -13,9 +13,10 @@ interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<
 const result = ref<LastResult | null>(null)
 const scoreDisplay = ref(0)
 const isSharedExamResult = computed(() => {
+  const sharedRoute = router.currentRoute.value.name === "shared-results"
   const sharedQuery = new URLSearchParams(window.location.search).get("shared") === "1"
   const submittedSharedResult = sessionStorage.getItem("rpdf2cbt-shared-submitted") === "1"
-  return sharedQuery || submittedSharedResult || result.value?.isSharedExam === true
+  return sharedRoute || sharedQuery || submittedSharedResult || result.value?.isSharedExam === true
 })
 
 onMounted(async () => {

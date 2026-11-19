@@ -19,6 +19,7 @@ export const router = createRouter({
     { path: "/cbt/interface", redirect: "/extract" },
     { path: "/test", name: "test", component: Test, alias: ["/give-exam"] },
     { path: "/results", name: "results", component: Results, alias: ["/cbt/results"] },
+    { path: "/shared-results", name: "shared-results", component: Results },
     { path: "/about", name: "about", component: About },
     { path: "/getting-started", name: "getting-started", component: GettingStarted },
     { path: "/privacy", name: "privacy", component: Privacy },
@@ -29,6 +30,9 @@ export const router = createRouter({
 })
 
 router.beforeEach((to) => {
+  if (to.name === "results" && sessionStorage.getItem("rpdf2cbt-shared-submitted") === "1") {
+    return { name: "shared-results", replace: true }
+  }
   // Guard review/test need data in localStorage/IDB — light check, allow but warn
   if ((to.name === "review" || to.name === "test") && typeof window !== "undefined") {
     const hasReview = !!localStorage.getItem("rpdf2cbt-review")
