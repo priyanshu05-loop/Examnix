@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue"
 import { useRouter } from "vue-router"
 import type { UniversalPaper } from "@/types"
 import { getDB } from "@/lib/db"
+import { decodeSharedPaper } from "@/lib/sharedTest"
 import MathText from "@/components/MathText.vue"
 import gsap from 'gsap'
 import { t } from "@/lib/i18n"
@@ -14,15 +15,26 @@ const answers = ref<Record<string, string | string[]>>({})
 const status = ref<Record<string, "notVisited"|"notAnswered"|"answered"|"marked"|"markedAnswered">>({})
 const timeLeft = ref(0)
 let timer: number | null = null
+let testListenersAttached = false
+const isSharedExam = ref(false)
+const examStarted = ref(false)
+const sharedLoadError = ref("")
+const studentName = ref("")
+const studentStandard = ref("")
+const studentRollNumber = ref("")
+const candidate = ref<{ name: string; standard: string; rollNumber: string } | null>(null)
 /* ── 1. timer presets + practice mode ── */
 const PRESETS = [15, 30, 60, 90, 120, 180]
 const showPresetMenu = ref(false)
 const customMins = ref("")
 const practiceMode = ref(false)
-try { practiceMode.value = localStorage.getItem("rpdf2cbt-practice") === "1" } catch {}
-watch(practiceMode, v => { try { localStorage.setItem("rpdf2cbt-practice", v ? "1" : "0") } catch {} })
+watch(practiceMode, v => {
+  if (!isSharedExam.value) {
+    try { localStorage.setItem("rpdf2cbt-practice", v ? "1" : "0") } catch {}
+  }
+})
 function setPreset(mins: number) {
-  if (!paper.value) return
+  if (!paper.value || isSharedExam.value) return
   paper.value.meta.durationMinutes = mins
   if (!practiceMode.value) timeLeft.value = mins * 60
   // persist so back/refresh keeps it
@@ -208,26 +220,45 @@ const q = computed(() => paper.value?.questions[idx.value] ?? null)
 const total = computed(() => paper.value?.questions.length ?? 0)
 
 onMounted(async () => {
-  const raw = localStorage.getItem("rpdf2cbt-current") || localStorage.getItem("rpdf2cbt-review")
-  if (raw) paper.value = JSON.parse(raw)
-  else {
-    const rec = await getDB().papers.get("current")
-    if (rec) paper.value = rec.paper
+  const sharedPayload = new URLSearchParams(window.location.hash.slice(1)).get("exam")
+  if (sharedPayload !== null) {
+    isSharedExam.value = true
+    try {
+      paper.value = await decodeSharedPaper(sharedPayload)
+    } catch (error) {
+      sharedLoadError.value = error instanceof Error ? error.message : String(error)
+      return
+    }
+  } else {
+    const raw = localStorage.getItem("rpdf2cbt-current") || localStorage.getItem("rpdf2cbt-review")
+    if (raw) paper.value = JSON.parse(raw)
+    else {
+      const rec = await getDB().papers.get("current")
+      if (rec) paper.value = rec.paper
+    }
   }
-  if (!paper.value) return
-  if (!paper.value.questions.length) return
+  if (!paper.value || !paper.value.questions.length) return
+  if (!isSharedExam.value) {
+    try { practiceMode.value = localStorage.getItem("rpdf2cbt-practice") === "1" } catch {}
+  }
   // restore bookmarks
   try { bookmarks.value = JSON.parse(localStorage.getItem("rpdf2cbt-bookmarks") || "{}") } catch { bookmarks.value = {} }
-  timeLeft.value = paper.value.meta.durationMinutes * 60
-  document.addEventListener("visibilitychange", onVisibilityChange)
-  window.addEventListener("blur", onWindowBlur)
-  window.addEventListener("focus", onWindowFocus)
-  paper.value.questions.forEach((qq) => {
-    if (!status.value[qq.id]) status.value[qq.id] = "notVisited"
-    if (timeSpent.value[qq.id] == null) timeSpent.value[qq.id] = 0
-  })
-  status.value[paper.value.questions[0].id] = "notAnswered"
-  startQTimer(paper.value.questions[0].id)
+  if (!isSharedExam.value) beginTest()
+})
+
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+  if (testListenersAttached) {
+    window.removeEventListener("keydown", onKey)
+    document.removeEventListener("visibilitychange", onVisibilityChange)
+    window.removeEventListener("blur", onWindowBlur)
+    window.removeEventListener("focus", onWindowFocus)
+  }
+  flushQTimer()
+})
+
+function startCountdown() {
+  if (timer) clearInterval(timer)
   timer = window.setInterval(() => {
     if (!practiceMode.value) {
       if (timeLeft.value > 1) timeLeft.value -= 1
@@ -236,18 +267,39 @@ onMounted(async () => {
         submit("time_expired")
       }
     }
-    // also accumulate per-q (1s granularity) even in practice for analytics
     if (activeQId) timeSpent.value[activeQId] = (timeSpent.value[activeQId] || 0) + 1
   }, 1000)
-  // 4. keyboard nav
-  window.addEventListener("keydown", onKey)
-})
+}
 
-onBeforeUnmount(() => {
-  if (timer) clearInterval(timer)
-  window.removeEventListener("keydown", onKey)
-  flushQTimer()
-})
+function beginTest() {
+  if (!paper.value || !paper.value.questions.length) return
+  timeLeft.value = paper.value.meta.durationMinutes * 60
+  paper.value.questions.forEach((qq) => {
+    if (!status.value[qq.id]) status.value[qq.id] = "notVisited"
+    if (timeSpent.value[qq.id] == null) timeSpent.value[qq.id] = 0
+  })
+  status.value[paper.value.questions[0].id] = "notAnswered"
+  startQTimer(paper.value.questions[0].id)
+  startCountdown()
+  if (!testListenersAttached) {
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    window.addEventListener("blur", onWindowBlur)
+    window.addEventListener("focus", onWindowFocus)
+    window.addEventListener("keydown", onKey)
+    testListenersAttached = true
+  }
+}
+
+function startSharedExam() {
+  if (!isSharedExam.value || !studentName.value.trim() || !studentStandard.value.trim() || !studentRollNumber.value.trim()) return
+  candidate.value = {
+    name: studentName.value.trim(),
+    standard: studentStandard.value.trim(),
+    rollNumber: studentRollNumber.value.trim(),
+  }
+  examStarted.value = true
+  beginTest()
+}
 
 function selectOption(optIdx: string) {
   if (!q.value) return
@@ -406,6 +458,7 @@ function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual"
   const result = {
     paperId: "current",
     paper: paper.value,
+    candidate: candidate.value,
     answers: { ...answers.value },
     status: { ...status.value },
     timeLeft: timeLeft.value,
@@ -461,11 +514,34 @@ watch(timeLeft, (val) => {
 <template>
   <div v-if="!paper" class="min-h-screen grid place-items-center bg-paper text-ink">
     <div class="text-center px-5">
-      <img src="/images/notebook/empty-state-mascot.webp" alt="" class="w-36 mx-auto mb-4" loading="lazy" />
-      <p class="font-hand text-2xl text-ink/50 -rotate-2">{{ t('test.empty.hand') }}</p>
-      <div class="font-display font-bold text-2xl mt-1">{{ t('test.empty.title') }}</div>
-      <button class="mt-4 px-5 py-2.5 rounded-xl bg-pen text-white text-sm font-bold" @click="router.push('/review')">{{ t('test.empty.cta') }}</button>
+      <img v-if="!sharedLoadError" src="/images/notebook/empty-state-mascot.webp" alt="" class="w-36 mx-auto mb-4" loading="lazy" />
+      <p class="font-hand text-2xl text-ink/50 -rotate-2">{{ sharedLoadError || t('test.empty.hand') }}</p>
+      <div v-if="!sharedLoadError" class="font-display font-bold text-2xl mt-1">{{ t('test.empty.title') }}</div>
+      <button v-if="!isSharedExam" class="mt-4 px-5 py-2.5 rounded-xl bg-pen text-white text-sm font-bold" @click="router.push('/review')">{{ t('test.empty.cta') }}</button>
     </div>
+  </div>
+  <div v-else-if="isSharedExam && !examStarted" class="min-h-screen bg-paper px-5 py-12 text-ink grid place-items-center">
+    <form class="w-full max-w-lg rounded-2xl bg-white p-6 sm:p-8 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06]" @submit.prevent="startSharedExam">
+      <div class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">{{ t('test.student.eyebrow') }}</div>
+      <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ paper.meta.title }}</h1>
+      <p class="mt-2 text-sm leading-relaxed text-ink/60">{{ t('test.student.intro') }}</p>
+      <div class="mt-6 grid gap-4">
+        <label class="grid gap-1.5 text-sm font-semibold">
+          {{ t('test.student.name') }}
+          <input v-model.trim="studentName" required maxlength="80" autocomplete="name" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+        </label>
+        <label class="grid gap-1.5 text-sm font-semibold">
+          {{ t('test.student.standard') }}
+          <input v-model.trim="studentStandard" required maxlength="40" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+        </label>
+        <label class="grid gap-1.5 text-sm font-semibold">
+          {{ t('test.student.rollNumber') }}
+          <input v-model.trim="studentRollNumber" required maxlength="40" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+        </label>
+      </div>
+      <p class="mt-4 rounded-lg bg-hlyellow/20 px-3 py-2.5 text-xs leading-relaxed text-ink/70">{{ t('test.student.privacy') }}</p>
+      <button type="submit" class="mt-5 min-h-[46px] w-full rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white hover:bg-pen/90">{{ t('test.student.start') }} →</button>
+    </form>
   </div>
   <div id="test-root" v-else class="min-h-screen lg:h-screen lg:overflow-hidden bg-paper flex flex-col text-ink">
     <div v-if="warningOpen" class="fixed inset-0 z-[100] grid place-items-center bg-ink/60 px-4 py-6" role="alertdialog" aria-modal="true" aria-labelledby="security-warning-title">
@@ -483,7 +559,7 @@ watch(timeLeft, (val) => {
       <div class="font-display font-bold flex items-center gap-2.5 tracking-tight min-w-0 flex-1">
         <span class="w-2.5 h-2.5 rounded-full bg-correct shrink-0"></span>
         <span class="truncate break-words min-w-0">{{ paper.meta.title }}</span>
-        <span class="hidden sm:inline font-mono text-[10px] text-ink/35">· {{ paper.meta.durationMinutes }} min preset</span>
+        <span class="hidden sm:inline font-mono text-[10px] text-ink/35">· {{ paper.meta.durationMinutes }} min</span>
       </div>
       <div class="flex items-center gap-1.5 lg:gap-2 shrink-0">
         <div class="hidden sm:flex items-center gap-1 rounded-full border border-ink/10 bg-paper p-1">
@@ -494,10 +570,11 @@ watch(timeLeft, (val) => {
           <svg v-if="!isFullscreen" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
           <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v5H3M16 3v5h5M3 16v5h5M16 16v5h5"/></svg>
         </button>
-        <button @click="practiceMode = !practiceMode" :class="['min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors', practiceMode ? 'bg-hlyellow border-hlyellow text-ink' : 'bg-paper border-ink/12 text-ink/60 hover:border-ink/30']" :title="practiceMode ? 'Exit practice — back to timed exam' : 'Practice: instant feedback, no timer'">{{ practiceMode ? '✓ Practice' : 'Practice' }}</button>
+        <button v-if="!isSharedExam" @click="practiceMode = !practiceMode" :class="['min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors', practiceMode ? 'bg-hlyellow border-hlyellow text-ink' : 'bg-paper border-ink/12 text-ink/60 hover:border-ink/30']" :title="practiceMode ? 'Exit practice — back to timed exam' : 'Practice: instant feedback, no timer'">{{ practiceMode ? '✓ Practice' : 'Practice' }}</button>
         <div class="relative">
-          <button v-if="!practiceMode" @click="showPresetMenu = !showPresetMenu" class="timer-display min-h-[40px] flex items-center gap-1.5 font-mono text-sm font-bold px-3.5 py-1.5 rounded-lg tabular-nums border" :class="timeLeft < 300 ? 'bg-redmargin/10 text-redmargin animate-pulse border-redmargin/20' : 'bg-paper text-ink/70 border-ink/10 hover:border-pen/40'">{{ fmt }} <span class="text-[10px] opacity-50">▼</span></button>
-          <span v-else class="min-h-[40px] flex items-center font-mono text-xs font-bold px-3 py-1.5 rounded-lg bg-hlyellow/20 border border-hlyellow text-ink">No timer</span>
+          <button v-if="!practiceMode && !isSharedExam" @click="showPresetMenu = !showPresetMenu" class="timer-display min-h-[40px] flex items-center gap-1.5 font-mono text-sm font-bold px-3.5 py-1.5 rounded-lg tabular-nums border" :class="timeLeft < 300 ? 'bg-redmargin/10 text-redmargin animate-pulse border-redmargin/20' : 'bg-paper text-ink/70 border-ink/10 hover:border-pen/40'">{{ fmt }} <span class="text-[10px] opacity-50">▼</span></button>
+          <span v-else-if="practiceMode" class="min-h-[40px] flex items-center font-mono text-xs font-bold px-3 py-1.5 rounded-lg bg-hlyellow/20 border border-hlyellow text-ink">No timer</span>
+          <span v-else class="timer-display min-h-[40px] flex items-center font-mono text-sm font-bold px-3.5 py-1.5 rounded-lg tabular-nums border bg-paper text-ink/70 border-ink/10">{{ fmt }}</span>
           <div v-if="showPresetMenu" class="absolute right-0 top-full mt-2 w-64 bg-white rounded-xl shadow-xl ring-1 ring-ink/10 p-3 z-50">
             <div class="font-mono text-[10px] font-bold tracking-wider text-ink/50 mb-2">TIMER PRESET — tap to switch</div>
             <div class="grid grid-cols-3 gap-1.5">
@@ -512,6 +589,9 @@ watch(timeLeft, (val) => {
         </div>
         <button class="min-h-[40px] px-5 py-2.5 rounded-xl bg-pen hover:bg-pen/90 text-white text-sm font-bold transition-colors" @click="submit()">{{ t('test.submit') }}</button>
       </div>
+    </div>
+    <div v-if="candidate" class="shrink-0 border-b border-ink/[0.07] bg-hlyellow/15 px-4 py-1.5 font-mono text-[10px] text-ink/60 break-words">
+      {{ candidate.name }} · {{ candidate.standard }} · {{ candidate.rollNumber }}
     </div>
     <div v-if="showPresetMenu" class="fixed inset-0 z-20" @click="showPresetMenu=false"></div>
 

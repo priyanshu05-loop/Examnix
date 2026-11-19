@@ -1,5 +1,5 @@
 // Paste JSON handler — PRIMARY flow (GEM chat → paste here)
-// User gets JSON from Gemini GEM (ishortn.ink/gemini-gem) and pastes here
+// User gets JSON from their Gemini GEM and pastes here
 
 import type { UniversalPaper } from "@/types"
 import { jsonrepair } from "jsonrepair"

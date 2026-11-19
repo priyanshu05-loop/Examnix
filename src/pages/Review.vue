@@ -22,6 +22,7 @@ function optionsCompact(q: UniversalQuestion): boolean {
 import gsap from "gsap"
 import katex from "katex"
 import { t } from "@/lib/i18n"
+import { encodeSharedPaper } from "@/lib/sharedTest"
 
 const router = useRouter()
 const paper = ref<UniversalPaper | null>(null)
@@ -35,6 +36,12 @@ const showMobileVal = ref(false)
 const showExportDialog = ref(false)
 const exportFormat = ref('student') // 'student' | 'teacher' | 'blank'
 const exportBusy = ref(false)
+const showShareDialog = ref(false)
+const shareUrl = ref("")
+const shareError = ref("")
+const shareCopyState = ref("")
+const shareBusy = ref(false)
+const isLocalAddress = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)
 
 /* ── Session dirty-tracking ── */
 const dirtyIds = ref<Set<number>>(new Set())
@@ -112,14 +119,42 @@ function toggleDiagram(idx: number) {
   updateQ(idx, { hasDiagram: !q.hasDiagram })
 }
 
-async function saveAndGoTest() {
+async function createStudentLink() {
   if (!paper.value) return
-  paper.value.meta.totalQuestions = paper.value.questions.length
-  localStorage.setItem("rpdf2cbt-review", JSON.stringify(paper.value))
-  localStorage.setItem("rpdf2cbt-current", JSON.stringify(paper.value))
-  // paper.value is a deep reactive Proxy — IndexedDB structured-clone rejects it.
-  await getDB().papers.put({ id: "current", paper: JSON.parse(JSON.stringify(paper.value)), updatedAt: Date.now() })
-  router.push("/test")
+  shareBusy.value = true
+  shareError.value = ""
+  shareUrl.value = ""
+  try {
+    paper.value.meta.totalQuestions = paper.value.questions.length
+    const snapshot = JSON.parse(JSON.stringify(paper.value)) as UniversalPaper
+    localStorage.setItem("rpdf2cbt-review", JSON.stringify(snapshot))
+    localStorage.setItem("rpdf2cbt-current", JSON.stringify(snapshot))
+    await getDB().papers.put({ id: "current", paper: snapshot, updatedAt: Date.now() })
+    const encoded = await encodeSharedPaper(snapshot)
+    const url = new URL(router.resolve({ name: "test" }).href, window.location.origin)
+    url.hash = new URLSearchParams({ exam: encoded }).toString()
+    shareUrl.value = url.href
+    shareCopyState.value = ""
+    showShareDialog.value = true
+  } catch (error) {
+    shareError.value = error instanceof Error ? error.message : String(error)
+    showShareDialog.value = true
+  } finally {
+    shareBusy.value = false
+  }
+}
+
+function openSharedTest() {
+  if (shareUrl.value) window.open(shareUrl.value, "_blank", "noopener,noreferrer")
+}
+
+async function copyShareUrl() {
+  try {
+    await navigator.clipboard.writeText(shareUrl.value)
+    shareCopyState.value = t("review.share.copied")
+  } catch {
+    shareCopyState.value = t("review.share.copyError")
+  }
 }
 
 function cropPlaceholder(idx: number) {
@@ -446,7 +481,7 @@ function esc(s: string) {
           <div class="flex items-center gap-2 lg:gap-2.5 flex-wrap">
             <span v-if="dirtyCount" class="font-mono text-[11px] font-bold px-2.5 py-1 rounded-full bg-hlyellow/60 text-ink break-words">{{ dirtyCount }} {{ t('review.edited') }}</span>
             <button :class="['min-h-[40px] px-3 lg:px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors', showRendered ? 'border-pen/40 bg-pen/[0.06] text-pen' : 'border-ink/12 text-ink/60 hover:text-ink']" @click="showRendered = !showRendered">{{ showRendered ? "◉ " + t('review.toggleRendered') : "◌ " + t('review.toggleRaw') }}</button>
-            <button class="min-h-[40px] px-4 lg:px-5 py-2 rounded-xl bg-pen text-white text-sm font-bold transition-transform hover:-translate-y-0.5 break-words" @click="saveAndGoTest">{{ t('review.saveStart') }}</button>
+            <button :disabled="shareBusy" class="min-h-[40px] px-4 lg:px-5 py-2 rounded-xl bg-pen text-white text-sm font-bold transition-transform hover:-translate-y-0.5 break-words disabled:opacity-50" @click="createStudentLink">{{ shareBusy ? t('review.share.creating') : t('review.saveStart') }}</button>
             <button class="min-h-[40px] px-3.5 lg:px-4 py-2 rounded-xl border-2 border-ink/12 text-xs font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors break-words" @click="showExportDialog = true">⤓ {{ t('review.export') }}</button>
             <button :class="['min-h-[40px] hidden lg:inline-flex items-center px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors', showPanel ? 'border-pen/40 bg-pen/[0.06] text-pen' : 'border-ink/12 text-ink/60 hover:text-ink']" @click="showPanel = !showPanel">{{ t('review.validation') }}</button>
           </div>
@@ -724,6 +759,33 @@ function esc(s: string) {
     </template>
 
     <DiagramCropper v-if="cropFor!==null && paper" :pdfBuffer="pdfBuffer" :initialPage="(paper.questions[cropFor]?.pageNo || 1)" @cropped="onCropped" @close="cropFor=null" />
+
+    <Teleport to="body">
+      <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150 ease-in" leave-to-class="opacity-0">
+        <div v-if="showShareDialog" class="fixed inset-0 z-[100] flex items-center justify-center p-5">
+          <div class="absolute inset-0 bg-ink/40 backdrop-blur-sm" @click="showShareDialog = false"></div>
+          <div class="relative z-10 w-full max-w-xl rounded-2xl bg-white p-6 shadow-[0_30px_80px_-20px_rgba(35,32,58,0.45)] ring-1 ring-ink/[0.08] space-y-4">
+            <div>
+              <h2 class="font-display text-xl font-extrabold tracking-tight text-ink">{{ t('review.share.title') }}</h2>
+              <p class="mt-1 text-sm leading-relaxed text-ink/60">{{ t('review.share.description') }}</p>
+            </div>
+            <div v-if="isLocalAddress" class="rounded-xl border border-hlyellow bg-hlyellow/20 px-4 py-3 text-sm leading-relaxed text-ink" role="note">{{ t('review.share.localhost') }}</div>
+            <div v-if="shareError" class="rounded-xl border border-redmargin/25 bg-redmargin/[0.06] px-4 py-3 text-sm text-redmargin" role="alert">{{ shareError }}</div>
+            <div v-if="shareUrl" class="space-y-2">
+              <label for="student-share-url" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.linkLabel') }}</label>
+              <input id="student-share-url" :value="shareUrl" readonly class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 font-mono text-xs text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" @focus="($event.target as HTMLInputElement).select()" />
+              <p v-if="shareUrl.length > 8000" class="text-xs leading-relaxed text-redmargin">{{ t('review.share.longLink') }}</p>
+              <p v-if="shareCopyState" class="text-xs" :class="shareCopyState === t('review.share.copied') ? 'text-correct' : 'text-redmargin'" role="status">{{ shareCopyState }}</p>
+            </div>
+            <div class="flex flex-wrap justify-end gap-2 pt-1">
+              <button class="min-h-[40px] rounded-xl px-4 py-2 text-sm font-semibold text-ink/60 hover:text-ink" @click="showShareDialog = false">{{ t('review.share.close') }}</button>
+              <button v-if="shareUrl" class="min-h-[40px] rounded-xl border-2 border-ink/12 px-4 py-2 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen" @click="openSharedTest">{{ t('review.share.preview') }}</button>
+              <button v-if="shareUrl" class="min-h-[40px] rounded-xl bg-pen px-5 py-2 text-sm font-bold text-white hover:bg-pen/90" @click="copyShareUrl">{{ t('review.share.copy') }}</button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
 
     <!-- ═══════════ EXPORT DIALOG ═══════════ -->
     <Teleport to="body">

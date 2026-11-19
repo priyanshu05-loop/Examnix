@@ -9,7 +9,7 @@ import katex from "katex"
 import { t } from "@/lib/i18n"
 const router = useRouter()
 
-interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<string,string | string[]>; createdAt: number; timeSpent?: Record<string, number>; bookmarks?: Record<string, boolean>; security?: { autoSubmitted: boolean; reason: string } }
+interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<string,string | string[]>; createdAt: number; candidate?: { name: string; standard: string; rollNumber: string } | null; timeSpent?: Record<string, number>; bookmarks?: Record<string, boolean>; security?: { autoSubmitted: boolean; reason: string } }
 const result = ref<LastResult | null>(null)
 const scoreDisplay = ref(0)
 
@@ -475,6 +475,11 @@ const grade = computed(() => {
           <button v-if="stats && stats.wrong>0" class="no-print px-4 py-2.5 rounded-xl bg-redmargin text-white text-sm font-bold hover:brightness-110 transition-colors" @click="exportMistakes">⤓ Mistakes ({{ stats.wrong }}) — with options</button>
           <div v-if="stats" class="grade grid h-20 w-20 rotate-6 place-items-center rounded-full border-[3px] border-redmargin font-hand text-4xl font-bold text-redmargin bg-redmargin/[0.04]">{{ grade }}</div>
         </div>
+      </div>
+      <div v-if="result?.candidate" class="mt-4 inline-flex flex-wrap gap-x-3 gap-y-1 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-sm text-ink/70">
+        <span class="font-bold">{{ result.candidate.name }}</span>
+        <span>{{ result.candidate.standard }}</span>
+        <span>{{ result.candidate.rollNumber }}</span>
       </div>
 
       <!-- print-only report header -->

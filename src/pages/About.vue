@@ -62,7 +62,7 @@ onBeforeUnmount(() => { ctx?.revert() })
         <div class="about-card relative rounded-lg bg-white p-4 lg:p-7 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden" style="transform: rotate(-0.4deg)">
           <div class="tape" aria-hidden="true"></div>
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('about.q1.title') }}</h2>
-          <p class="mt-2 text-[15px] text-ink/65 leading-relaxed break-words">{{ t('about.q1.a') }}<a href="https://ishortn.ink/gemini-gem" target="_blank" class="text-pen underline decoration-wavy underline-offset-2 break-all">GEM JSON paste</a> · <a href="https://chatgpt.com" target="_blank" class="text-pen underline decoration-wavy underline-offset-2">ChatGPT</a>{{ t('about.q1.b') }}</p>
+          <p class="mt-2 text-[15px] text-ink/65 leading-relaxed break-words">{{ t('about.q1.a') }}<a href="https://gemini.google.com/app?usp=sharing" target="_blank" rel="noopener noreferrer" class="text-pen underline decoration-wavy underline-offset-2 break-all">GEM JSON paste</a> · <a href="https://chatgpt.com" target="_blank" class="text-pen underline decoration-wavy underline-offset-2">ChatGPT</a>{{ t('about.q1.b') }}</p>
         </div>
 
         <div class="about-card relative rounded-lg bg-white p-4 lg:p-7 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden" style="transform: rotate(0.4deg)">

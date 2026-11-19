@@ -614,7 +614,7 @@ void (async () => {
               <div class="rounded-2xl border border-ink/10 bg-paper p-4">
                 <div class="font-hand text-2xl text-pen leading-none">1</div>
                 <p class="mt-2 text-[13px] text-ink/65 leading-snug">{{ t('extract.gem.step1') }}</p>
-                <a href="https://ishortn.ink/gemini-gem" target="_blank" @mousemove="handleMagnetic" @mouseleave="resetMagnetic" class="magnetic-btn group mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pen text-white text-xs font-bold transition-transform hover:-translate-y-0.5">
+                <a href="https://gemini.google.com/app?usp=sharing" target="_blank" rel="noopener noreferrer" @mousemove="handleMagnetic" @mouseleave="resetMagnetic" class="magnetic-btn group mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-pen text-white text-xs font-bold transition-transform hover:-translate-y-0.5">
                   {{ t('extract.gem.step1.cta') }} <ArrowRight class="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                 </a>
               </div>
