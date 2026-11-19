@@ -17,7 +17,7 @@ export const router = createRouter({
     { path: "/review", name: "review", component: Review, alias: ["/review-interface"] },
     { path: "/cbt/test", redirect: "/test" },
     { path: "/cbt/interface", redirect: "/extract" },
-    { path: "/test", name: "test", component: Test },
+    { path: "/test", name: "test", component: Test, alias: ["/give-exam"] },
     { path: "/results", name: "results", component: Results, alias: ["/cbt/results"] },
     { path: "/about", name: "about", component: About },
     { path: "/getting-started", name: "getting-started", component: GettingStarted },

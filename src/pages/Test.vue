@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue"
 import { useRouter } from "vue-router"
 import type { UniversalPaper } from "@/types"
 import { getDB } from "@/lib/db"
-import { decodeSharedPaper } from "@/lib/sharedTest"
+import { decodeSharedPaper, parseSharedPaper } from "@/lib/sharedTest"
 import MathText from "@/components/MathText.vue"
 import gsap from 'gsap'
 import { t } from "@/lib/i18n"
@@ -220,8 +220,23 @@ const q = computed(() => paper.value?.questions[idx.value] ?? null)
 const total = computed(() => paper.value?.questions.length ?? 0)
 
 onMounted(async () => {
+  const remotePaperId = new URLSearchParams(window.location.search).get("paper")
   const sharedPayload = new URLSearchParams(window.location.hash.slice(1)).get("exam")
-  if (sharedPayload !== null) {
+  if (remotePaperId !== null) {
+    isSharedExam.value = true
+    try {
+      const response = await fetch(`/api/shared-exam?id=${encodeURIComponent(remotePaperId)}`)
+      const result = await response.json() as unknown
+      if (!response.ok) {
+        const detail = result && typeof result === "object" ? (result as { error?: unknown }).error : null
+        throw new Error(typeof detail === "string" ? detail : `Could not load this test (${response.status}).`)
+      }
+      paper.value = parseSharedPaper(result)
+    } catch (error) {
+      sharedLoadError.value = error instanceof Error ? error.message : String(error)
+      return
+    }
+  } else if (sharedPayload !== null) {
     isSharedExam.value = true
     try {
       paper.value = await decodeSharedPaper(sharedPayload)

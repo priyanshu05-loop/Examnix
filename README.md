@@ -160,6 +160,15 @@ pnpm build        # vue-tsc -b && vite build → dist/ (Rolldown, 110KB initial)
 pnpm preview
 ```
 
+### Teacher-shared short test links (Vercel)
+
+1. In the Vercel project, create and connect a **private Blob** store to Production (and Preview if needed). Keep `BLOB_READ_WRITE_TOKEN` or Vercel Blob OIDC credentials server-side.
+2. Add a strong `EXAM_SHARE_TOKEN` environment variable in Vercel and redeploy. The teacher enters that same token in Review when creating each link; the app does not save it in the browser.
+3. Use a public Production domain that students can open without Vercel sign-in. Vercel preview deployments protected by Deployment Protection are not shareable with students.
+4. In Review, click **Create student link**. Students open `/give-exam?paper=<id>`, enter their name, class and roll number, then take the timed test.
+
+The paper is stored privately in Blob, but anyone with the unlisted student link can retrieve it (including the answer key). Student details and results remain in each student's browser; they are not sent back to the teacher. Shared papers remain in Blob until removed from the Vercel Blob dashboard.
+
 <br>
 
 ## 🎯 Perfect for Every Exam — Universal

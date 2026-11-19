@@ -50,6 +50,11 @@ function isUniversalPaper(value: unknown): value is UniversalPaper {
   )
 }
 
+export function parseSharedPaper(value: unknown): UniversalPaper {
+  if (!isUniversalPaper(value)) throw new Error("This student link does not contain a valid question paper.")
+  return value
+}
+
 export async function decodeSharedPaper(payload: string): Promise<UniversalPaper> {
   if (payload.length > MAX_PAYLOAD_LENGTH) {
     throw new Error("This student link is too large to open in a browser.")
@@ -82,6 +87,5 @@ export async function decodeSharedPaper(payload: string): Promise<UniversalPaper
   } catch {
     throw new Error("This student link is damaged or incomplete.")
   }
-  if (!isUniversalPaper(parsed)) throw new Error("This student link does not contain a valid question paper.")
-  return parsed
+  return parseSharedPaper(parsed)
 }

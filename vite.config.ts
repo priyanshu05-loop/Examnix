@@ -3,14 +3,49 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
+import { createSharedExam, readSharedExam } from './server/sharedExam.js'
 
-// Dev shim — runs the Vercel serverless functions locally so /api/agent/*
-// works on `pnpm dev` (Vercel only runs them in deployments).
+// Dev shim — runs Vercel serverless functions locally so /api/* works on `pnpm dev`.
 function vercelApiDev() {
   return {
     name: 'vercel-api-dev',
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req: Connect.IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => {
+        if (req.url?.startsWith('/api/shared-exam')) {
+          const send = (o: { status: number; json: unknown }) => {
+            res.statusCode = o.status
+            res.setHeader('Content-Type', 'application/json')
+            res.setHeader('Cache-Control', 'no-store')
+            res.end(JSON.stringify(o.json))
+          }
+          try {
+            const url = new URL(req.url, 'http://localhost')
+            if (req.method === 'GET') {
+              send(await readSharedExam(url.searchParams.get('id') || ''))
+              return
+            }
+            if (req.method !== 'POST') {
+              send({ status: 405, json: { error: 'GET or POST only' } })
+              return
+            }
+            const chunks: Buffer[] = []
+            let size = 0
+            for await (const chunk of req) {
+              const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+              size += data.length
+              if (size > 4 * 1024 * 1024) {
+                send({ status: 413, json: { error: 'Request exceeds the 4 MB limit.' } })
+                return
+              }
+              chunks.push(data)
+            }
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as unknown
+            send(await createSharedExam(body, (req.headers.authorization as string) || ''))
+          } catch (error) {
+            send({ status: 400, json: { error: error instanceof Error ? error.message : String(error) } })
+          }
+          return
+        }
         if (!req.url || !req.url.startsWith('/api/agent/') || (req.method !== 'POST' && req.method !== 'GET')) return next()
         const chunks: Buffer[] = []
         for await (const c of req) chunks.push(c as Buffer)

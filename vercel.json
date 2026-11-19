@@ -35,6 +35,7 @@
     "api/agent/ocr.ts": { "maxDuration": 60, "includeFiles": "src/config/providers.yaml, server/**" },
     "api/agent/status.ts": { "includeFiles": "src/config/providers.yaml, server/**" },
     "api/agent/health.ts": { "maxDuration": 10, "includeFiles": "src/config/providers.yaml, server/**" },
-    "api/feedback.ts": { "maxDuration": 5 }
+    "api/feedback.ts": { "maxDuration": 5 },
+    "api/shared-exam.ts": { "maxDuration": 10, "includeFiles": "server/**" }
   }
 }

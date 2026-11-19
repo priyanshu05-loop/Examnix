@@ -22,7 +22,6 @@ function optionsCompact(q: UniversalQuestion): boolean {
 import gsap from "gsap"
 import katex from "katex"
 import { t } from "@/lib/i18n"
-import { encodeSharedPaper } from "@/lib/sharedTest"
 
 const router = useRouter()
 const paper = ref<UniversalPaper | null>(null)
@@ -41,6 +40,7 @@ const shareUrl = ref("")
 const shareError = ref("")
 const shareCopyState = ref("")
 const shareBusy = ref(false)
+const shareToken = ref("")
 const isLocalAddress = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)
 
 /* ── Session dirty-tracking ── */
@@ -119,28 +119,44 @@ function toggleDiagram(idx: number) {
   updateQ(idx, { hasDiagram: !q.hasDiagram })
 }
 
-async function createStudentLink() {
-  if (!paper.value) return
-  shareBusy.value = true
+function createStudentLink() {
   shareError.value = ""
   shareUrl.value = ""
+  shareCopyState.value = ""
+  showShareDialog.value = true
+}
+
+async function generateStudentLink() {
+  if (!paper.value) return
+  const token = shareToken.value.trim()
+  if (!token) {
+    shareError.value = t("review.share.tokenRequired")
+    return
+  }
+  shareBusy.value = true
+  shareError.value = ""
   try {
     paper.value.meta.totalQuestions = paper.value.questions.length
     const snapshot = JSON.parse(JSON.stringify(paper.value)) as UniversalPaper
     localStorage.setItem("rpdf2cbt-review", JSON.stringify(snapshot))
     localStorage.setItem("rpdf2cbt-current", JSON.stringify(snapshot))
     await getDB().papers.put({ id: "current", paper: snapshot, updatedAt: Date.now() })
-    const encoded = await encodeSharedPaper(snapshot)
-    const url = new URL(router.resolve({ name: "test" }).href, window.location.origin)
-    url.hash = new URLSearchParams({ exam: encoded }).toString()
+    const response = await fetch("/api/shared-exam", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ paper: snapshot }),
+    })
+    const result = await response.json() as { id?: unknown; error?: unknown }
+    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : `Could not create student link (${response.status}).`)
+    if (typeof result.id !== "string") throw new Error("The share service returned an invalid link ID.")
+    const url = new URL("/give-exam", window.location.origin)
+    url.searchParams.set("paper", result.id)
     shareUrl.value = url.href
-    shareCopyState.value = ""
-    showShareDialog.value = true
   } catch (error) {
     shareError.value = error instanceof Error ? error.message : String(error)
-    showShareDialog.value = true
   } finally {
     shareBusy.value = false
+    shareToken.value = ""
   }
 }
 
@@ -771,6 +787,11 @@ function esc(s: string) {
             </div>
             <div v-if="isLocalAddress" class="rounded-xl border border-hlyellow bg-hlyellow/20 px-4 py-3 text-sm leading-relaxed text-ink" role="note">{{ t('review.share.localhost') }}</div>
             <div v-if="shareError" class="rounded-xl border border-redmargin/25 bg-redmargin/[0.06] px-4 py-3 text-sm text-redmargin" role="alert">{{ shareError }}</div>
+            <div v-if="!shareUrl" class="space-y-2">
+              <label for="creator-share-token" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.tokenLabel') }}</label>
+              <input id="creator-share-token" v-model="shareToken" type="password" autocomplete="off" class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pen/40" />
+              <p class="text-xs leading-relaxed text-ink/50">{{ t('review.share.tokenHelp') }}</p>
+            </div>
             <div v-if="shareUrl" class="space-y-2">
               <label for="student-share-url" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.linkLabel') }}</label>
               <input id="student-share-url" :value="shareUrl" readonly class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 font-mono text-xs text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" @focus="($event.target as HTMLInputElement).select()" />
@@ -781,6 +802,7 @@ function esc(s: string) {
               <button class="min-h-[40px] rounded-xl px-4 py-2 text-sm font-semibold text-ink/60 hover:text-ink" @click="showShareDialog = false">{{ t('review.share.close') }}</button>
               <button v-if="shareUrl" class="min-h-[40px] rounded-xl border-2 border-ink/12 px-4 py-2 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen" @click="openSharedTest">{{ t('review.share.preview') }}</button>
               <button v-if="shareUrl" class="min-h-[40px] rounded-xl bg-pen px-5 py-2 text-sm font-bold text-white hover:bg-pen/90" @click="copyShareUrl">{{ t('review.share.copy') }}</button>
+              <button v-else :disabled="shareBusy" class="min-h-[40px] rounded-xl bg-pen px-5 py-2 text-sm font-bold text-white hover:bg-pen/90 disabled:opacity-50" @click="generateStudentLink">{{ shareBusy ? t('review.share.creating') : t('review.share.create') }}</button>
             </div>
           </div>
         </div>
