@@ -34,6 +34,13 @@ function tokenMatches(expected: string, provided: string): boolean {
   return expectedBytes.length === providedBytes.length && timingSafeEqual(expectedBytes, providedBytes)
 }
 
+function blobCredentials(): { token?: string } | null {
+  const token = getEnv("BLOB_READ_WRITE_TOKEN").trim()
+  if (!token) return null
+  if (/^https?:\/\//i.test(token)) return null
+  return { token }
+}
+
 export async function createSharedExam(body: unknown, authorization: string): Promise<ApiResult> {
   const expectedToken = getEnv("EXAM_SHARE_TOKEN")
   if (!expectedToken) {
@@ -54,8 +61,15 @@ export async function createSharedExam(body: unknown, authorization: string): Pr
 
   const id = randomUUID()
   try {
-    const token = getEnv("BLOB_READ_WRITE_TOKEN")
-    const credentials = token ? { token } : {}
+    const credentials = blobCredentials()
+    if (!credentials) {
+      return {
+        status: 503,
+        json: {
+          error: "Vercel Blob is not configured locally. Pull or add BLOB_READ_WRITE_TOKEN from Vercel Storage, not the Blob URL.",
+        },
+      }
+    }
     await put(`${PAPER_PATH_PREFIX}${id}.json`, serialized, {
       ...credentials,
       access: "private",
@@ -79,8 +93,15 @@ export async function readSharedExam(id: string): Promise<ApiResult> {
   }
 
   try {
-    const token = getEnv("BLOB_READ_WRITE_TOKEN")
-    const credentials = token ? { token } : {}
+    const credentials = blobCredentials()
+    if (!credentials) {
+      return {
+        status: 503,
+        json: {
+          error: "Vercel Blob is not configured locally. Pull or add BLOB_READ_WRITE_TOKEN from Vercel Storage.",
+        },
+      }
+    }
     const blob = await get(`${PAPER_PATH_PREFIX}${id}.json`, { ...credentials, access: "private" })
     if (!blob || blob.statusCode !== 200) return { status: 404, json: { error: "This student test link was not found." } }
     let paper: unknown
