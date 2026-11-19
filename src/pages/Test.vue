@@ -474,6 +474,7 @@ function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual"
     paperId: "current",
     paper: paper.value,
     candidate: candidate.value,
+    isSharedExam: isSharedExam.value,
     answers: { ...answers.value },
     status: { ...status.value },
     timeLeft: timeLeft.value,
@@ -499,7 +500,8 @@ function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual"
   }
   const correct = paper.value.questions.filter(isCorrect).length
   getDB().results.add({ paperId: "current", paper: paper.value, score: { total: total.value, obtained: correct, percentage: Math.round(100*correct/total.value) }, breakdown: [], createdAt: Date.now() })
-  router.push("/results")
+  if (isSharedExam.value) router.replace("/results")
+  else router.push("/results")
 }
 
 const fmt = computed(() => {

@@ -9,9 +9,10 @@ import katex from "katex"
 import { t } from "@/lib/i18n"
 const router = useRouter()
 
-interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<string,string | string[]>; createdAt: number; candidate?: { name: string; standard: string; rollNumber: string } | null; timeSpent?: Record<string, number>; bookmarks?: Record<string, boolean>; security?: { autoSubmitted: boolean; reason: string } }
+interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<string,string | string[]>; createdAt: number; candidate?: { name: string; standard: string; rollNumber: string } | null; isSharedExam?: boolean; timeSpent?: Record<string, number>; bookmarks?: Record<string, boolean>; security?: { autoSubmitted: boolean; reason: string } }
 const result = ref<LastResult | null>(null)
 const scoreDisplay = ref(0)
+const isSharedExamResult = computed(() => result.value?.isSharedExam === true)
 
 onMounted(async () => {
   const raw = localStorage.getItem("rpdf2cbt-last-result")
@@ -456,10 +457,10 @@ const grade = computed(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-paper text-ink font-sans pt-28 pb-16">
-    <AppNav />
+  <div class="min-h-screen bg-paper text-ink font-sans pb-16" :class="isSharedExamResult ? 'pt-8' : 'pt-28'">
+    <AppNav v-if="!isSharedExamResult" />
     <div class="max-w-4xl mx-auto px-5">
-      <button class="no-print text-sm font-medium text-ink/50 hover:text-ink transition-colors" @click="router.push('/')">{{ t('common.backHome') }}</button>
+      <button v-if="!isSharedExamResult" class="no-print text-sm font-medium text-ink/50 hover:text-ink transition-colors" @click="router.push('/')">{{ t('common.backHome') }}</button>
 
       <div v-if="result?.security?.autoSubmitted" class="mt-4 rounded-xl border border-redmargin/25 bg-redmargin/[0.06] px-4 py-3 text-sm font-semibold text-redmargin" role="status">
         {{ t(result.security.reason === 'time_expired' ? 'results.security.timeout' : 'results.security.autoSubmitted') }}
@@ -471,8 +472,8 @@ const grade = computed(() => {
           <h1 class="text-4xl md:text-6xl font-display font-extrabold tracking-tight">{{ t('results.h1a') }}<span class="relative inline-block">{{ t('results.h1b') }}<span class="absolute inset-x-[-4px] inset-y-[16%] -z-10 rounded-sm bg-hlgreen"></span></span></h1>
         </div>
         <div class="flex items-center gap-3">
-          <button class="no-print px-4 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="exportPdf">⤓ {{ t('results.exportPdf') }}</button>
-          <button v-if="stats && stats.wrong>0" class="no-print px-4 py-2.5 rounded-xl bg-redmargin text-white text-sm font-bold hover:brightness-110 transition-colors" @click="exportMistakes">⤓ Mistakes ({{ stats.wrong }}) — with options</button>
+          <button v-if="!isSharedExamResult" class="no-print px-4 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="exportPdf">⤓ {{ t('results.exportPdf') }}</button>
+          <button v-if="!isSharedExamResult && stats && stats.wrong>0" class="no-print px-4 py-2.5 rounded-xl bg-redmargin text-white text-sm font-bold hover:brightness-110 transition-colors" @click="exportMistakes">⤓ Mistakes ({{ stats.wrong }}) — with options</button>
           <div v-if="stats" class="grade grid h-20 w-20 rotate-6 place-items-center rounded-full border-[3px] border-redmargin font-hand text-4xl font-bold text-redmargin bg-redmargin/[0.04]">{{ grade }}</div>
         </div>
       </div>
@@ -589,7 +590,7 @@ const grade = computed(() => {
         </div>
 
         <!-- 12. time analytics -->
-        <div v-if="timeAnalytics" class="mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
+        <div v-if="!isSharedExamResult && timeAnalytics" class="mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="font-display font-bold tracking-tight text-sm">Time analytics</div>
             <div class="font-mono text-[11px] text-ink/45">avg {{ timeAnalytics.fmt(timeAnalytics.avg) }} · total {{ timeAnalytics.fmt(timeAnalytics.totalSec) }}</div>
@@ -608,7 +609,7 @@ const grade = computed(() => {
         </div>
 
         <!-- inline 10s feedback — free-tier: posts to /api/feedback, or saves locally -->
-        <div class="no-print mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.15)]">
+        <div v-if="!isSharedExamResult" class="no-print mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.15)]">
           <div v-if="inlineSent" class="text-center py-2">
             <div class="text-xl">🙏</div><div class="font-bold text-sm mt-1">Thanks — we read every reply!</div><div class="text-xs text-ink/50">Open-source, no data sold. Your note is saved locally + forwarded if webhook set.</div>
           </div>
@@ -629,7 +630,7 @@ const grade = computed(() => {
         </div>
 
         <!-- detailed -->
-        <div class="mt-6 rounded-lg bg-white p-4 lg:p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden">
+        <div v-if="!isSharedExamResult" class="mt-6 rounded-lg bg-white p-4 lg:p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden">
           <div class="font-display font-bold tracking-tight break-words">{{ t('results.detail') }}</div>
           <div class="mt-4 grid gap-2.5">
             <div v-for="q in result.paper.questions" :key="q.id" class="verdict-row rounded-xl border px-3 py-2.5 lg:px-3.5 min-w-0 overflow-hidden" :class="verdictOf(q) === 'c' ? 'bg-correct/[0.05] border-correct/30' : verdictOf(q) === 'w' ? 'bg-redmargin/[0.04] border-redmargin/30' : 'bg-paper border-ink/10'">
@@ -646,9 +647,9 @@ const grade = computed(() => {
           </div>
         </div>
 
-        <p class="mt-6 font-hand text-2xl text-ink/50 -rotate-1">{{ stats.correct / stats.total >= 0.6 ? t('results.good') : t('results.bad') }}</p>
+        <p v-if="!isSharedExamResult" class="mt-6 font-hand text-2xl text-ink/50 -rotate-1">{{ stats.correct / stats.total >= 0.6 ? t('results.good') : t('results.bad') }}</p>
 
-        <div class="no-print mt-4 flex flex-wrap gap-3">
+        <div v-if="!isSharedExamResult" class="no-print mt-4 flex flex-wrap gap-3">
           <button class="px-5 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-ink/30 transition-colors" @click="router.push('/review')">{{ t('results.backReview') }}</button>
           <button class="px-5 py-2.5 rounded-xl bg-pen text-white text-sm font-bold" @click="router.push('/extract')">{{ t('results.newTest') }}</button>
         </div>
