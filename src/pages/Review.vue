@@ -41,6 +41,8 @@ const shareError = ref("")
 const shareCopyState = ref("")
 const shareBusy = ref(false)
 const shareToken = ref("")
+const shareDurationHours = ref(0)
+const shareDurationMinutes = ref(180)
 const isLocalAddress = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)
 
 /* ── Session dirty-tracking ── */
@@ -123,6 +125,9 @@ function createStudentLink() {
   shareError.value = ""
   shareUrl.value = ""
   shareCopyState.value = ""
+  const duration = paper.value?.meta.durationMinutes || 180
+  shareDurationHours.value = Math.floor(duration / 60)
+  shareDurationMinutes.value = duration % 60
   showShareDialog.value = true
 }
 
@@ -133,10 +138,18 @@ async function generateStudentLink() {
     shareError.value = t("review.share.tokenRequired")
     return
   }
+  const hours = Math.max(0, Math.min(24, Number(shareDurationHours.value) || 0))
+  const minutes = Math.max(0, Math.min(59, Number(shareDurationMinutes.value) || 0))
+  const durationMinutes = hours * 60 + minutes
+  if (durationMinutes < 1) {
+    shareError.value = "Set a test duration of at least 1 minute."
+    return
+  }
   shareBusy.value = true
   shareError.value = ""
   try {
     paper.value.meta.totalQuestions = paper.value.questions.length
+    paper.value.meta.durationMinutes = durationMinutes
     const snapshot = JSON.parse(JSON.stringify(paper.value)) as UniversalPaper
     localStorage.setItem("rpdf2cbt-review", JSON.stringify(snapshot))
     localStorage.setItem("rpdf2cbt-current", JSON.stringify(snapshot))
@@ -788,6 +801,17 @@ function esc(s: string) {
             <div v-if="isLocalAddress" class="rounded-xl border border-hlyellow bg-hlyellow/20 px-4 py-3 text-sm leading-relaxed text-ink" role="note">{{ t('review.share.localhost') }}</div>
             <div v-if="shareError" class="rounded-xl border border-redmargin/25 bg-redmargin/[0.06] px-4 py-3 text-sm text-redmargin" role="alert">{{ shareError }}</div>
             <div v-if="!shareUrl" class="space-y-2">
+              <div class="grid grid-cols-2 gap-3">
+                <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50" for="share-duration-hours">
+                  Exam hours
+                  <input id="share-duration-hours" v-model.number="shareDurationHours" type="number" min="0" max="24" step="1" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" />
+                </label>
+                <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50" for="share-duration-minutes">
+                  Extra minutes
+                  <input id="share-duration-minutes" v-model.number="shareDurationMinutes" type="number" min="0" max="59" step="1" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" />
+                </label>
+              </div>
+              <p class="text-xs leading-relaxed text-ink/50">Set the exact timed duration for students. Example: 2 hours 30 minutes.</p>
               <label for="creator-share-token" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.tokenLabel') }}</label>
               <input id="creator-share-token" v-model="shareToken" type="password" autocomplete="off" class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pen/40" />
               <p class="text-xs leading-relaxed text-ink/50">{{ t('review.share.tokenHelp') }}</p>
