@@ -8,7 +8,7 @@ import { SplitText } from 'gsap/SplitText'
 import { t } from '@/lib/i18n'
 
 gsap.registerPlugin(ScrollTrigger, SplitText)
-useHead(() => ({ title: t("privacy.docTitle") + " — Examinx PDF2CBT" }))
+useHead(() => ({ title: t("privacy.docTitle") + " — Examnix PDF2CBT" }))
 
 let ctx: gsap.Context | null = null
 
@@ -107,7 +107,7 @@ onBeforeUnmount(() => { ctx?.revert() })
 
         <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] overflow-hidden">
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s6.title') }}</h2>
-          <p class="mt-2 text-[15px] text-ink/65 leading-relaxed break-words">{{ t('privacy.s6.a') }}<a href="https://github.com/namandhakad712/Rankify-PDF2CBT/issues" class="text-pen underline decoration-wavy underline-offset-2 break-all">Examinx on GitHub</a>{{ t('privacy.s6.b') }}</p>
+          <p class="mt-2 text-[15px] text-ink/65 leading-relaxed break-words">{{ t('privacy.s6.a') }}<a href="https://github.com/namandhakad712/Rankify-PDF2CBT/issues" class="text-pen underline decoration-wavy underline-offset-2 break-all">Examnix on GitHub</a>{{ t('privacy.s6.b') }}</p>
         </section>
       </div>
     </div>

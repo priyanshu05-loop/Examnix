@@ -44,8 +44,8 @@ const dicts: Record<Locale, Dict> = {
     "hero.sponsor": "Sponsor",
     "hero.sponsorKeep": "— keep it alive",
     "hero.sponsorTooltip":
-      "Your chai keeps Examinx free for every student — thank you ❤️",
-    "hero.sponsorChoiceTitle": "Support Examinx",
+      "Your chai keeps Examnix free for every student — thank you ❤️",
+    "hero.sponsorChoiceTitle": "Support Examnix",
     "hero.sponsorChoiceSub":
       "Choose how you’d like to support — both keep it free for every student ❤️",
     "hero.sponsorUpiTitle": "UPI — Buy Me a Chai",
@@ -113,7 +113,7 @@ const dicts: Record<Locale, Dict> = {
     "qtype.8": "Passage based",
     "qtype.9": "Long answer",
 
-    "report.headline": "Examinx, graded",
+    "report.headline": "Examnix, graded",
     "report.subtitle": "no red marks, only red circles",
     "report.term": "term report · 2026",
     "report.privacy": "Privacy",
@@ -133,7 +133,7 @@ const dicts: Record<Locale, Dict> = {
       "Yes — PolyForm Noncommercial licensed and free for personal, research & education. The primary extraction uses our public Gemini GEM, which costs you nothing. Optional fallback AI providers are yours (your key, your quota).",
     "faq.q2": "Will my teacher's/coaching's PDF work?",
     "faq.a2":
-      "If a human can read it, Examinx can. Scanned papers, typed papers, two-column layouts — the AI reads the text and you review every question before the test, so nothing sneaks past you.",
+      "If a human can read it, Examnix can. Scanned papers, typed papers, two-column layouts — the AI reads the text and you review every question before the test, so nothing sneaks past you.",
     "faq.q3": "Where do my files go?",
     "faq.a3":
       "Nowhere. The PDF and your results live in your browser's own storage (IndexedDB). Clear your browser data and they're gone — that's the deal, and honestly the feature.",
@@ -154,7 +154,7 @@ const dicts: Record<Locale, Dict> = {
     "footer.link.about": "About",
     "footer.link.privacy": "Privacy",
     "footer.back": "BACK TO TOP",
-    "footer.copyright": "© 2026 Examinx · PolyForm NC",
+    "footer.copyright": "© 2026 Examnix · PolyForm NC",
     "footer.students": "made for students, by people who remember roll numbers",
 
     /* ── shared ── */
@@ -730,8 +730,8 @@ const dicts: Record<Locale, Dict> = {
     "hero.sponsor": "स्पॉन्सर",
     "hero.sponsorKeep": "— इसे ज़िंदा रखें",
     "hero.sponsorTooltip":
-      "आपकी चाय Examinx को हर छात्र के लिए फ्री रखती है — धन्यवाद ❤️",
-    "hero.sponsorChoiceTitle": "Examinx को सपोर्ट करें",
+      "आपकी चाय Examnix को हर छात्र के लिए फ्री रखती है — धन्यवाद ❤️",
+    "hero.sponsorChoiceTitle": "Examnix को सपोर्ट करें",
     "hero.sponsorChoiceSub":
       "कैसे सपोर्ट करना चाहते हैं चुनें — दोनों हर छात्र के लिए फ्री रखते हैं ❤️",
     "hero.sponsorUpiTitle": "UPI — Buy Me a Chai",
@@ -841,7 +841,7 @@ const dicts: Record<Locale, Dict> = {
     "footer.link.about": "हमारे बारे में",
     "footer.link.privacy": "प्राइवेसी",
     "footer.back": "वापस ऊपर जाएं",
-    "footer.copyright": "© 2026 Examinx · पॉलीफॉर्म एनसी",
+    "footer.copyright": "© 2026 Examnix · पॉलीफॉर्म एनसी",
     "footer.students":
       "छात्रों के लिए बनाया गया, वो लोग जो रोल नंबर याद रखते हैं",
 
@@ -1412,8 +1412,8 @@ const dicts: Record<Locale, Dict> = {
     "hero.sponsor": "Sponsor",
     "hero.sponsorKeep": "— keep it alive",
     "hero.sponsorTooltip":
-      "Aapki chai Examinx ko har student ke liye free rakhti hai — thank you ❤️",
-    "hero.sponsorChoiceTitle": "Examinx ko support karo",
+      "Aapki chai Examnix ko har student ke liye free rakhti hai — thank you ❤️",
+    "hero.sponsorChoiceTitle": "Examnix ko support karo",
     "hero.sponsorChoiceSub":
       "Kaise support karna chahte ho chuno — dono har student ke liye free rakhte hain ❤️",
     "hero.sponsorUpiTitle": "UPI — Buy Me a Chai",
@@ -1481,7 +1481,7 @@ const dicts: Record<Locale, Dict> = {
     "qtype.8": "Passage based",
     "qtype.9": "Long answer",
 
-    "report.headline": "Examinx, graded",
+    "report.headline": "Examnix, graded",
     "report.subtitle": "no red marks, sirf red circles",
     "report.term": "term report · 2026",
     "report.privacy": "Privacy",
@@ -1502,7 +1502,7 @@ const dicts: Record<Locale, Dict> = {
       "Haan — PolyForm Noncommercial licensed aur free hai personal, research aur education ke liye. Primary extraction humare public Gemini GEM ka use karta hai, jo aapko kuch nahi karta. Optional fallback AI providers aapke hain (aapki key, aapka quota).",
     "faq.q2": "Kya mera teacher's/coaching's PDF kaam karega?",
     "faq.a2":
-      "Agar ek insaan padh sakta hai, toh Examinx bhi kar sakta hai. Scanned papers, typed papers, two-column layouts — AI text padhta hai aur aap har question ko review karte hain exam se pehle, taaki kuch bhi aapse chhup na sake.",
+      "Agar ek insaan padh sakta hai, toh Examnix bhi kar sakta hai. Scanned papers, typed papers, two-column layouts — AI text padhta hai aur aap har question ko review karte hain exam se pehle, taaki kuch bhi aapse chhup na sake.",
     "faq.q3": "Meri files kahan jati hain?",
     "faq.a3":
       "Kahin nahi. PDF aur aapke results aapke browser ke khud ke storage (IndexedDB) mein rehte hain. Apna browser data clear karo aur wo gayab ho jayenge — yeh hai deal, aur honestly feature hai.",
@@ -1524,7 +1524,7 @@ const dicts: Record<Locale, Dict> = {
     "footer.link.about": "About",
     "footer.link.privacy": "Privacy",
     "footer.back": "BACK TO TOP",
-    "footer.copyright": "© 2026 Examinx · PolyForm NC",
+    "footer.copyright": "© 2026 Examnix · PolyForm NC",
     "footer.students":
       "made for students, by log jo roll numbers yaad rakhte hain",
 

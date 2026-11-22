@@ -1,596 +1,237 @@
-﻿<div align="center">
+# Examnix PDF2CBT
 
-<img src="public/readme-bg.webp" alt="Examinx Background" width="100%" style="border-radius: 20px;" />
+Examnix turns question-paper PDFs into browser-based computer-based tests (CBT). Upload or extract a paper, review and correct the questions, then run a timed test and view the results.
 
-<br>
+![Examnix dashboard](dsh-dashboard.png)
 
-### 🚀 𝐓𝐮𝐫𝐧 𝐀𝐧𝐲 𝐏𝐃𝐅 𝐢𝐧𝐭𝐨 𝐚𝐧 𝐈𝐧𝐭𝐞𝐫𝐚𝐜𝐭𝐢𝐯𝐞 𝐌𝐨𝐜𝐤 𝐓𝐞𝐬𝐭 — 𝐔𝐧𝐢𝐯𝐞𝐫𝐬𝐚𝐥
+[![License](https://img.shields.io/badge/license-PolyForm_Noncommercial-555555)](https://polyformproject.org/licenses/noncommercial/1.0.0)
+[![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
 
-<p align="center">
-  <em>The Light, Open-Source PDF → CBT Wrapper — for Every Exam, Every Subject</em>
-</p>
+## What you can do
 
-[![Version](https://img.shields.io/badge/Version-1.0.0-7c3aed?style=for-the-badge&logo=semantic-release&logoColor=white)](https://github.com/namandhakad712/Rankify-PDF2CBT)
-[![Tech Stack](https://img.shields.io/badge/Tech-Vite_+_Vue_3_+_Rolldown-646cff?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev)
-[![Platform](https://img.shields.io/badge/Platform-Web_Light-00DC82?style=for-the-badge&logo=vite&logoColor=white)](https://rankify-pdf2cbt.vercel.app)
-[![License](https://img.shields.io/badge/License-PolyForm--Noncommercial-4a4a4a?style=for-the-badge)](https://polyformproject.org/licenses/noncommercial/1.0.0)
+- Convert text-based and scanned PDFs into structured questions.
+- Review, edit, add, delete, and crop diagrams for individual questions.
+- Take timed MCQ, MSQ, NAT, matching, fill-in-the-blank, true/false, passage, and essay tests.
+- Save progress locally in the browser and view scores, accuracy, and subject-wise results.
+- Receive a report card immediately after submission, showing correct, incorrect, and unattempted answers.
+- Download a full results report or a mistakes-only PDF with the student's answer and the correct answer.
+- Generate subject-aware AI revision guidance for incorrect or unattempted questions.
+- Share a paper with students through a private, unlisted link.
+- Export question papers and result reports as PDF.
 
-<a href="https://www.producthunt.com/products/rankify-2?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-rankify-3" target="_blank" rel="noopener noreferrer"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1232134&theme=light" alt="Examinx - Any question-paper PDF becomes a real CBT in your browser | Product Hunt" style="width: 250px; height: 54px;" width="250" height="54" /></a>
+## How it works
 
-<p align="center">
-  <a href="#-quick-start">
-    <img src="https://img.shields.io/badge/⚡_Light_Wrapper-Get_Started-7c3aed?style=for-the-badge" alt="Get Started">
-  </a>
-  <a href="https://github.com/namandhakad712/Rankify-PDF2CBT/issues">
-    <img src="https://img.shields.io/badge/🐛_Report-Issues-FF5722?style=for-the-badge" alt="Issues">
-  </a>
-</p>
+1. Open `/extract`.
+2. Upload a PDF or paste extracted question JSON.
+3. Open `/review` to verify questions, answers, markings, and diagrams.
+4. Start the test and answer within the selected time limit.
+5. Submit the test to open the report card.
+6. Review each question's verdict, your answer, and the correct answer on `/results`.
+7. Download the full report or mistakes-only PDF for revision.
 
-<div align="center">
-  <a href="https://buymeachai.ezee.li/naman">
-    <img src="https://buymeachai.ezee.li/assets/images/buymeachai-button.png" height="50" alt="Buy Me A Chai">
-  </a>
-</div>
+For the simplest workflow, use a Gemini GEM or another extraction assistant to produce JSON, then paste it into Examnix. No application API key is required for this path.
 
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
+## Report card and revision PDF
 
-</div>
+After a student submits the test, Examnix opens a result report card with:
 
-<br>
+- Overall score, grade, accuracy, and subject-wise performance.
+- A clear correct, incorrect, or unattempted status for every question.
+- The student's selected answer alongside the correct answer.
+- The complete question text and available options.
+- Time spent and other available test analytics.
+- Subject-aware AI revision for wrong or skipped questions, when a provider is configured.
 
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Fire.png" alt="Fire" width="35" height="35" /> Why Examinx PDF2CBT Light?
+The student can then export:
 
-<div align="center">
+- **Full report PDF:** includes the complete result, scores, subject analysis, and all questions.
+- **Mistakes-only PDF:** includes incorrect answers, all options, the student's choice, the correct choice, question diagrams, and generated AI revision guidance when available.
 
-### **Tired of re-typing paper-based tests?** 📚 → 💻
+Both PDFs are generated from the report shown in the app and can be saved with the browser's PDF or print option.
 
-<table>
-<tr>
-<td width="50%" align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Closed%20Book.png" alt="Book" width="80" height="80" />
-<h3>❌ Traditional Way</h3>
-<p>Paper-based tests<br>Manual checking<br>No analytics<br>Time-consuming</p>
-</td>
-<td width="50%" align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Laptop.png" alt="Laptop" width="80" height="80" />
-<h3>✅ Examinx Fast Way</h3>
-<p>GEM JSON paste<br>Manual crop per Q<br>Instant CBT + results<br>Light & universal</p>
-</td>
-</tr>
-</table>
+## Local setup
 
-</div>
+### Requirements
 
-### ⚡ **Instant Benefits for Students & Teachers:**
+- Node.js 20 or newer
+- pnpm 9 or newer
 
-<table>
-<tr>
-<td width="33%" align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Alarm%20Clock.png" alt="Clock" width="60" />
-<h4>⏱️ Real Exam Experience</h4>
-<p>Timed CBT, palette 5 states, autosave</p>
-</td>
-<td width="33%" align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Chart%20Increasing.png" alt="Chart" width="60" />
-<h4>📊 Simple Analytics</h4>
-<p>Subject bars, no heavyecharts</p>
-</td>
-<td width="33%" align="center">
-<h2>🎯</h2>
-<h4>🎯 For Any Exam</h4>
-<p>JEE, NEET, SSC, UPSC, GATE, School…</p>
-</td>
-</tr>
-<tr>
-<td width="33%" align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Mobile%20Phone.png" alt="Mobile" width="60" />
-<h4>📱 Light & Fast</h4>
-<p>110KB initial, Vite Rolldown, no heavy deps</p>
-</td>
-<td width="33%" align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Smilies/Robot.png" alt="Robot" width="60" />
-<h4>🤖 AI-Powered</h4>
-<p>Preset Gemini chat OR Free AI Providers</p>
-</td>
-<td width="33%" align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Locked.png" alt="Lock" width="60" />
-<h4>🔒 100% Private</h4>
-<p>PDF + JSON stay local, Dexie single DB</p>
-</td>
-</tr>
-</table>
-
-<br>
-
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
-
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Rocket.png" alt="Rocket" width="35" height="35" /> Quick Start — GEM Paste Primary
-
-<div align="center">
-
-### 🧠 For Any Student / Teacher
-
-<table>
-<tr>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Inbox%20Tray.png" alt="Upload" width="80" />
-<h3>1️⃣</h3>
-<h4>GEM Chat</h4>
-<p>Open <a href="https://ishortn.ink/gemini-gem">GEM</a><br>upload PDF</p>
-</td>
-<td align="center" width="20%">
-<img src="src\assets\json-reference.svg" alt="JSON" width="80" />
-<h3>2️⃣</h3>
-<h4>Paste JSON</h4>
-<p><code>/extract</code><br>paste + validate</p>
-</td>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Gear.png" alt="Config" width="80" />
-<h3>3️⃣</h3>
-<h4>Review & Crop</h4>
-<p>Per-Q crop<br>for Diagram</p>
-</td>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Activities/Video%20Game.png" alt="Test" width="80" />
-<h3>4️⃣</h3>
-<h4>Take Test</h4>
-<p>Single CBT shell<br>timer + palette</p>
-</td>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Bar%20Chart.png" alt="Results" width="80" />
-<h3>5️⃣</h3>
-<h4>Results</h4>
-<p>Score + subject bars<br>simple</p>
-</td>
-</tr>
-</table>
-
-### ✨ **That's it!** Any PDF → CBT in ~2 minutes, no API key needed for primary flow!
-
-</div>
-
-**Dev quick start (for contributors):**
+### Install and run
 
 ```bash
-# Node >=20, pnpm 9+
 pnpm install --frozen-lockfile
-cp .env.example .env.local  # only for fallback AI, primary GEM needs nothing
-pnpm dev          # http://localhost:5173
-pnpm build        # vue-tsc -b && vite build → dist/ (Rolldown, 110KB initial)
+cp .env.example .env.local
+pnpm dev
+```
+
+Open `http://localhost:5173`.
+
+The `.env.local` file is only needed for optional server-side providers, OCR, sharing, feedback, or analytics. The GEM paste workflow can run without it.
+
+### Available commands
+
+```bash
+pnpm dev
+pnpm build
 pnpm preview
 ```
 
-### Teacher-shared short test links (Vercel)
+`pnpm build` runs the Vue/TypeScript check and creates the production build in `dist/`.
 
-1. In the Vercel project, create and connect a **private Blob** store to Production (and Preview if needed). Keep `BLOB_READ_WRITE_TOKEN` or Vercel Blob OIDC credentials server-side.
-2. Add a strong `EXAM_SHARE_TOKEN` environment variable in Vercel and redeploy. The teacher enters that same token in Review when creating each link; the app does not save it in the browser.
-3. Use a public Production domain that students can open without Vercel sign-in. Vercel preview deployments protected by Deployment Protection are not shareable with students.
-4. In Review, click **Create student link**. Students open `/give-exam?paper=<id>`, enter their name, class and roll number, then take the timed test.
+## PDF extraction options
 
-The paper is stored privately in Blob, but anyone with the unlisted student link can retrieve it (including the answer key). Student details and results remain in each student's browser; they are not sent back to the teacher. Shared papers remain in Blob until removed from the Vercel Blob dashboard.
+### 1. Paste JSON
 
-<br>
+This is the recommended option for long or complex PDFs.
 
-## 🎯 Perfect for Every Exam — Universal
+1. Upload the PDF to a Gemini GEM or your preferred extraction assistant.
+2. Ask it to produce the `UniversalPaper` JSON format used by Examnix.
+3. Paste the JSON into `/extract`.
+4. Review the extracted paper in `/review`.
 
-<div align="center">
+The extraction format and validation rules are documented in [AGENT.md](AGENT.md).
 
-<table>
-<tr>
-<td width="50%" align="center">
+### 2. Built-in AI Agent
 
-### 🏆 **JEE / NEET / GATE**
+The built-in AI Agent can extract text from PDFs and send it to a configured provider.
 
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Test%20Tube.png" alt="Science" width="60" />
+- Text-based PDFs are processed in the browser.
+- Scanned PDFs can use Mistral OCR.
+- Users can add a private API key in the app settings.
+- Server deployments can configure provider keys as environment variables.
 
-```diff
-+ Physics, Chemistry, Maths, Biology
-+ MCQ / MSQ / NAT / Match
-+ Manual per-Q crop (diagrams 100%)
-+ Subject-wise bars
+Preconfigured providers are defined in [src/config/providers.yaml](src/config/providers.yaml).
+
+## Environment variables
+
+Copy `.env.example` to `.env.local` and fill in only the features you need.
+
+For Gemini AI revisions, create a key in [Google AI Studio](https://aistudio.google.com/apikey) and add it to `.env.local`:
+
+```env
+GEMINI_API_KEY=your_google_ai_studio_key
 ```
 
-</td>
-<td width="50%" align="center">
+Keep the key private and restart the dev server after adding it. The key is used by the local server-side proxy; it is not exposed as a `VITE_` browser variable.
 
-### <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Books.png" alt="Books" width="40" /> **SSC / UPSC / Banking**
+| Variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Google Gemini AI revisions (create a key in [Google AI Studio](https://aistudio.google.com/apikey)) |
+| `MISTRAL_API_KEY` | Mistral extraction and OCR |
+| `GROQ_API_KEY` | Groq provider |
+| `NVIDIA_API_KEY` | NVIDIA NIM provider |
+| `POOLSIDE_API_KEY` | Poolside provider |
+| `AGNES_API_KEY` | Agnes provider |
+| `ATRIA_API_KEY` | Atria/InternLM provider |
+| `OPENCODE_CUSTOM_API_KEY` | OpenCode Zen provider |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob access for shared exams |
+| `EXAM_SHARE_TOKEN` | Teacher-only shared-exam upload token |
+| `FEEDBACK_WEBHOOK_URL` | Discord feedback webhook |
+| `FEEDBACK_TELEGRAM_BOT_TOKEN` | Telegram feedback bot token |
+| `FEEDBACK_TELEGRAM_CHAT_ID` | Telegram feedback chat ID |
+| `VITE_GTM_ID` | Optional Google Tag Manager container |
 
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Briefcase.png" alt="Briefcase" width="60" />
+Never commit real API keys or tokens. For local development, keep them in `.env.local`. For Vercel, add them under Project Settings → Environment Variables.
 
-```diff
-+ Reasoning, GK, English, Quant
-+ True-False / Fill-Blank / Passage
-+ Free subject/topic strings (no vocab lock)
-+ Passage / Essay support
-```
+## Sharing a test with students
 
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
+Shared tests require Vercel Blob and a server-side share token.
 
-### 🎓 **School / College**
+1. Connect a private Vercel Blob store to the project.
+2. Set `BLOB_READ_WRITE_TOKEN` and `EXAM_SHARE_TOKEN`.
+3. Deploy the project to a public Vercel domain.
+4. Open `/review` and select **Create student link**.
+5. Enter the share token in Review; it is not saved in the browser.
 
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Graduation%20Cap.png" alt="Grad" width="60" />
+The paper is stored in Vercel Blob and can be opened through its unlisted link. Student answers and results stay in the student's browser.
 
-```diff
-+ Any subject, any language
-+ Handling LaTeX $...$ preserved
-+ Bulk 75–200 Q supported
-+ Export UniversalPaper JSON
-```
-
-</td>
-<td width="50%" align="center">
-
-### 🏫 **Coaching / Teachers**
-
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Clipboard.png" alt="Clipboard" width="60" />
-
-```diff
-+ Create from any PDF question paper
-+ Review → edit inline → add/delete
-+ Fallback AI for <10 Q PDFs (modular)
-+ No data leaves device
-```
-
-</td>
-</tr>
-</table>
-
-</div>
-
-<br>
-
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
-
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Glowing%20Star.png" alt="Star" width="35" height="35" /> Key Features — Universal CBT
-
-<div align="center">
-
-### 📝 **All Question Types**
-
-<table>
-<tr>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Symbols/Check%20Mark%20Button.png" alt="Check" width="50" />
-<h4>MCQ</h4>
-<p>Single</p>
-</td>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Symbols/Check%20Box%20with%20Check.png" alt="Checkbox" width="50" />
-<h4>MSQ</h4>
-<p>Multiple</p>
-</td>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Symbols/Input%20Numbers.png" alt="Numbers" width="50" />
-<h4>NAT</h4>
-<p>Numeric</p>
-</td>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Link.png" alt="Link" width="50" />
-<h4>Match</h4>
-<p>List / Matrix</p>
-</td>
-<td align="center" width="20%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Page%20Facing%20Up.png" alt="Page" width="50" />
-<h4>Passage / Essay</h4>
-<p>Generic</p>
-</td>
-</tr>
-</table>
-
-### 🎛️ **CBT Interface (Single Shell)**
-
-```mermaid
-graph LR
-    A[⏰ Timer] --> B[🎯 Palette 5 states]
-    B --> C[🔖 Mark]
-    C --> D[💾 Dexie Autosave]
-    D --> E[📊 Live Score]
-    style A fill:#7c3aed,stroke:#5b21b6,color:#fff
-    style B fill:#0ea5e9,stroke:#0369a1,color:#fff
-    style C fill:#f59e0b,stroke:#92400e,color:#fff
-    style D fill:#10b981,stroke:#065f46,color:#fff
-    style E fill:#ef4444,stroke:#991b1b,color:#fff
-```
-
-### 📊 **Results — Simple Bars (No Heavy Charts)**
-
-<table>
-<tr>
-<td align="center" width="25%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Chart%20Increasing.png" alt="Chart" width="50" />
-<p><strong>Subject Bars</strong><br>CSS flex</p>
-</td>
-<td align="center" width="25%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Stopwatch.png" alt="Stopwatch" width="50" />
-<p><strong>Score</strong><br>+ / − marks</p>
-</td>
-<td align="center" width="25%">
-<h2>🏆</h2>
-<p><strong>Accuracy</strong><br>Correct / Total</p>
-</td>
-<td align="center" width="25%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Clipboard.png" alt="Clipboard" width="50" />
-<p><strong>Detailed</strong><br>Per-Q You vs Ans</p>
-</td>
-</tr>
-</table>
-
-</div>
-
-<br>
-
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
-
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Hammer%20and%20Wrench.png" alt="Tools" width="35" height="35" /> How It Works
-
-<div align="center">
-
-### 🤖 **Primary: GEM Paste (Recommended, No Key)**
-
-```mermaid
-%%{init: {'theme':'base', 'themeVariables': { 'primaryColor':'#7c3aed','primaryTextColor':'#fff','primaryBorderColor':'#5b21b6','lineColor':'#0ea5e9','secondaryColor':'#f59e0b','tertiaryColor':'#10b981'}}}%%
-graph LR
-    A[📤 PDF Upload<br/>for crop] --> B[🔗 GEM Chat<br/>ishortn.ink/gemini-gem]
-    B --> C[📋 Paste JSON<br/>/extract]
-    C --> D[👁️ Review & Crop<br/>per Q pdf.js]
-    D --> E[🎮 CBT<br/>Single shell]
-    E --> F[📊 Results<br/>Bars]
-    style A fill:#7c3aed,stroke:#5b21b6,stroke-width:3px,color:#fff
-    style B fill:#0ea5e9,stroke:#0369a1,stroke-width:3px,color:#fff
-    style C fill:#f59e0b,stroke:#92400e,stroke-width:3px,color:#fff
-    style D fill:#10b981,stroke:#065f46,stroke-width:3px,color:#fff
-    style E fill:#ef4444,stroke:#991b1b,stroke-width:3px,color:#fff
-    style F fill:#06b6d4,stroke:#0e7490,stroke-width:3px,color:#fff
-```
-
-### ✋ **Fallback: Modular AI (for &lt;10 Page PDFs)**
-
-```mermaid
-%%{init: {'theme':'base', 'themeVariables': { 'primaryColor':'#f59e0b','primaryTextColor':'#fff','primaryBorderColor':'#92400e','lineColor':'#10b981','secondaryColor':'#7c3aed','tertiaryColor':'#ef4444'}}}%%
-graph LR
-    A[📤 PDF <10 Q] --> B[🔌 Provider<br/>Mistral/Groq/NVIDIA]
-    B --> C[📝 extractPdfText<br/>pdfjs 4 pages]
-    C --> D[📦 JSON<br/>post /v1/chat/completions]
-    D --> E[👁️ Review]
-    style A fill:#f59e0b,stroke:#92400e,stroke-width:3px,color:#fff
-    style B fill:#10b981,stroke:#065f46,stroke-width:3px,color:#fff
-    style C fill:#7c3aed,stroke:#5b21b6,stroke-width:3px,color:#fff
-    style D fill:#ef4444,stroke:#991b1b,stroke-width:3px,color:#fff
-    style E fill:#06b6d4,stroke:#0e7490,stroke-width:3px,color:#fff
-```
-
-</div>
-
-<br>
-
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
-
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Laptop.png" alt="Laptop" width="35" height="35" /> Technical Excellence — Light
-
-<div align="center">
-
-### 🏗️ **Modern Architecture — Vite Rolldown**
-
-<table>
-<tr>
-<td align="center" width="20%">
-<img src="https://vitejs.dev/logo.svg" alt="Vite" width="48" />
-<p><strong>Vite 8</strong><br>Rolldown<br>110KB initial</p>
-</td>
-<td align="center" width="20%">
-<img src="https://vuejs.org/logo.svg" alt="Vue" width="48" />
-<p><strong>Vue 3.5</strong><br>Router 4<br>no Nuxt layers</p>
-</td>
-<td align="center" width="20%">
-<img src="https://tailwindcss.com/favicons/favicon-32x32.png" alt="Tailwind" width="48" />
-<p><strong>Tailwind 4</strong><br>+ shadcn<br>reka-ui</p>
-</td>
-<td align="center" width="20%">
-<img src="https://dexie.org/assets/images/dexie-logo.png" alt="Dexie" width="48" />
-<p><strong>Dexie 4</strong><br>Single DB<br>5 tables<br><code>papers/results/settings/pdfs/extractJobs</code></p>
-</td>
-<td align="center" width="20%">
-<img src="https://mozilla.github.io/pdf.js/images/logo.svg" alt="pdf.js" width="48" />
-<p><strong>pdf.js 5</strong><br>Browser<br>Compatible</p>
-</td>
-</tr>
-</table>
-
-### 🔒 **Privacy & Keys — Fully Stitched**
-
-```diff
-+ 🔐 BYOK or Vercel env fallback — never hardcoded
-+ 🛡️ GEM primary needs NO key — hides key wall from 80% users
-+ 📝 Providers via /api/*/chat + /api/agent/mistral + /api/agent/health proxies — key stays server-side
-+ 🔒 Client-only PDF + JSON — Dexie 5 tables, no tracking, PWA 109 precache offline
-+ ✅ UniversalPaper schema src/types/schema.json — free strings
-+ ✅ CORS + security headers vercel.json:9 + health cached 24h + 2 retries
-+ ⚡ Context-aware batch 12/8/4 (poolside 1M →12p/req, labs 256k→8p) + isQuestionLike skip
-```
-
-
-</div>
-
-<br>
-
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
-
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Rocket.png" alt="Rocket" width="35" height="35" /> Deployment — Vercel (One Click)
-
-<div align="center">
-
-### 🌐 **Vite SPA + 5 Serverless Proxies + PWA**
-
-<a href="https://vercel.com/new/clone?repository-url=https://github.com/namandhakad712/Rankify-PDF2CBT">
-  <img src="https://vercel.com/button" alt="Deploy with Vercel" height="32">
-</a>
-
-**Vercel import:** Framework `Vite`, Build `pnpm build` (`2305 modules`, `PWA 109 precache 4156 KiB`), Output `dist` (from `vercel.json:1`). Auto-detects `framework: vite`.
-
-| Env | When | How |
-|-----|------|-----|
-| `MISTRAL_API_KEY` | Mistral Agent ★ + OCR | Vercel → Settings → Env Vars → Production+Preview |
-| `POOLSIDE_API_KEY` / `AGNES_API_KEY` / `GROQ_API_KEY` etc | Free models fallback | Same — or BYOK in Settings (local only) |
-| _(none)_ | GEM primary | Nothing needed |
-
-Headers: `Cache-Control immutable` for `/assets/*`, `X-Frame-Options:DENY`, `HSTS` `vercel.json:9`. Functions: `chat/mistral/ocr/status/health` `maxDuration 30/60/10` `vercel.json:35`. SPA rewrites `/(.*) → /index.html` `vercel.json:35`. PWA `vite-plugin-pwa` `registerType: autoUpdate`.
-
-**Local Vercel test:**
-
-```bash
-pnpm i -g vercel
-vercel dev  # Vite + api/* together on http://localhost:3000
-vercel --prod
-```
-
-**Static only (no fallback):**
-
-```bash
-pnpm build && pnpm preview  # http://localhost:4173 — GEM paste works offline
-npx serve dist -l 3000
-```
-
-</div>
-
-<br>
-
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
-
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Books.png" alt="Books" width="35" height="35" /> Docs — Fully Stitched
-
-<div align="center">
+## Pages
 
 | Page | Route | Purpose |
-|------|-------|---------|
-| **Home** | `/` | Hero + sponsor heart + scanner + bento + FAQ — `Home.vue` |
-| **Extract** | `/extract` | GEM paste / Mistral Agent ★ chat (📎 PDF self-handles) + AI Agent free models (poolside 1M batch 12, labs 256k batch 8) + health check 24h cached |
-| **Review** | `/review` | Edit + per-Q `DiagramCropper.vue` + `Ctrl+K` search + Student/Teacher/Blank PDF export with branding per page + full-page sponsor |
-| **Test** | `/test` | CBT shell, 5-state palette + **timer presets 15-180m** + **Practice instant ✓/✗ (palette green=correct/red=wrong)** + **bookmark ★ + keyboard 1-4/←→/N/P/M/C/B** + **proportional font A-/A+ (stem+options+NAT) + fullscreen** + per-Q `timeSpent` + streak |
-| **Results** | `/results` | Bars + `Time analytics` (avg/slowest 5) + streak + detailed You vs Ans (full text) + **clean full-report PDF + Mistakes-only PDF (wrong Qs, options, your vs correct, KaTeX)** + inline 10s feedback → Discord |
-| **About** | `/about` | **Motto: Dead PDFs? No fun. Most exams are CBT.** Free AI (ChatGPT/GEM) → JSON, no signup, your little diagram mehnat, support via UPI/GitHub |
-| **Getting Started** | `/getting-started` | GEM + Agent + tutorial video `VQVJe_dz6AQ` + **Pro tips** (timer/bookmarks/keyboard/time/streak/PWA/storage) |
-| **Privacy** | `/privacy` | Private by design + analytics disclosure (Vercel anon / YouTube / Discord feedback / optional `VITE_GTM_ID`, opt-out `?no-track=1`), GDPR note |
+| --- | --- | --- |
+| Home | `/` | Product overview |
+| Extract | `/extract` | Upload PDFs or paste/extract JSON |
+| Review | `/review` | Edit questions and crop diagrams |
+| Test | `/test` | Take a timed CBT |
+| Results | `/results`, `/shared-results` | View scores, answer details, and AI revision guidance |
+| Getting started | `/getting-started` | Short usage guide |
+| About | `/about` | Project information |
+| Privacy | `/privacy` | Privacy and tracking details |
 
-</div>
+## Project structure
 
-All docs = Vue SFC in `src/pages/`, routed via `src/router/index.ts:3`,SEO via `@vueuse/head` `Home.vue:13` (`og` + `SoftwareApplication` + `FAQPage` JSON-LD). About/Privacy/Getting Started are **light markdown-style** (no heavy MDX).
+```text
+api/                 Vercel serverless API routes
+server/              Shared server-side helpers
+src/
+  components/        Reusable Vue components
+  config/            Provider configuration
+  lib/               PDF, OCR, parsing, validation, and storage logic
+  pages/             Application routes
+  router/            Vue Router configuration
+  types/             TypeScript types and JSON schema
+public/              Static images, fonts, and PWA assets
+```
 
-**For contributors:**
+## Deployment
+
+### Vercel
+
+Import the repository into Vercel and use:
+
+- Framework: Vite
+- Install command: `pnpm install`
+- Build command: `pnpm build`
+- Output directory: `dist`
+
+Deploy server-side API keys only through Vercel Environment Variables. The GEM paste workflow needs no key.
+
+For a local Vercel environment:
 
 ```bash
-pnpm exec vue-tsc -b --noEmit  # typecheck
-pnpm build                     # 2305 modules, PWA 109 precache, 121k CSS — keep initial <350KB
+pnpm install --global vercel
+vercel dev
 ```
-<br>
 
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
+For a static build without serverless AI features:
 
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Hand%20gestures/Handshake.png" alt="Handshake" width="35" height="35" /> Contributing — Keep It Light
+```bash
+pnpm build
+pnpm preview
+```
 
-<div align="center">
+## Development notes
 
-**Found a bug? Have a suggestion? Grateful to hear from you!**
+Before opening a pull request, run:
 
-<table>
-<tr>
-<td align="center" width="33%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Animals/Bug.png" alt="Bug" width="60" />
-<h3>🐛 Bug Reports</h3>
-<p><a href="https://github.com/namandhakad712/Rankify-PDF2CBT/issues">GitHub Issues</a></p>
-</td>
-<td align="center" width="33%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Light%20Bulb.png" alt="Bulb" width="60" />
-<h3>💡 Feature Requests</h3>
-<p>Providers modular → one file</p>
-</td>
-<td align="center" width="33%">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Travel%20and%20places/Rocket.png" alt="Rocket" width="60" />
-<h3>🚀 Contribute Code</h3>
-<p>Fork & PR — keep &lt;350KB</p>
-</td>
-</tr>
-</table>
+```bash
+pnpm exec vue-tsc -b --noEmit
+pnpm build
+```
 
-</div>
+- Keep provider-specific configuration in [src/config/providers.yaml](src/config/providers.yaml).
+- Keep question-paper schema changes consistent across the parser, normalizer, validator, and [src/types/schema.json](src/types/schema.json).
+- Use the existing notebook-inspired design in [DESIGN.md](DESIGN.md).
+- Keep API keys server-side unless the key is intentionally entered by a user in the browser.
 
-- **Keep it modular & maintainable:** small component count, works for most scenerios.
-- **Providers:** one file only in `src/config/providers.yaml` no hassle of custom provider .ts files, simply edit the yaml file and add your provider.
-- **Universal:** subjects/topics free strings — validator warns, not blocks. No vocab lock.
-- `pnpm exec vue-tsc -b --noEmit` before PR. One commit per feature.
+## Privacy
 
-<br>
+The primary GEM paste workflow does not upload the PDF or extracted JSON to Examnix. Local paper and result data is stored in the browser using IndexedDB and local storage.
 
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
+When server-side providers or OCR are used, the relevant request is handled through the Vercel API and the configured provider. See `/privacy` for the current tracking and storage disclosure.
 
-## <img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/People/Man%20Technologist.png" alt="Developer" width="35" height="35" /> Author & Credits
+## Contributing
 
-<div align="center">
+Bug reports, feature requests, and pull requests are welcome:
 
-<img src="public/og-image.png" alt="Footer" width="100%" style="max-width: 600px; border-radius: 20px;" />
+- [Open an issue](https://github.com/priyanshu05-loop/Examnix/issues)
+- [Create a pull request](https://github.com/priyanshu05-loop/Examnix/pulls)
 
-<br>
+Please keep changes focused and explain how to test them.
 
-<img src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&size=32&duration=2800&pause=2000&color=7c3aed&center=true&vCenter=true&width=940&lines=MADE+BY+PRIYANSHU;BUILT+FOR+EVERY+EXAM;UNIVERSAL+EXAM+READYs" alt="Typing SVG" style="max-width: 100%;" />
+## License
 
-<br><br>
+Examnix is licensed under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
 
-<table>
-<tr>
-<td align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Objects/Graduation%20Cap.png" alt="Graduation" width="80" />
-<h3>🎓 For Every Student</h3>
-<p>Any exam, Any subject</p>
-</td>
-<td align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/Emojis/Smilies/Red%20Heart.png" alt="Heart" width="80" />
-<h3>❤️ Made with Love</h3>
-<p>Light, Fast, Private</p>
-</td>
-<td align="center">
-<img src="https://media.githubusercontent.com/media/microsoft/fluentui-emoji-animated/main/assets/Star/animated/star_animated.png" alt="Star" width="80" />
-<h3>🆓 Free</h3>
-<p>Open Source</p>
-</td>
-</tr>
-</table>
-
-<br>
-
-**License:** [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) — free for personal, research, education & nonprofits; commercial use requires separate permission. See `LICENSE`.
-
-[![GitHub](https://img.shields.io/badge/GitHub-namandhakad712-181717?style=for-the-badge&logo=github)](https://github.com/namandhakad712)
-[![Stars](https://img.shields.io/github/stars/namandhakad712/Rankify-PDF2CBT?style=for-the-badge&logo=github&color=yellow)](https://github.com/namandhakad712/Rankify-PDF2CBT/stargazers)
-
-<br>
-
-<img src="https://user-images.githubusercontent.com/74038190/212284100-561aa473-3905-4a80-b561-0d28506553ee.gif" width="100%" style="max-width: 900px; border-radius: 20px;">
-
-### 🌟 **Show Your Support**
-
-<p>
-<a href="https://github.com/namandhakad712/Rankify-PDF2CBT/stargazers">
-  <img src="https://img.shields.io/badge/⭐_Star_this_repo-7c3aed?style=for-the-badge&logo=github&logoColor=white" alt="Star" height="40">
-</a>
-<a href="https://github.com/namandhakad712/Rankify-PDF2CBT/issues">
-  <img src="https://img.shields.io/badge/🐛_Report_Issues-FF5722?style=for-the-badge&logo=github&logoColor=white" alt="Issues" height="40">
-</a>
-</p>
-
-<br>
-
-**💬 Open an Issue** • **🎯 Share Your Paper → Test** • **🚀 Add a Provider in 2 Minutes**
-
-<br>
-
-<div align="center">
-<img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Animated-Fluent-Emojis/master/assets/images/showcase%202.gif" width="100%" style="max-width: 500px; border-radius: 20px;" alt="Animated Emojis" />
-</div>
-
-</div>
-
----
-#   E x a m n i x  
- 
+It is free for personal, educational, research, and nonprofit use. Commercial use requires separate permission.

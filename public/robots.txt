@@ -1,4 +1,4 @@
-# Examinx PDF2CBT - free, privacy-first CBT from any PDF
+# Examnix PDF2CBT - free, privacy-first CBT from any PDF
 User-agent: *
 Allow: /
 Disallow: /api/

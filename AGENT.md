@@ -1,4 +1,4 @@
-# Examinx PDF2CBT — GEM Extraction Prompt (AGENT.md)
+# Examnix PDF2CBT — GEM Extraction Prompt (AGENT.md)
 
 > **Purpose:** Instruction for the Gemini GEM and any fallback AI to extract a **valid `UniversalPaper` JSON** from an educational PDF. This is the *single source of truth* for extraction. The app's parser (`src/lib/parse.ts`), normalizer (`src/lib/normalize.ts`) and validator (`src/lib/validate.ts`) are built around this spec.
 

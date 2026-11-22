@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://rankify-pdf2cbt.vercel.app/schemas/universal-paper.json",
-  "title": "Examinx Universal Paper — Generic PDF→CBT",
+  "title": "Examnix Universal Paper — Generic PDF→CBT",
   "description": "Universal, exam-agnostic. Any subject/topic, any language. No JEE vocab lock.",
   "type": "object",
   "required": [

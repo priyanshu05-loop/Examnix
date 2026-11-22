@@ -46,7 +46,7 @@ export interface ExtractJob {
   updatedAt: number
 }
 
-export class ExaminxPDF2CBTDB extends Dexie {
+export class ExamnixPDF2CBTDB extends Dexie {
   papers!: Table<StoredPaper, string>
   results!: Table<Result, number>
   settings!: Table<Settings, string>
@@ -77,8 +77,8 @@ export class ExaminxPDF2CBTDB extends Dexie {
   }
 }
 
-let db: ExaminxPDF2CBTDB | null = null
+let db: ExamnixPDF2CBTDB | null = null
 export function getDB() {
-  if (!db) db = new ExaminxPDF2CBTDB()
+  if (!db) db = new ExamnixPDF2CBTDB()
   return db
 }

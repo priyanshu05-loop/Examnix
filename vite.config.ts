@@ -79,8 +79,8 @@ export default defineConfig({
     registerType: 'autoUpdate',
     includeAssets: ['images/notebook/*', 'pdf.worker.min.*'],
     manifest: {
-      name: 'Examinx PDF2CBT',
-      short_name: 'Examinx',
+      name: 'Examnix PDF2CBT',
+      short_name: 'Examnix',
       description: 'Any PDF → real CBT exam. Offline capable.',
       theme_color: '#2F5FE0',
       background_color: '#FBF8F1',

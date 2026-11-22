@@ -70,7 +70,7 @@
 
             <div ref="heroCtas" class="opacity-0 mt-9 flex flex-wrap items-center gap-3 lg:gap-4">
               <a href="https://www.producthunt.com/products/rankify-2?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-rankify-3" target="_blank" rel="noopener noreferrer" class="block">
-                <img alt="Examinx on Product Hunt" width="250" height="54" src="/ph-badge.svg" class="block" />
+                <img alt="Examnix on Product Hunt" width="250" height="54" src="/ph-badge.svg" class="block" />
               </a>
               <button @click="showSponsorChoice = true" class="group/sponsor relative inline-flex items-center gap-2.5 lg:gap-3 rounded-2xl bg-white border-2 border-redmargin/15 px-5 lg:px-6 py-2.5 lg:py-3 shadow-[0_10px_28px_-14px_rgba(242,109,109,0.38)] hover:shadow-[0_16px_32px_-14px_rgba(242,109,109,0.48)] hover:-translate-y-0.5 hover:rotate-0 rotate-[-0.7deg] transition-all min-h-[48px]">
                 <img src="/images/notebook/stickers/heart-red.webp" alt="" width="56" height="56" class="w-11 h-11 lg:w-[52px] lg:h-[52px] object-contain shrink-0 sponsor-heart -ml-1" loading="lazy" decoding="async" />
@@ -186,7 +186,7 @@
           <h2 class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl">How to convert PDF → CBT</h2>
           <p class="mt-2 font-hand text-xl text-ink/50 -rotate-1">full walkthrough — no signup, no upload</p>
           <div class="mt-6 relative rounded-2xl overflow-hidden bg-ink shadow-[0_24px_60px_-24px_rgba(35,32,58,0.35)] ring-1 ring-ink/10 aspect-video">
-            <iframe class="absolute inset-0 w-full h-full" src="https://www.youtube.com/embed/VQVJe_dz6AQ" title="Examinx PDF2CBT Tutorial" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
+            <iframe class="absolute inset-0 w-full h-full" src="https://www.youtube.com/embed/VQVJe_dz6AQ" title="Examnix PDF2CBT Tutorial" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
           </div>
           <div class="mt-4 flex flex-wrap justify-center gap-3">
             <a href="https://www.youtube.com/watch?v=VQVJe_dz6AQ" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-redmargin text-white text-sm font-bold hover:brightness-110 transition-colors min-h-[44px]">▶ Watch on YouTube</a>
@@ -363,7 +363,7 @@
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-8 lg:gap-10">
           <div class="min-w-0">
             <div class="flex items-baseline gap-2">
-              <span class="font-display font-extrabold text-cream text-2xl lg:text-3xl tracking-tight">Examinx</span>
+              <span class="font-display font-extrabold text-cream text-2xl lg:text-3xl tracking-tight">Examnix</span>
               <span class="font-hand text-lg lg:text-xl text-hlyellow -rotate-6">pdf→cbt</span>
             </div>
             <p class="mt-3 max-w-xs text-[14px] lg:text-[15px] leading-relaxed text-cream/60 break-words">{{ t('footer.subtitle') }}</p>
@@ -379,7 +379,7 @@
             <ArrowUp class="absolute inset-0 m-auto w-6 h-6" />
           </button>
         </div>
-        <div class="mt-8 lg:mt-12 select-none text-center font-display font-extrabold leading-[0.8] tracking-[-0.04em] text-[18vw] md:text-[13rem] text-transparent break-words" style="-webkit-text-stroke: 1.5px rgba(251,248,241,0.28)" aria-hidden="true">EXAMINX</div>
+        <div class="mt-8 lg:mt-12 select-none text-center font-display font-extrabold leading-[0.8] tracking-[-0.04em] text-[18vw] md:text-[13rem] text-transparent break-words" style="-webkit-text-stroke: 1.5px rgba(251,248,241,0.28)" aria-hidden="true">EXAMNIX</div>
         <div class="mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 border-t-2 border-cream/[0.12] pt-6 font-mono text-[10px] uppercase tracking-[0.25em] text-cream/45 break-words">
           <span class="break-words">{{ t('footer.copyright') }}</span>
           <div class="flex items-center gap-4">
@@ -783,7 +783,7 @@ function onKeyEasterEgg(e) {
     keyBuffer = ''
     triggerEasterConfetti()
   }
-  if (keyBuffer.endsWith('examinx')) {
+  if (keyBuffer.endsWith('examnix')) {
     const logo = document.querySelector('.nb-root .font-display')
     if (logo) {
       logo.classList.add('text-pen')
@@ -806,20 +806,20 @@ onMounted(() => { window.addEventListener('keydown', onKeyEasterEgg) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyEasterEgg) })
 
 useHead({
-  title: 'Examinx — Any question paper. Now it\'s a real exam.',
+  title: 'Examnix — Any question paper. Now it\'s a real exam.',
   link: [{ rel: 'canonical', href: 'https://rankify-pdf2cbt.vercel.app/' }],
   meta: [
     { name: 'description', content: 'Drop a PDF of any test and get a full computer-based mock exam — timer, palette, marks. Free, private, nothing uploaded.' },
-    { property: 'og:title', content: 'Examinx — Dead paper, live exam' },
+    { property: 'og:title', content: 'Examnix — Dead paper, live exam' },
     { property: 'og:image', content: 'https://rankify-pdf2cbt.vercel.app/og-image.png' },
     { property: 'og:url', content: 'https://rankify-pdf2cbt.vercel.app/' },
     { property: 'og:type', content: 'website' },
     { name: 'twitter:card', content: 'summary_large_image' }
   ],
   script: [
-    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Examinx PDF2CBT', applicationCategory: 'EducationalApplication', operatingSystem: 'Web', url: 'https://rankify-pdf2cbt.vercel.app/', image: 'https://rankify-pdf2cbt.vercel.app/og-image.png', description: 'Turn any question-paper PDF into a real computer-based test in your browser. Free, private, no signups, no uploads.', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, author: { '@type': 'Person', name: 'Priyanshu', url: 'https://github.com/namandhakad712' }, aggregateRating: { '@type': 'AggregateRating', ratingValue: '5', ratingCount: '1' } }) },
-    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [{ '@type': 'Question', name: 'Do I need to create an account?', acceptedAnswer: { '@type': 'Answer', text: 'No. Examinx runs 100% in your browser. No signup, no upload to us.' } }, { '@type': 'Question', name: 'Will my PDFs be uploaded?', acceptedAnswer: { '@type': 'Answer', text: 'No. PDFs stay on device. Gemini GEM flow copy-pastes JSON, AI Agent proxies keys server-side.' } }, { '@type': 'Question', name: 'What question types are supported?', acceptedAnswer: { '@type': 'Answer', text: 'MCQ, MSQ, NAT, true/false, fill, match, assertion-reason, passage — any language.' } }, { '@type': 'Question', name: 'Is it free?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. Free to use and open-source (PolyForm Noncommercial 1.0).' } }, { '@type': 'Question', name: 'Can I export mistakes as PDF?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. Results page lets you export only wrong questions with options, correct vs your answer.' } }, { '@type': 'Question', name: 'Is there a tutorial?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. 60s walkthrough at https://www.youtube.com/watch?v=VQVJe_dz6AQ' } }] }) },
-    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Examinx PDF2CBT — 60s Tutorial', description: 'How to convert any PDF question paper to CBT in 60 seconds.', thumbnailUrl: 'https://img.youtube.com/vi/VQVJe_dz6AQ/hqdefault.jpg', uploadDate: '2026-09-04', embedUrl: 'https://www.youtube.com/embed/VQVJe_dz6AQ', contentUrl: 'https://www.youtube.com/watch?v=VQVJe_dz6AQ' }) }
+    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Examnix PDF2CBT', applicationCategory: 'EducationalApplication', operatingSystem: 'Web', url: 'https://rankify-pdf2cbt.vercel.app/', image: 'https://rankify-pdf2cbt.vercel.app/og-image.png', description: 'Turn any question-paper PDF into a real computer-based test in your browser. Free, private, no signups, no uploads.', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, author: { '@type': 'Person', name: 'Priyanshu', url: 'https://github.com/namandhakad712' }, aggregateRating: { '@type': 'AggregateRating', ratingValue: '5', ratingCount: '1' } }) },
+    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [{ '@type': 'Question', name: 'Do I need to create an account?', acceptedAnswer: { '@type': 'Answer', text: 'No. Examnix runs 100% in your browser. No signup, no upload to us.' } }, { '@type': 'Question', name: 'Will my PDFs be uploaded?', acceptedAnswer: { '@type': 'Answer', text: 'No. PDFs stay on device. Gemini GEM flow copy-pastes JSON, AI Agent proxies keys server-side.' } }, { '@type': 'Question', name: 'What question types are supported?', acceptedAnswer: { '@type': 'Answer', text: 'MCQ, MSQ, NAT, true/false, fill, match, assertion-reason, passage — any language.' } }, { '@type': 'Question', name: 'Is it free?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. Free to use and open-source (PolyForm Noncommercial 1.0).' } }, { '@type': 'Question', name: 'Can I export mistakes as PDF?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. Results page lets you export only wrong questions with options, correct vs your answer.' } }, { '@type': 'Question', name: 'Is there a tutorial?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. 60s walkthrough at https://www.youtube.com/watch?v=VQVJe_dz6AQ' } }] }) },
+    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Examnix PDF2CBT — 60s Tutorial', description: 'How to convert any PDF question paper to CBT in 60 seconds.', thumbnailUrl: 'https://img.youtube.com/vi/VQVJe_dz6AQ/hqdefault.jpg', uploadDate: '2026-09-04', embedUrl: 'https://www.youtube.com/embed/VQVJe_dz6AQ', contentUrl: 'https://www.youtube.com/watch?v=VQVJe_dz6AQ' }) }
   ]
 })
 </script>

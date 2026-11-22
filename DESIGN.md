@@ -1,6 +1,6 @@
-# Examinx PDF2CBT — Design System
+# Examnix PDF2CBT — Design System
 
-> **"Notebook"** — the official design language of Examinx PDF2CBT.
+> **"Notebook"** — the official design language of Examnix PDF2CBT.
 > One idea drives everything: **the product is about question papers, so the product should feel like paper.**
 
 ---

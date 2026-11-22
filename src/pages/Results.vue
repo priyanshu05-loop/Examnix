@@ -5,13 +5,19 @@ import { useRouter } from "vue-router"
 import gsap from "gsap"
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 gsap.registerPlugin(ScrollTrigger)
-import katex from "katex"
+import { renderMath } from "@/lib/math"
+import MathText from "@/components/MathText.vue"
 import { t } from "@/lib/i18n"
+import { loadProviders, fetchEnvStatus, chat, type ProviderEntry } from "@/lib/providers"
+import { buildTutorMessages, parseTutorRevision, type TutorRevision } from "@/lib/aiTutor"
 const router = useRouter()
 
 interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<string,string | string[]>; createdAt: number; candidate?: { name: string; standard: string; rollNumber: string } | null; isSharedExam?: boolean; timeSpent?: Record<string, number>; bookmarks?: Record<string, boolean>; security?: { autoSubmitted: boolean; reason: string } }
 const result = ref<LastResult | null>(null)
 const scoreDisplay = ref(0)
+const revisionCache = ref<Record<string, TutorRevision>>({})
+const revisionLoading = ref<Record<string, boolean>>({})
+const revisionErrors = ref<Record<string, string>>({})
 const isSharedExamResult = computed(() => {
   const sharedRoute = router.currentRoute.value.name === "shared-results"
   const sharedQuery = new URLSearchParams(window.location.search).get("shared") === "1"
@@ -135,6 +141,71 @@ function verdictOf(q: import("@/types").UniversalQuestion): "c" | "w" | "s" {
   return correct ? "c" : att ? "w" : "s"
 }
 
+async function generateRevision(q: import("@/types").UniversalQuestion, force = false) {
+  if (!result.value || (!force && revisionCache.value[q.id]) || revisionLoading.value[q.id]) return
+  revisionLoading.value = { ...revisionLoading.value, [q.id]: true }
+  revisionErrors.value = { ...revisionErrors.value, [q.id]: "" }
+
+  try {
+    const envStatus = await fetchEnvStatus()
+    const providers = loadProviders()
+    const isConfigured = (provider: ProviderEntry) =>
+      (!provider.isPreset && !!provider.apiKey?.trim()) ||
+      (provider.isPreset && !!provider.envKey && envStatus[provider.envKey] === true)
+    const usableProviders = providers.filter(isConfigured)
+    if (!usableProviders.length) {
+      throw new Error("Examnix Mentor is not available yet. Please try again later.")
+    }
+
+    const { system, user } = buildTutorMessages(q, result.value.answers[q.id], result.value.paper.meta.title)
+    let content = ""
+    let lastError: unknown = null
+    for (const provider of usableProviders) {
+      const model = provider.model || provider.models[0]
+      if (!model) continue
+      try {
+        content = await chat(provider, {
+          model,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+          temperature: 0.2,
+          maxTokens: 3500,
+          responseFormat: { type: "json_object" },
+        })
+        if (content) break
+      } catch (error) {
+        lastError = error
+      }
+    }
+    if (!content) throw lastError instanceof Error ? lastError : new Error("Examnix Mentor is temporarily unavailable.")
+    const revision = parseTutorRevision(content)
+    revisionCache.value = { ...revisionCache.value, [q.id]: revision }
+  } catch (error) {
+    let message = error instanceof Error ? error.message : "Unable to generate revision guidance."
+    const jsonStart = message.indexOf("{")
+    if (jsonStart >= 0) {
+      try {
+        const detail = JSON.parse(message.slice(jsonStart)) as { error?: unknown }
+        if (typeof detail.error === "string") message = detail.error
+      } catch {}
+    }
+    if (/timed?\s*out|timeout|abort/i.test(message)) {
+      message = "Examnix Mentor took too long to respond. Please try again."
+    } else if (/429|rate.?limit/i.test(message)) {
+      message = "Examnix Mentor is busy right now. Please wait a moment and try again."
+    } else if (/503|UNAVAILABLE|high demand/i.test(message)) {
+      message = "Examnix Mentor is experiencing high demand. Please try again in a moment."
+    } else if (/502|504|temporarily unavailable|service unavailable/i.test(message)) {
+      message = "Examnix Mentor is temporarily unavailable. Please try again shortly."
+    }
+    revisionErrors.value = { ...revisionErrors.value, [q.id]: message }
+  } finally {
+    revisionLoading.value = { ...revisionLoading.value, [q.id]: false }
+  }
+}
+
 /** human-readable "your answer" — option TEXT not raw index */
 function yourAnswerText(q: import("@/types").UniversalQuestion): string {
   const a: unknown = result.value?.answers[q.id]
@@ -155,7 +226,7 @@ function correctAnswerText(q: import("@/types").UniversalQuestion): string {
 
 const takenMeta = computed(() => ({
   when: result.value ? new Date(result.value.createdAt).toLocaleString() : "—",
-  platform: `Examinx PDF2CBT · ${t("results.webApp")}`,
+  platform: `Examnix PDF2CBT · ${t("results.webApp")}`,
   duration: result.value ? `${result.value.paper.meta.durationMinutes} min` : "—",
 }))
 
@@ -190,22 +261,7 @@ const streakInfo = computed(() => {
 })
 
 function renderLatex(text: string): string {
-  if (!text) return ''
-  let out = esc(text)
-  out = out.replace(/\$\$([\s\S]*?)\$\$/g, (_, tex) => {
-    try { return katex.renderToString(String(tex).trim(), { displayMode: true, throwOnError: false }) } catch { return String(tex) }
-  })
-  out = out.replace(/\$([^$]+?)\$/g, (_, tex) => {
-    try { return katex.renderToString(String(tex).trim(), { displayMode: false, throwOnError: false }) } catch { return String(tex) }
-  })
-  // \(...\) and \[...\]
-  out = out.replace(/\\\(([\s\S]*?)\\\)/g, (_, tex) => {
-    try { return katex.renderToString(String(tex).trim(), { displayMode: false, throwOnError: false }) } catch { return String(tex) }
-  })
-  out = out.replace(/\\\[([\s\S]*?)\\\]/g, (_, tex) => {
-    try { return katex.renderToString(String(tex).trim(), { displayMode: true, throwOnError: false }) } catch { return String(tex) }
-  })
-  return out
+  return renderMath(text || "")
 }
 
 function printWindow(title: string, bodyHTML: string, filename: string) {
@@ -278,6 +334,38 @@ async function submitInlineFeedback() {
 
 function esc(s: string): string { const d = typeof document !== 'undefined' ? document.createElement('div') : null as unknown as HTMLDivElement; if (!d) return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); d.textContent = s; return d.innerHTML }
 
+function buildRevisionHTML(q: import("@/types").UniversalQuestion): string {
+  const revision = revisionCache.value[q.id]
+  if (!revision) return ''
+  const steps = revision.solutionSteps.map((step) =>
+    `<li style="margin:3px 0;">${renderLatex(step)}</li>`
+  ).join('')
+  const takeaways = revision.revisionTakeaways.map((item) =>
+    `<li style="margin:3px 0;">${renderLatex(item)}</li>`
+  ).join('')
+  const optionAnalysis = revision.optionAnalysis.map((item) =>
+    `<div style="margin-top:5px;padding:5px 7px;border-radius:6px;background:#fff;"><b style="color:${item.correct ? '#1FA45C' : '#F26D6D'};">${item.correct ? 'Correct' : 'Incorrect'}:</b> ${renderLatex(item.option)} — ${renderLatex(item.explanation)}</div>`
+  ).join('')
+  const practice = revision.practiceQuestion.question
+    ? `<div style="margin-top:8px;border-top:1px solid #23203a12;padding-top:8px;"><b>Practice question</b><div style="margin-top:3px;">${renderLatex(revision.practiceQuestion.question)}</div>${(revision.practiceQuestion.options || []).map((option) => `<div style="margin-top:3px;">${renderLatex(option)}</div>`).join('')}<div style="margin-top:5px;color:#1FA45C;"><b>Answer:</b> ${renderLatex(revision.practiceQuestion.answer)}</div><div style="margin-top:3px;color:#23203a70;">${renderLatex(revision.practiceQuestion.explanation)}</div></div>`
+    : ''
+  return `
+    <div style="margin:8px 0 0 18px;padding:9px 10px;border:1px solid #2F5FE030;border-radius:8px;background:#2F5FE008;">
+      <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#2F5FE0;">Examnix Mentor · ${esc(revision.mistakeCategory.replace('_', ' '))}</div>
+      <div style="margin-top:5px;font-weight:700;">${renderLatex(revision.understanding)}</div>
+      <div style="margin-top:4px;color:#23203a99;">${renderLatex(revision.conceptExplanation)}</div>
+      ${revision.formula ? `<div style="margin-top:7px;text-align:center;padding:6px;background:#FBF8F1;border-radius:6px;">${renderLatex(revision.formula)}</div>` : ''}
+      ${steps ? `<ol style="margin:7px 0 0;padding-left:20px;color:#23203a99;">${steps}</ol>` : ''}
+      ${revision.wrongAnswerAnalysis ? `<div style="margin-top:7px;padding:6px 8px;border-radius:6px;background:#F26D6D0c;color:#23203a99;">${renderLatex(revision.wrongAnswerAnalysis)}</div>` : ''}
+      ${optionAnalysis ? `<div style="margin-top:7px;"><b>Option analysis</b>${optionAnalysis}</div>` : ''}
+      ${revision.answerKeyNote ? `<div style="margin-top:7px;color:#8a5b00;"><b>Answer-key note:</b> ${renderLatex(revision.answerKeyNote)}</div>` : ''}
+      ${revision.shortcut ? `<div style="margin-top:7px;padding:6px 8px;border-radius:6px;background:#FFD84D40;"><b>Exam shortcut:</b> ${renderLatex(revision.shortcut)}</div>` : ''}
+      ${practice}
+      ${takeaways ? `<ul style="margin:7px 0 0;padding-left:20px;color:#23203a99;"><b>Revision takeaways</b>${takeaways}</ul>` : ''}
+    </div>
+  `
+}
+
 function buildMistakesHTML(): string {
   if (!result.value) return ''
   const mistakes = result.value.paper.questions.filter(q => verdictOf(q) === 'w')
@@ -286,7 +374,7 @@ function buildMistakesHTML(): string {
   let html = `
     <div style="font-family: ui-sans-serif, system-ui, -apple-system; color:#23203a; max-width:760px; margin:0 auto; padding:18px 14px;">
       <div style="text-align:center; border-bottom:2.5px solid #23203a; padding-bottom:12px; margin-bottom:16px;">
-        <div style="font-size:22px; font-weight:900; letter-spacing:-0.02em;">Examinx <span style="color:#2F5FE0;">PDF2CBT</span> — Mistakes Review</div>
+        <div style="font-size:22px; font-weight:900; letter-spacing:-0.02em;">Examnix <span style="color:#2F5FE0;">PDF2CBT</span> — Mistakes Review</div>
         <div style="font-size:11px; color:#23203a70; margin-top:4px;">${title} · ${mistakes.length} wrong out of ${result.value.paper.questions.length} · ${new Date(result.value.createdAt).toLocaleString()}</div>
         <div style="display:inline-block; margin-top:8px; font-size:10px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#F26D6D; background:#F26D6D12; border:1px solid #F26D6D30; padding:3px 10px; border-radius:999px;">Only wrong — with options</div>
       </div>
@@ -318,6 +406,7 @@ function buildMistakesHTML(): string {
     ).join('')
     const yourLine = `<div style="margin:7px 0 0 18px; padding:7px 10px; border-radius:8px; background:#F26D6D0c; border:1px solid #F26D6D22; font-size:12px;"><span style="font-weight:700; color:#F26D6D;">You:</span> ${renderLatex(your)} <span style="color:#F26D6D;">✗</span></div>`
     const correctLine = `<div style="margin:4px 0 0 18px; padding:7px 10px; border-radius:8px; background:#1FA45C0c; border:1px solid #1FA45C22; font-size:12px;"><span style="font-weight:700; color:#1FA45C;">Correct:</span> ${renderLatex(correct)} <span style="color:#1FA45C;">✓</span></div>`
+    const revisionHTML = buildRevisionHTML(q)
     html += `
       <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid #23203a10; border-radius:10px; background:${qi%2===0 ? '#FBF8F1' : '#fff'};">
         <div style="display:flex;gap:8px;align-items:flex-start;">
@@ -329,23 +418,23 @@ function buildMistakesHTML(): string {
         ${optsHTML}
         ${yourLine}
         ${correctLine}
+        ${revisionHTML}
         <div style="font-size:10px;color:#23203a55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · '+esc(q.topic):''} · ${q.marks} marks${q.negativeMarks ? ' · −'+q.negativeMarks:''}</div>
       </div>
     `
     if ((qi+1)%6===0 && qi!==mistakes.length-1) {
-      html += `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px dashed #2F5FE030; border-radius:8px;">Generated by Examinx PDF2CBT — Free & Open Source</div>`
+      html += `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px dashed #2F5FE030; border-radius:8px;">Examnix PDF2CBT · Assessment Report</div>`
     }
   })
   html += `
-      <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px solid #2F5FE030; border-radius:10px;">Generated by Examinx PDF2CBT — Free for every student</div>
+      <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px solid #2F5FE030; border-radius:10px;">Examnix PDF2CBT · Assessment Report</div>
       <div style="page-break-before:always; min-height:88vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:36px 28px; margin-top:12px; border:3px solid #2F5FE0; border-radius:18px; background:#FBF8F1;">
         <div style="font-size:13px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#23203a60;">This PDF was made using</div>
         <div style="font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#F26D6D; background:#F26D6D12; border:1px solid #F26D6D30; padding:4px 12px; border-radius:999px; margin-top:8px;">Mistakes Review</div>
         <div style="font-size:13px; font-weight:800; color:#23203a; margin-top:6px;">of</div>
-        <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#2F5FE0; margin-top:4px; line-height:1.1;">Examinx PDF2CBT</div>
+        <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#2F5FE0; margin-top:4px; line-height:1.1;">Examnix PDF2CBT</div>
         <div style="width:48px; height:3px; background:#2F5FE0; border-radius:999px; margin:18px auto;"></div>
-        <p style="font-size:13px; line-height:1.65; color:#23203a; max-width:560px; margin:0 auto;">It is <b>free to use</b> and <b>open-source</b> for every student, teacher &amp; coaching — no signup, no upload to us, your PDFs stay private in your browser.<br/>Made for students, by a student <b style="color:#2F5FE0;">Priyanshu</b> — because dead PDFs deserve to be live CBTs.<br/><span style="display:inline-block; margin-top:10px; font-weight:700; color:#2F5FE0;">Go help someone by sharing this tool —</span> one share can save someone's 10 hours of re-typing. Thank you ❤️</p>
-        <div style="margin-top:22px; font-size:10px; color:#23203a35; border-top:1px solid #23203a10; padding-top:10px; width:100%;">PolyForm Noncommercial 1.0.0 — Free for learning · Open on GitHub: github.com/namandhakad712/Rankify-PDF2CBT</div>
+        <p style="font-size:13px; line-height:1.65; color:#23203a; max-width:560px; margin:0 auto;">Examnix helps educators turn question papers into interactive assessments and gives learners clear performance insights to guide their next steps.</p>
       </div>
     </div>
   `
@@ -360,7 +449,7 @@ function buildFullReportHTML(): string {
   let html = `
     <div style="font-family: ui-sans-serif, system-ui, -apple-system; color:#23203a; max-width:760px; margin:0 auto; padding:18px 14px;">
       <div style="text-align:center; border-bottom:2.5px solid #23203a; padding-bottom:12px; margin-bottom:16px;">
-        <div style="font-size:22px; font-weight:900; letter-spacing:-0.02em;">Examinx <span style="color:#2F5FE0;">PDF2CBT</span> — Result Report</div>
+        <div style="font-size:22px; font-weight:900; letter-spacing:-0.02em;">Examnix <span style="color:#2F5FE0;">PDF2CBT</span> — Result Report</div>
         <div style="font-size:13px; font-weight:700; margin-top:6px;">${title}</div>
         <div style="font-size:11px; color:#23203a70; margin-top:4px;">${when} · Score ${s.score} · ${s.correct}/${s.total} correct · ${s.wrong} wrong · ${s.unattempted} skipped</div>
       </div>
@@ -401,6 +490,7 @@ function buildFullReportHTML(): string {
     const youBg = v === 'c' ? 'background:#1FA45C0c;border:1px solid #1FA45C22;' : v === 'w' ? 'background:#F26D6D0c;border:1px solid #F26D6D22;' : 'background:#23203a08;border:1px solid #23203a12;'
     const youColor = v === 'c' ? '#1FA45C' : v === 'w' ? '#F26D6D' : '#23203a60'
     const youIcon = v === 'c' ? '✓' : v === 'w' ? '✗' : '–'
+    const revisionHTML = buildRevisionHTML(q)
     html += `
       <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid ${border}; border-radius:10px; background:${qi % 2 === 0 ? '#FBF8F1' : '#fff'};">
         <div style="display:flex;gap:8px;align-items:flex-start;">
@@ -412,23 +502,23 @@ function buildFullReportHTML(): string {
         ${optsHTML}
         <div style="margin:7px 0 0 18px; padding:7px 10px; border-radius:8px; ${youBg} font-size:12px;"><span style="font-weight:700; color:${youColor};">You:</span> ${renderLatex(your)} <span style="color:${youColor};">${youIcon}</span></div>
         <div style="margin:4px 0 0 18px; padding:7px 10px; border-radius:8px; background:#1FA45C0c; border:1px solid #1FA45C22; font-size:12px;"><span style="font-weight:700; color:#1FA45C;">Correct:</span> ${renderLatex(correct)} <span style="color:#1FA45C;">✓</span></div>
+        ${revisionHTML}
         <div style="font-size:10px;color:#23203a55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${q.marks} marks${q.negativeMarks ? ' · −' + q.negativeMarks : ''}</div>
       </div>
     `
     if ((qi + 1) % 6 === 0 && qi !== result.value!.paper.questions.length - 1) {
-      html += `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px dashed #2F5FE030; border-radius:8px;">Generated by Examinx PDF2CBT — Free & Open Source</div>`
+      html += `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px dashed #2F5FE030; border-radius:8px;">Examnix PDF2CBT · Assessment Report</div>`
     }
   })
   html += `
-      <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px solid #2F5FE030; border-radius:10px;">Generated by Examinx PDF2CBT — Free for every student</div>
+      <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px solid #2F5FE030; border-radius:10px;">Examnix PDF2CBT · Assessment Report</div>
       <div style="page-break-before:always; min-height:88vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:36px 28px; margin-top:12px; border:3px solid #2F5FE0; border-radius:18px; background:#FBF8F1;">
         <div style="font-size:13px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#23203a60;">This PDF was made using</div>
         <div style="font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE012; border:1px solid #2F5FE030; padding:4px 12px; border-radius:999px; margin-top:8px;">Result Report</div>
         <div style="font-size:13px; font-weight:800; color:#23203a; margin-top:6px;">of</div>
-        <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#2F5FE0; margin-top:4px; line-height:1.1;">Examinx PDF2CBT</div>
+        <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#2F5FE0; margin-top:4px; line-height:1.1;">Examnix PDF2CBT</div>
         <div style="width:48px; height:3px; background:#2F5FE0; border-radius:999px; margin:18px auto;"></div>
-        <p style="font-size:13px; line-height:1.65; color:#23203a; max-width:560px; margin:0 auto;">It is <b>free to use</b> and <b>open-source</b> for every student, teacher &amp; coaching — no signup, no upload to us, your PDFs stay private in your browser.<br/>Made for students, by a student <b style="color:#2F5FE0;">Priyanshu</b> — because dead PDFs deserve to be live CBTs.<br/><span style="display:inline-block; margin-top:10px; font-weight:700; color:#2F5FE0;">Go help someone by sharing this tool —</span> one share can save someone's 10 hours of re-typing. Thank you ❤️</p>
-        <div style="margin-top:22px; font-size:10px; color:#23203a35; border-top:1px solid #23203a10; padding-top:10px; width:100%;">PolyForm Noncommercial 1.0.0 — Free for learning · Open on GitHub: github.com/namandhakad712/Rankify-PDF2CBT</div>
+        <p style="font-size:13px; line-height:1.65; color:#23203a; max-width:560px; margin:0 auto;">Examnix helps educators turn question papers into interactive assessments and gives learners clear performance insights to guide their next steps.</p>
       </div>
     </div>
   `
@@ -493,7 +583,7 @@ const grade = computed(() => {
       <div class="hidden print:block border-b-2 border-ink pb-3 mb-4">
         <div class="flex items-baseline justify-between">
           <div>
-            <div class="font-display font-extrabold text-xl">Examinx <span class="text-pen">PDF2CBT</span></div>
+            <div class="font-display font-extrabold text-xl">Examnix <span class="text-pen">PDF2CBT</span></div>
             <div class="font-mono text-[10px] text-ink/60">{{ result ? result.paper.meta.title : '' }} — {{ t('results.print.official') }}</div>
           </div>
           <div class="font-mono text-[10px] text-ink/60 text-right">
@@ -636,18 +726,60 @@ const grade = computed(() => {
         </div>
 
         <!-- detailed -->
-        <div v-if="!isSharedExamResult" class="mt-6 rounded-lg bg-white p-4 lg:p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden">
+        <div class="mt-6 rounded-lg bg-white p-4 lg:p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden">
           <div class="font-display font-bold tracking-tight break-words">{{ t('results.detail') }}</div>
           <div class="mt-4 grid gap-2.5">
             <div v-for="q in result.paper.questions" :key="q.id" class="verdict-row rounded-xl border px-3 py-2.5 lg:px-3.5 min-w-0 overflow-hidden" :class="verdictOf(q) === 'c' ? 'bg-correct/[0.05] border-correct/30' : verdictOf(q) === 'w' ? 'bg-redmargin/[0.04] border-redmargin/30' : 'bg-paper border-ink/10'">
               <div class="flex gap-2 lg:gap-3 items-start text-sm min-w-0">
                 <div class="w-9 font-mono text-xs text-ink/50 shrink-0">Q{{ q.number }}</div>
-                <div class="flex-1 min-w-0 text-ink/80 break-words line-clamp-2 print:line-clamp-none">{{ q.text }}</div>
+                <div class="flex-1 min-w-0 text-ink/80 break-words line-clamp-2 print:line-clamp-none"><MathText :text="q.text" /></div>
                 <span :class="['shrink-0 w-6 h-6 grid place-items-center rounded-full text-[11px] font-bold text-white', verdictOf(q) === 'c' ? 'bg-correct' : verdictOf(q) === 'w' ? 'bg-redmargin' : 'bg-ink/30']">{{ verdictOf(q) === 'c' ? '✓' : verdictOf(q) === 'w' ? '✗' : '–' }}</span>
               </div>
               <div class="mt-1.5 pl-0 lg:pl-12 grid grid-cols-1 sm:grid-cols-2 gap-1 text-[12px] min-w-0">
-                <div :class="verdictOf(q) === 'w' ? 'text-redmargin' : 'text-ink/60'" class="min-w-0 break-words"><span class="font-mono text-[9px] uppercase tracking-wider opacity-70 mr-1">{{ t('results.you') }}</span><b class="font-semibold break-words break-all">{{ yourAnswerText(q) }}</b></div>
-                <div class="text-green-700 min-w-0 break-words"><span class="font-mono text-[9px] uppercase tracking-wider opacity-70 mr-1">{{ t('results.ans') }}</span><b class="font-semibold break-words break-all">{{ correctAnswerText(q) }}</b></div>
+                <div :class="verdictOf(q) === 'w' ? 'text-redmargin' : 'text-ink/60'" class="min-w-0 break-words"><span class="font-mono text-[9px] uppercase tracking-wider opacity-70 mr-1">{{ t('results.you') }}</span><b class="font-semibold break-words break-all"><MathText :text="yourAnswerText(q)" /></b></div>
+                <div class="text-green-700 min-w-0 break-words"><span class="font-mono text-[9px] uppercase tracking-wider opacity-70 mr-1">{{ t('results.ans') }}</span><b class="font-semibold break-words break-all"><MathText :text="correctAnswerText(q)" /></b></div>
+              </div>
+              <div v-if="verdictOf(q) !== 'c'" class="mt-3 pl-0 lg:pl-12 no-print">
+                <p class="mb-2 text-[11px] leading-relaxed text-ink/50">Examnix Mentor uses this question, your answer, and the answer key to prepare a guided solution.</p>
+                <button class="rounded-xl border-2 border-pen/20 px-4 py-2 text-xs font-bold text-pen hover:border-pen/50 disabled:opacity-50" :disabled="revisionLoading[q.id]" @click="generateRevision(q, !!revisionCache[q.id])">
+                  {{ revisionLoading[q.id] ? 'Preparing your solution…' : revisionCache[q.id] ? 'Refresh guided solution' : 'Explain this question with Examnix Mentor' }}
+                </button>
+                <p v-if="revisionErrors[q.id]" class="mt-2 text-xs font-semibold text-redmargin">{{ revisionErrors[q.id] }}</p>
+                <div v-if="revisionCache[q.id]" class="mt-3 rounded-xl border border-pen/15 bg-white p-4 text-sm leading-relaxed">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-full bg-pen/10 px-2.5 py-1 font-mono text-[9px] font-bold uppercase tracking-wider text-pen">Examnix Mentor</span>
+                    <span class="text-xs text-ink/50">{{ revisionCache[q.id].mistakeCategory.replace('_', ' ') }}</span>
+                  </div>
+                  <p class="mt-3 font-bold text-ink" v-html="renderLatex(revisionCache[q.id].understanding)"></p>
+                  <p class="mt-2 text-ink/75" v-html="renderLatex(revisionCache[q.id].conceptExplanation)"></p>
+                  <div v-if="revisionCache[q.id].formula" class="mt-3 rounded-lg bg-paper px-3 py-2 text-center text-ink" v-html="renderLatex(revisionCache[q.id].formula || '')"></div>
+                  <ol v-if="revisionCache[q.id].solutionSteps.length" class="mt-3 list-decimal space-y-1.5 pl-5 text-ink/75">
+                    <li v-for="(step, index) in revisionCache[q.id].solutionSteps" :key="index" v-html="renderLatex(step)"></li>
+                  </ol>
+                  <p v-if="revisionCache[q.id].wrongAnswerAnalysis" class="mt-3 rounded-lg bg-redmargin/[0.06] px-3 py-2 text-ink/75" v-html="renderLatex(revisionCache[q.id].wrongAnswerAnalysis || '')"></p>
+                  <div v-if="revisionCache[q.id].optionAnalysis.length" class="mt-3">
+                    <b>Option analysis</b>
+                    <div v-for="(option, index) in revisionCache[q.id].optionAnalysis" :key="index" class="mt-1 rounded-lg bg-paper px-3 py-2 text-xs">
+                      <b :class="option.correct ? 'text-correct' : 'text-redmargin'">{{ option.correct ? 'Correct' : 'Incorrect' }}:</b>
+                      <span v-html="renderLatex(option.option)"></span>
+                      <span class="text-ink/65"> — {{ option.explanation }}</span>
+                    </div>
+                  </div>
+                  <p v-if="revisionCache[q.id].answerKeyNote" class="mt-3 text-xs font-semibold text-amber-700">Answer-key note: {{ revisionCache[q.id].answerKeyNote }}</p>
+                  <div v-if="revisionCache[q.id].shortcut" class="mt-3 rounded-lg bg-hlyellow/30 px-3 py-2"><b>Exam shortcut:</b> <span v-html="renderLatex(revisionCache[q.id].shortcut || '')"></span></div>
+                  <div v-if="revisionCache[q.id].practiceQuestion.question" class="mt-3 border-t border-ink/10 pt-3">
+                    <b>Practice question</b>
+                    <p class="mt-1" v-html="renderLatex(revisionCache[q.id].practiceQuestion.question)"></p>
+                    <ul v-if="revisionCache[q.id].practiceQuestion.options?.length" class="mt-2 list-disc space-y-1 pl-5 text-ink/75">
+                      <li v-for="(option, index) in revisionCache[q.id].practiceQuestion.options" :key="index" v-html="renderLatex(option)"></li>
+                    </ul>
+                    <p class="mt-2 text-correct"><b>Answer:</b> <span v-html="renderLatex(revisionCache[q.id].practiceQuestion.answer)"></span></p>
+                    <p class="mt-1 text-ink/65" v-html="renderLatex(revisionCache[q.id].practiceQuestion.explanation)"></p>
+                  </div>
+                  <ul v-if="revisionCache[q.id].revisionTakeaways.length" class="mt-3 list-disc space-y-1 pl-5 text-ink/75">
+                    <li v-for="(item, index) in revisionCache[q.id].revisionTakeaways" :key="index" v-html="renderLatex(item)"></li>
+                  </ul>
+                </div>
               </div>
             </div>
           </div>

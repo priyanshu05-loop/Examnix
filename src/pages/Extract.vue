@@ -510,7 +510,7 @@ async function exportAllJSON() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `examinx-export-${new Date().toISOString().slice(0,10)}-${all.length}papers.json`
+  a.download = `examnix-export-${new Date().toISOString().slice(0,10)}-${all.length}papers.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1200)
 }
