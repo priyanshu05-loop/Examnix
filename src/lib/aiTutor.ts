@@ -76,6 +76,22 @@ const SUBJECT_PROMPTS: Record<string, string> = {
   biology: `Biology tutor: identify the process, structure, pathway, terminology, and memory aid; explain cause-and-effect clearly; distinguish related terms; and avoid inventing unsupported biological claims.`,
 }
 
+function normalizeTutorMath(input: string): string {
+  const mathDelimiters = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$)/g
+  const bareEquation = /\b(?:[A-Za-z][A-Za-z0-9_]*(?:\s*\([^()\n]*\))?|[0-9]+(?:\.\d+)?)(?:\s*(?:=|≈|≠|≤|≥|→|⇒|⇔|∝)\s*)(?:[^.;\n]|\.(?!\s|$))+/g
+  const chemicalFormula = /\b(?:[A-Z][a-z]?\d+)+(?:[A-Z][a-z]?\d*)+\b/g
+
+  return input.split(mathDelimiters).map((part, index) => {
+    if (index % 2 !== 0) return part
+    const equationsWrapped = part.replace(bareEquation, (equation) => `$${equation.trim()}$`)
+    return equationsWrapped.split(mathDelimiters).map((segment, segmentIndex) =>
+      segmentIndex % 2 === 0
+        ? segment.replace(chemicalFormula, (formula) => `$${formula}$`)
+        : segment,
+    ).join("")
+  }).join("")
+}
+
 export function buildTutorMessages(question: UniversalQuestion, studentAnswer: string | string[] | undefined, examTitle: string): { system: string; user: string } {
   const subject = (question.subject || "general").trim().toLowerCase()
   const subjectPrompt = SUBJECT_PROMPTS[subject]
@@ -126,9 +142,9 @@ export function parseTutorRevision(content: string): TutorRevision {
     throw new Error("The AI returned an incomplete revision")
   }
   const normalizeString = (value: string | null | undefined) =>
-    normalizeMathNotation(value || "")
+    normalizeMathNotation(normalizeTutorMath(value || ""))
   const normalizeOptional = (value: string | null | undefined) =>
-    value ? normalizeMathNotation(value) : null
+    value ? normalizeString(value) : null
   const normalizeOptions = (items: TutorOptionAnalysis[] | undefined) =>
     Array.isArray(items)
       ? items.map((item) => ({
@@ -145,7 +161,7 @@ export function parseTutorRevision(content: string): TutorRevision {
     solutionSteps: parsed.solutionSteps.map(normalizeString),
     wrongAnswerAnalysis: normalizeString(parsed.wrongAnswerAnalysis || "No confident mistake category could be inferred from the available answer."),
     optionAnalysis: normalizeOptions(parsed.optionAnalysis),
-    shortcut: parsed.shortcut || null,
+    shortcut: normalizeOptional(parsed.shortcut),
     practiceQuestion: {
       question: normalizeString(parsed.practiceQuestion.question),
       options: parsed.practiceQuestion.options?.map(normalizeString) || null,

@@ -161,23 +161,25 @@ async function generateRevision(q: import("@/types").UniversalQuestion, force = 
     let content = ""
     let lastError: unknown = null
     for (const provider of usableProviders) {
-      const model = provider.model || provider.models[0]
-      if (!model) continue
-      try {
-        content = await chat(provider, {
-          model,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
-          temperature: 0.2,
-          maxTokens: 3500,
-          responseFormat: { type: "json_object" },
-        })
-        if (content) break
-      } catch (error) {
-        lastError = error
+      const models = [...new Set([provider.model, ...provider.models].filter((model): model is string => !!model))]
+      for (const model of models) {
+        try {
+          content = await chat(provider, {
+            model,
+            messages: [
+              { role: "system", content: system },
+              { role: "user", content: user },
+            ],
+            temperature: 0.2,
+            maxTokens: 3500,
+            responseFormat: { type: "json_object" },
+          })
+          if (content) break
+        } catch (error) {
+          lastError = error
+        }
       }
+      if (content) break
     }
     if (!content) throw lastError instanceof Error ? lastError : new Error("Examnix Mentor is temporarily unavailable.")
     const revision = parseTutorRevision(content)
@@ -742,7 +744,7 @@ const grade = computed(() => {
               <div v-if="verdictOf(q) !== 'c'" class="mt-3 pl-0 lg:pl-12 no-print">
                 <p class="mb-2 text-[11px] leading-relaxed text-ink/50">Examnix Mentor uses this question, your answer, and the answer key to prepare a guided solution.</p>
                 <button class="rounded-xl border-2 border-pen/20 px-4 py-2 text-xs font-bold text-pen hover:border-pen/50 disabled:opacity-50" :disabled="revisionLoading[q.id]" @click="generateRevision(q, !!revisionCache[q.id])">
-                  {{ revisionLoading[q.id] ? 'Preparing your solution…' : revisionCache[q.id] ? 'Refresh guided solution' : 'Explain this question with Examnix Mentor' }}
+                  {{ revisionLoading[q.id] ? 'Preparing your solution…' : revisionErrors[q.id] ? 'Try again' : revisionCache[q.id] ? 'Refresh guided solution' : 'Explain this question with Examnix Mentor' }}
                 </button>
                 <p v-if="revisionErrors[q.id]" class="mt-2 text-xs font-semibold text-redmargin">{{ revisionErrors[q.id] }}</p>
                 <div v-if="revisionCache[q.id]" class="mt-3 rounded-xl border border-pen/15 bg-white p-4 text-sm leading-relaxed">
@@ -762,10 +764,10 @@ const grade = computed(() => {
                     <div v-for="(option, index) in revisionCache[q.id].optionAnalysis" :key="index" class="mt-1 rounded-lg bg-paper px-3 py-2 text-xs">
                       <b :class="option.correct ? 'text-correct' : 'text-redmargin'">{{ option.correct ? 'Correct' : 'Incorrect' }}:</b>
                       <span v-html="renderLatex(option.option)"></span>
-                      <span class="text-ink/65"> — {{ option.explanation }}</span>
+                      <span class="text-ink/65"> — <span v-html="renderLatex(option.explanation)"></span></span>
                     </div>
                   </div>
-                  <p v-if="revisionCache[q.id].answerKeyNote" class="mt-3 text-xs font-semibold text-amber-700">Answer-key note: {{ revisionCache[q.id].answerKeyNote }}</p>
+                  <p v-if="revisionCache[q.id].answerKeyNote" class="mt-3 text-xs font-semibold text-amber-700">Answer-key note: <span v-html="renderLatex(revisionCache[q.id].answerKeyNote || '')"></span></p>
                   <div v-if="revisionCache[q.id].shortcut" class="mt-3 rounded-lg bg-hlyellow/30 px-3 py-2"><b>Exam shortcut:</b> <span v-html="renderLatex(revisionCache[q.id].shortcut || '')"></span></div>
                   <div v-if="revisionCache[q.id].practiceQuestion.question" class="mt-3 border-t border-ink/10 pt-3">
                     <b>Practice question</b>

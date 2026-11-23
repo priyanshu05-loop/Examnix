@@ -678,6 +678,19 @@ export function normalizeMathNotation(input: string): string {
   const normalizeSegment = (tex: string) => {
     let out = tex;
 
+    out = out
+      .replace(/√\s*\(([^()]*)\)/g, "\\sqrt{$1}")
+      .replace(/√\s*([A-Za-z0-9]+)/g, "\\sqrt{$1}")
+      .replace(/×/g, "\\times ")
+      .replace(/÷/g, "\\div ")
+      .replace(/≤/g, "\\leq ")
+      .replace(/≥/g, "\\geq ")
+      .replace(/≠/g, "\\neq ")
+      .replace(/≈/g, "\\approx ")
+      .replace(/⇒/g, "\\Rightarrow ")
+      .replace(/→/g, "\\to ")
+      .replace(/[−–]/g, "-");
+
     out = out.replace(/(?<!\\)DeltaT\b/g, "\\Delta T");
     out = out.replace(/(?<!\\)\bdeg(?:rees)?\s*C\b/g, "\\,^{\\circ}\\mathrm{C}");
 
