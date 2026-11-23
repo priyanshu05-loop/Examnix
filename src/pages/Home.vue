@@ -10,10 +10,10 @@
     <!-- ═══════════ NAV ═══════════ -->
     <header ref="navEl" class="fixed top-0 inset-x-0 z-50 -translate-y-20 opacity-0">
       <nav class="mx-auto max-w-6xl px-5">
-        <div class="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-ink/[0.08] bg-white/85 pl-4 lg:pl-5 pr-2.5 py-2.5 shadow-[0_2px_20px_-8px_rgba(35,32,58,0.15)] backdrop-blur-md">
+        <div class="nb-nav-shell mt-4 flex items-center justify-between gap-2 rounded-2xl border border-ink/[0.08] bg-white/85 pl-4 lg:pl-5 pr-2.5 py-2.5 shadow-[0_2px_20px_-8px_rgba(35,32,58,0.15)] backdrop-blur-md">
           <RouterLink to="/" class="flex items-baseline gap-1.5 shrink-0">
             <span class="font-display font-bold text-lg lg:text-xl tracking-tight text-ink">Examnix</span>
-            <span class="font-hand text-base lg:text-lg text-redmargin -rotate-6 inline-block">pdf→cbt</span>
+            <span class="nb-logo-suffix font-hand text-base lg:text-lg text-redmargin -rotate-6 inline-block">pdf→cbt</span>
           </RouterLink>
           <div class="hidden md:flex items-center gap-7 text-[15px] font-medium text-ink/60">
             <a href="#how" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.how') }}</a>
@@ -32,7 +32,7 @@
             <LangSwitch />
             <RouterLink
               to="/extract"
-              class="group relative inline-flex items-center gap-2 rounded-xl bg-pen px-4 lg:px-5 py-2.5 text-[14px] lg:text-[15px] font-semibold text-white transition-transform hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap min-h-[40px]"
+              class="nb-nav-cta group relative inline-flex items-center gap-2 rounded-xl bg-pen px-4 lg:px-5 py-2.5 text-[14px] lg:text-[15px] font-semibold text-white transition-transform hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap min-h-[40px]"
             >
               {{ t('nav.cta') }}
               <ArrowRight class="w-4 h-4 group-hover:translate-x-0.5 transition-transform shrink-0" />
@@ -68,7 +68,7 @@
               {{ t('hero.sub') }}
             </p>
 
-            <div ref="heroCtas" class="opacity-0 mt-9 flex flex-wrap items-center gap-3 lg:gap-4">
+            <div ref="heroCtas" class="hero-ctas opacity-0 mt-9 flex flex-wrap items-center gap-3 lg:gap-4">
               <a href="https://www.producthunt.com/products/rankify-2?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-rankify-3" target="_blank" rel="noopener noreferrer" class="block">
                 <img alt="Examnix on Product Hunt" width="250" height="54" src="/ph-badge.svg" class="block" />
               </a>
@@ -128,7 +128,7 @@
           <div class="relative min-w-0">
             <img src="/images/notebook/hero-stack.webp" alt="" fetchpriority="high" decoding="async" class="hidden lg:block absolute -top-10 -right-8 w-52 pointer-events-none select-none z-20" style="filter: drop-shadow(0 16px 32px rgba(35,32,58,0.15));" ref="heroFloat" />
             <img src="/images/notebook/floating-notebook-pdf.webp" alt="" loading="lazy" decoding="async" class="hidden lg:block absolute -bottom-8 -left-6 w-32 pointer-events-none select-none opacity-90 rotate-3 z-20" style="filter: drop-shadow(0 10px 20px rgba(35,32,58,0.12));" />
-            <div ref="examSheet" class="relative mx-auto max-w-md rotate-[0.8deg] lg:rotate-[1.2deg] rounded-xl bg-white shadow-[0_24px_60px_-24px_rgba(35,32,58,0.35)] ring-1 ring-ink/[0.07] overflow-hidden">
+            <div ref="examSheet" class="exam-sheet relative mx-auto max-w-md rotate-[0.8deg] lg:rotate-[1.2deg] rounded-xl bg-white shadow-[0_24px_60px_-24px_rgba(35,32,58,0.35)] ring-1 ring-ink/[0.07] overflow-hidden">
               <!-- sheet margin -->
               <div class="pointer-events-none absolute inset-y-0 left-8 lg:left-11 w-px bg-redmargin/40"></div>
               <div class="px-4 lg:px-6 pl-10 lg:pl-16 pt-6 pb-7">
@@ -159,7 +159,7 @@
                 </p>
 
                 <p class="mt-6 font-semibold text-ink text-[15px]"><span class="font-mono text-ink/40 mr-2">Q2.</span>S.I. unit of force?</p>
-                <div class="mt-3 flex gap-2">
+                <div class="q2-row mt-3 flex gap-2">
                   <span v-for="u in ['N','J','W','Pa']" :key="u" class="rounded-lg border border-ink/10 bg-paper px-3.5 py-2 font-mono text-sm text-ink/70">{{ u }}</span>
                   <span class="font-hand text-lg text-ink/50 self-center ml-1 rotate-2">…you'll answer these for real</span>
                 </div>
@@ -923,5 +923,107 @@ useHead({
 }
 @media (prefers-reduced-motion: reduce) {
   .sponsor-heart { animation: none; }
+}
+
+/* Responsive layout tuning */
+@media (max-width: 640px) {
+  .nb-root {
+    overflow-x: hidden;
+  }
+
+  header nav {
+    padding-inline: 12px;
+  }
+
+  .nb-nav-shell {
+    margin-top: 8px;
+    padding-left: 10px;
+    padding-right: 7px;
+  }
+
+  .nb-nav-cta {
+    width: 40px;
+    min-width: 40px;
+    padding-inline: 0;
+    justify-content: center;
+    font-size: 0;
+  }
+
+  .nb-nav-cta svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .nb-nav-shell > div:first-of-type + div {
+    display: none;
+  }
+
+  .hero-ctas {
+    align-items: stretch;
+  }
+
+  .hero-ctas > a {
+    max-width: 250px;
+    width: 100%;
+  }
+
+  .hero-ctas > button {
+    width: 100%;
+    max-width: 250px;
+    justify-content: center;
+  }
+
+  .hero-ctas > .font-hand {
+    width: 100%;
+  }
+
+  .hero-ctas [class*="top-[calc"] {
+    display: none;
+  }
+
+  section h1 {
+    font-size: clamp(2.55rem, 13vw, 4rem);
+  }
+
+  .exam-sheet {
+    width: 100%;
+  }
+
+  .exam-sheet .q2-row {
+    flex-wrap: wrap;
+  }
+
+  .sticky-note,
+  .tape-card {
+    width: 100%;
+  }
+
+  footer nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+
+@media (max-width: 390px) {
+  .nb-logo-suffix {
+    display: none;
+  }
+
+  .nb-nav-shell {
+    gap: 5px;
+  }
+
+  section h1 {
+    font-size: 2.45rem;
+  }
+
+  section [class*="sponsor"] {
+    max-width: 100%;
+  }
+
+  .nb-root section {
+    padding-inline: 0;
+  }
 }
 </style>
