@@ -136,8 +136,6 @@ async function handlePasteParse() {
     localStorage.setItem("rpdf2cbt-review", JSON.stringify(r.paper))
     await getDB().papers.put({ id: "review", paper: r.paper!, updatedAt: Date.now() })
     issuesText.value = r.issues?.length ? r.issues.map((x) => `[${x.severity}] ${x.field}: ${x.message}`).join("\n") : null
-    // brief pause so the loader is visible before handoff
-    await new Promise((r) => setTimeout(r, 650))
     router.push("/review")
   } finally {
     parsing.value = false

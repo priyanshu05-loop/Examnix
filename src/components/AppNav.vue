@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
-import { BookOpen, Info, ShieldCheck, ArrowRight } from 'lucide-vue-next'
+import { BookOpen, Info, ShieldCheck, ArrowRight, Menu, X } from 'lucide-vue-next'
 import gsap from 'gsap'
 import { t } from '@/lib/i18n'
 import LangSwitch from '@/components/LangSwitch.vue'
 import FeedbackFab from '@/components/FeedbackFab.vue'
 
 const logoGlow = ref(false)
+const menuOpen = ref(false)
 let keyBuffer = ''
 let clickCount = 0
 let clickTimer: ReturnType<typeof setTimeout> | null = null
@@ -53,14 +54,20 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
 </script>
 
 <template>
-  <nav class="fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-3xl">
+  <nav class="fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-6xl">
     <div class="flex items-center justify-between gap-2 rounded-2xl border border-ink/[0.08] bg-white/85 pl-4 lg:pl-5 pr-2.5 py-2.5 shadow-[0_2px_20px_-8px_rgba(35,32,58,0.15)] backdrop-blur-md">
       <RouterLink to="/" class="flex items-baseline gap-1.5 group shrink-0" @click="onLogoClick">
         <span class="font-display font-bold text-lg lg:text-xl tracking-tight text-ink group-hover:text-pen transition-colors" :class="logoGlow ? 'text-pen drop-shadow-[0_0_8px_rgba(47,95,224,0.6)]' : ''">Examnix</span>
         <span class="font-hand text-base lg:text-lg text-redmargin -rotate-6 inline-block">pdf→cbt</span>
       </RouterLink>
 
-      <div class="hidden md:flex items-center gap-1">
+      <div class="hidden lg:flex items-center gap-1">
+        <RouterLink to="/institute" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
+          Institute
+        </RouterLink>
+        <RouterLink to="/student/history" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
+          Student results
+        </RouterLink>
         <RouterLink to="/getting-started" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
           <BookOpen class="w-4 h-4" /> {{ t('nav.guide') }}
         </RouterLink>
@@ -83,12 +90,35 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
         <LangSwitch />
         <RouterLink
           to="/extract"
-          class="inline-flex items-center gap-2 rounded-xl bg-pen px-3 lg:px-4 py-2.5 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap min-h-[40px]"
+          class="hidden sm:inline-flex items-center gap-2 rounded-xl bg-pen px-3 lg:px-4 py-2.5 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap min-h-[40px]"
         >
           {{ t('nav.cta') }}
           <ArrowRight class="w-3.5 h-3.5 shrink-0" />
         </RouterLink>
+        <button
+          type="button"
+          class="grid h-10 w-10 place-items-center rounded-xl border border-ink/10 bg-white text-ink lg:hidden"
+          :aria-expanded="menuOpen"
+          aria-controls="mobile-primary-navigation"
+          :aria-label="menuOpen ? 'Close navigation menu' : 'Open navigation menu'"
+          @click="menuOpen = !menuOpen"
+        >
+          <X v-if="menuOpen" class="h-5 w-5" />
+          <Menu v-else class="h-5 w-5" />
+        </button>
       </div>
+    </div>
+    <div
+      v-if="menuOpen"
+      id="mobile-primary-navigation"
+      class="mt-2 grid gap-1 rounded-2xl border border-ink/[0.08] bg-white/95 p-2 shadow-[0_12px_30px_-12px_rgba(35,32,58,0.25)] backdrop-blur-md lg:hidden"
+    >
+      <RouterLink to="/institute" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Institute</RouterLink>
+      <RouterLink to="/student/history" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Student results</RouterLink>
+      <RouterLink to="/getting-started" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><BookOpen class="h-4 w-4" />{{ t('nav.guide') }}</RouterLink>
+      <RouterLink to="/about" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><Info class="h-4 w-4" />{{ t('nav.about') }}</RouterLink>
+      <RouterLink to="/privacy" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><ShieldCheck class="h-4 w-4" />{{ t('nav.privacy') }}</RouterLink>
+      <RouterLink to="/extract" class="mt-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-pen px-4 py-2.5 text-sm font-bold text-white" @click="menuOpen = false">{{ t('nav.cta') }}<ArrowRight class="h-4 w-4" /></RouterLink>
     </div>
   </nav>
   <FeedbackFab />

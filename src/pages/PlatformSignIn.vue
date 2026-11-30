@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { computed, ref } from "vue"
+import { useRoute, useRouter } from "vue-router"
+import AppNav from "@/components/AppNav.vue"
+
+const route = useRoute()
+const router = useRouter()
+const invitationToken = computed(() => typeof route.query.invite === "string" ? route.query.invite : "")
+const mode = ref<"signin" | "signup">(invitationToken.value ? "signin" : "signin")
+const email = ref("")
+const name = ref("")
+const instituteName = ref("")
+const code = ref("")
+const challengeId = ref("")
+const busy = ref(false)
+const error = ref("")
+const sent = ref(false)
+
+async function requestCode() {
+  busy.value = true
+  error.value = ""
+  try {
+    const response = await fetch("/api/platform/auth/request-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: email.value,
+        ...(mode.value === "signup" ? { name: name.value, instituteName: instituteName.value } : {}),
+        ...(invitationToken.value ? { invitationToken: invitationToken.value } : {}),
+      }),
+    })
+    const result = await response.json() as { error?: string; challengeId?: string }
+    if (!response.ok) throw new Error(result.error || "Could not send verification code.")
+    if (!result.challengeId) throw new Error("The server did not create a verification challenge.")
+    challengeId.value = result.challengeId
+    sent.value = true
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function verifyCode() {
+  busy.value = true
+  error.value = ""
+  try {
+    const response = await fetch("/api/platform/auth/verify-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ challengeId: challengeId.value, code: code.value, name: name.value }),
+    })
+    const result = await response.json() as { error?: string }
+    if (!response.ok) throw new Error(result.error || "Could not verify the code.")
+    await router.replace("/institute")
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-paper pb-16 pt-28 text-ink">
+    <AppNav />
+    <main class="mx-auto max-w-lg px-5">
+      <section class="rounded-2xl bg-white p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] sm:p-8">
+        <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix Institute</p>
+        <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ invitationToken ? "Accept your invitation" : mode === "signup" ? "Create your institute" : "Conductor sign in" }}</h1>
+        <p class="mt-2 text-sm leading-relaxed text-ink/60">We’ll email you a one-time verification code. Your email is verified before an account or session is created.</p>
+
+        <div v-if="!sent" class="mt-6 grid gap-4">
+          <label v-if="mode === 'signup' || invitationToken" class="grid gap-1.5 text-sm font-semibold">
+            Your name
+            <input v-model.trim="name" required maxlength="100" autocomplete="name" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+          </label>
+          <label v-if="mode === 'signup' && !invitationToken" class="grid gap-1.5 text-sm font-semibold">
+            Institute name
+            <input v-model.trim="instituteName" required maxlength="120" autocomplete="organization" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+          </label>
+          <label class="grid gap-1.5 text-sm font-semibold">
+            Email address
+            <input v-model.trim="email" required type="email" maxlength="254" autocomplete="email" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+          </label>
+          <p v-if="error" class="rounded-lg border border-redmargin/30 bg-redmargin/[0.06] px-3 py-2.5 text-sm text-redmargin" role="alert">{{ error }}</p>
+          <button :disabled="busy" class="min-h-[46px] rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white disabled:opacity-50" @click="requestCode">{{ busy ? "Sending…" : "Email me a code" }}</button>
+          <button v-if="!invitationToken" class="text-sm font-semibold text-pen underline underline-offset-4" @click="mode = mode === 'signin' ? 'signup' : 'signin'; error = ''">
+            {{ mode === "signin" ? "New institute? Create an owner account" : "Already registered? Sign in" }}
+          </button>
+        </div>
+
+        <form v-else class="mt-6 grid gap-4" @submit.prevent="verifyCode">
+          <p class="rounded-lg bg-hlyellow/20 px-3 py-2.5 text-sm text-ink/75">Enter the latest 6-digit code sent to <strong>{{ email }}</strong>. If you requested another code, earlier codes no longer work.</p>
+          <label class="grid gap-1.5 text-sm font-semibold">
+            Verification code
+            <input v-model.trim="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" class="min-h-[48px] rounded-lg border border-ink/15 bg-paper px-3 py-2 text-center font-mono text-xl tracking-[0.4em] focus:outline-none focus:ring-2 focus:ring-pen/40" />
+          </label>
+          <p v-if="error" class="rounded-lg border border-redmargin/30 bg-redmargin/[0.06] px-3 py-2.5 text-sm text-redmargin" role="alert">{{ error }}</p>
+          <button :disabled="busy" class="min-h-[46px] rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{{ busy ? "Verifying…" : invitationToken ? "Verify and join institute" : "Verify and continue" }}</button>
+          <button type="button" class="text-sm font-semibold text-ink/55 underline underline-offset-4" @click="sent = false; code = ''; error = ''">Use a different email or request a new code</button>
+        </form>
+      </section>
+    </main>
+  </div>
+</template>

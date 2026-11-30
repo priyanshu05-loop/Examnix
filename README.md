@@ -1,54 +1,230 @@
 # Examnix PDF2CBT
 
-Examnix turns question-paper PDFs into browser-based computer-based tests (CBT). Upload or extract a paper, review and correct the questions, then run a timed test and view the results.
+**Examnix** turns question-paper PDFs into browser-based computer-based tests. Upload or extract a paper, edit it in a visual review workspace, run a timed CBT, and get a detailed result report.
+
+Live demo: https://rankify-pdf2cbt.vercel.app/
 
 ![Examnix dashboard](dsh-dashboard.png)
 
-[![License](https://img.shields.io/badge/license-PolyForm_Noncommercial-555555)](https://polyformproject.org/licenses/noncommercial/1.0.0)
-[![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
-[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
 
-## What you can do
+## What Examnix does
 
-- Convert text-based and scanned PDFs into structured questions.
-- Review, edit, add, delete, and crop diagrams for individual questions.
-- Take timed MCQ, MSQ, NAT, matching, fill-in-the-blank, true/false, passage, and essay tests.
-- Save progress locally in the browser and view scores, accuracy, and subject-wise results.
-- Receive a report card immediately after submission, showing correct, incorrect, and unattempted answers.
-- Download a full results report or a mistakes-only PDF with the student's answer and the correct answer.
-- Generate subject-aware AI revision guidance for incorrect or unattempted questions.
-- Share a paper with students through a private, unlisted link.
-- Export question papers and result reports as PDF.
+- Extracts text PDFs directly in the browser.
+- Uses Mistral OCR or an OpenAI-compatible AI provider for scanned or complex PDFs.
+- Accepts pasted `UniversalPaper` JSON, repaired JSON, JSON arrays, and JSON from code fences or nearby prose.
+- Supports MCQ, MSQ, NAT, true/false, fill-in-the-blank, matching, assertion/reason, passage, and essay questions.
+- Preserves LaTeX math for rendering with KaTeX.
+- Provides a review workspace for editing questions, options, answers, marks, subjects, topics, and diagrams.
+- Includes a PDF.js-based diagram cropper for attaching figures to individual questions.
+- Runs timed or practice-mode tests with configurable durations, keyboard-friendly controls, font scaling, and submission safeguards.
+- Generates scorecards with grade, accuracy, subject/type analysis, answer verdicts, time spent, and bookmarks.
+- Produces Examnix Mentor revision guidance for incorrect or unattempted questions.
+- Exports complete reports or mistakes-only reports to PDF.
+- Shares private individual tests and centrally managed institute exams through Vercel Blob.
+- Supports institute owners, admins, exam conductors, and read-only viewers with email verification.
+- Collects student attempts centrally, grades them on the server, and maintains institute and student history.
+- Exports exam, subject, batch, institute, and student reports to Excel workbooks.
+- Works in English, Hindi, and Hinglish, with no account required.
+- Keeps the original local CBT workflow using IndexedDB and `localStorage`; centralized exams use MongoDB.
 
-## How it works
+## Core workflow
 
 1. Open `/extract`.
-2. Upload a PDF or paste extracted question JSON.
-3. Open `/review` to verify questions, answers, markings, and diagrams.
-4. Start the test and answer within the selected time limit.
-5. Submit the test to open the report card.
-6. Review each question's verdict, your answer, and the correct answer on `/results`.
-7. Download the full report or mistakes-only PDF for revision.
+2. Upload a PDF, paste JSON, or fetch JSON from a URL.
+3. Select an extraction method:
+   - **Gemini GEM / paste JSON**: [Open the Gemini Gem](https://gemini.google.com/app?usp=sharing), then paste the resulting JSON.
+   - **AI Agent**: let a configured provider extract and structure the PDF.
+4. Open `/review` and verify questions, answers, marking, and diagrams.
+5. Save the paper and start `/test`.
+6. Submit the test to open `/results`.
+7. Download the full report or mistakes-only revision PDF.
 
-For the simplest workflow, use a Gemini GEM or another extraction assistant to produce JSON, then paste it into Examnix. No application API key is required for this path.
+For centralized institute exams, create an institute account from `/platform/sign-in`, add student profiles in `/institute`, then publish a central exam from `/review`. Students use the unique exam URL and the private student access code issued by the institute. Their submitted results are graded by the server, stored centrally, and can be viewed in the institute dashboard or at `/student/history`.
 
-## Report card and revision PDF
+The simplest local workflow is the paste-JSON flow. It does not require an application API key.
 
-After a student submits the test, Examnix opens a result report card with:
+## PDF extraction
 
-- Overall score, grade, accuracy, and subject-wise performance.
-- A clear correct, incorrect, or unattempted status for every question.
-- The student's selected answer alongside the correct answer.
-- The complete question text and available options.
-- Time spent and other available test analytics.
-- Subject-aware AI revision for wrong or skipped questions, when a provider is configured.
+### Paste JSON
 
-The student can then export:
+Paste JSON produced by a Gemini GEM or any compatible assistant into `/extract`.
 
-- **Full report PDF:** includes the complete result, scores, subject analysis, and all questions.
-- **Mistakes-only PDF:** includes incorrect answers, all options, the student's choice, the correct choice, question diagrams, and generated AI revision guidance when available.
+```json
+{
+  "meta": {
+    "title": "Sample Physics Test",
+    "exam": "Custom Test",
+    "language": "en",
+    "durationMinutes": 60,
+    "totalQuestions": 1,
+    "totalMarks": 4,
+    "instructions": null,
+    "createdAt": "2026-11-28T00:00:00.000Z"
+  },
+  "sections": [],
+  "questions": [
+    {
+      "id": "q-1",
+      "number": 1,
+      "subject": "Physics",
+      "section": null,
+      "topic": "Mechanics",
+      "type": "mcq",
+      "text": "The SI unit of force is $N$.",
+      "options": ["(A) Joule", "(B) Newton", "(C) Watt", "(D) Pascal"],
+      "answer": "2",
+      "answers": null,
+      "marks": 4,
+      "negativeMarks": 1,
+      "hasDiagram": false,
+      "diagrams": null,
+      "difficulty": null
+    }
+  ]
+}
+```
 
-Both PDFs are generated from the report shown in the app and can be saved with the browser's PDF or print option.
+The parser accepts a full `UniversalPaper`, a minimal `{ "questions": [] }` object, or a raw question array. It also repairs some malformed JSON, strips common code fences, normalizes text, and fills default question fields.
+
+Extraction prompt and schema guidance:
+
+- [`AGENT.md`](AGENT.md) - extraction prompt and answer encoding rules
+- [`src/types/schema.json`](src/types/schema.json) - JSON schema
+- [`src/lib/validate.ts`](src/lib/validate.ts) - validation rules
+- [`src/lib/normalize.ts`](src/lib/normalize.ts) - text and LaTeX normalization
+
+### AI Agent
+
+The built-in AI Agent supports text extraction, OCR, provider fallback, private BYOK providers, and server-side environment keys.
+
+- Text PDFs are processed with `pdfjs-dist`.
+- Scanned PDFs can use Mistral OCR.
+- Providers can be selected from `/extract` → **AI Agent** → settings.
+- Preconfigured providers are listed in [`src/config/providers.yaml`](src/config/providers.yaml).
+- Users can add custom OpenAI-compatible providers in the browser.
+- Private provider keys can be stored in browser `localStorage`; server deployments can instead keep keys in environment variables.
+
+## Review workspace
+
+`/review` is where the extracted paper becomes an exam:
+
+- Search and navigate questions
+- Edit stems and options
+- Add, remove, or reorder questions
+- Set subject, topic, section, chapter, difficulty, marks, and negative marks
+- Mark correct MCQ/true-false answers and MSQ answer sets
+- Render and inspect LaTeX
+- Open the uploaded PDF and crop diagrams to a specific question
+- Run validation before starting
+- Export blank, student, or teacher versions
+- Create a private student link using the existing individual share flow, or publish a centrally managed institute exam
+
+The review data and uploaded PDF are kept locally in IndexedDB. Changes are auto-saved to IndexedDB and `localStorage`. Central publishing requires a verified conductor account and stores the answer-key paper in private Vercel Blob storage.
+
+## Test experience
+
+`/test` supports:
+
+- Preset and custom duration
+- Practice mode without a running timer
+- Standard CBT navigation: answered, not answered, marked, and marked-for-review
+- Fullscreen mode
+- Adjustable question font sizes
+- MCQ, MSQ, NAT, matching, fill-in-the-blank, true/false, passage, and essay interactions
+- Warning and automatic submission for repeated fullscreen/window violations
+- Candidate name, standard, and roll number fields for shared exams
+- Institute student access-code validation for centralized exams
+- Server autosave, attempt resume, and server-side scoring for centralized exams
+
+## Results and revision
+
+The result report includes:
+
+- Score and maximum marks
+- Grade and accuracy
+- Correct, incorrect, and unattempted totals
+- Subject-wise and question-type analysis
+- Candidate and timing details
+- Per-question verdict and the student's selected answer
+- Correct answers and available options
+- Bookmarks and time spent
+- Examnix Mentor guided revision for wrong or skipped questions
+
+PDF exports are generated from the report in the browser:
+
+- **Full report**: result summary and all questions
+- **Mistakes-only**: incorrect/unattempted questions, options, selected and correct answers, diagrams, and available revision
+
+## Sharing with students
+
+The existing individual share flow in `/review` can publish a paper to Vercel Blob and create an unlisted `/give-exam?paper=<id>` link. This legacy flow retains its browser-based result behavior.
+
+Required server-side configuration:
+
+```env
+BLOB_READ_WRITE_TOKEN=
+EXAM_SHARE_TOKEN=
+```
+
+Student papers are stored privately in Vercel Blob.
+
+## Central institute platform
+
+The centralized platform adds institute membership, role-based management, persistent exam history, student profiles, server-scored attempts, and Excel exports without replacing the existing local workflow.
+
+### Setup
+
+Configure these server-only environment variables for local development and deployment:
+
+```env
+DATABASE_URL=mongodb+srv://<user>:<password>@<cluster>/<database>?retryWrites=true&w=majority
+AUTH_SECRET=<at-least-32-random-characters>
+BREVO_API_KEY=<brevo-api-key>
+AUTH_FROM_EMAIL=Examnix <verified-sender@example.com>
+BLOB_READ_WRITE_TOKEN=<vercel-blob-token>
+```
+
+For verification codes and institute invitations, create a Brevo API key and verify the sender address in Brevo before sending. Set `AUTH_FROM_EMAIL` to the verified address, optionally with a display name such as `Examnix <verified-sender@example.com>`.
+
+Use a MongoDB replica set (MongoDB Atlas is suitable); Prisma transactions used by the platform require replica-set transaction support. The MongoDB schema is managed with Prisma `db push`, not SQL migration files:
+
+```bash
+pnpm db:generate
+pnpm db:push
+pnpm dev
+```
+
+Run `db:push` against the intended database before deploying. It creates/updates the Prisma-managed collections and indexes; review schema changes carefully before applying them to production. Never point a local development setup at production data.
+
+### How it works
+
+- Owners register and verify their email with a one-time code. Brevo sends verification and invitation emails.
+- Institute roles are `OWNER`, `ADMIN`, `CONDUCTOR`, and `VIEWER`; API requests enforce membership and exam ownership on the server.
+- Owners/admins create institute student profiles and distribute each generated access code privately. If a student loses a code, an owner/admin can generate a replacement; the old code stops working. Deleting a student profile preserves past exam attempts and results but detaches them from that profile.
+- Verified conductors publish exams from `/review`. Exam links contain unique opaque tokens; papers are stored privately in Vercel Blob and student responses are checked against the institute profile.
+- Attempts and server-calculated scores are stored in MongoDB. Students can view their submitted history at `/student/history`; authorized institute users can view exam results and student histories at `/institute`.
+- Excel exports include result rows, exam summaries, and subject analytics. Available reports cover an exam, subject, batch, institute history, or one student.
+
+Centralized platform setup requires a configured MongoDB replica set, Brevo sender/API key, `AUTH_SECRET`, and Vercel Blob token. Without these services, the original local extraction and CBT workflow remains available, but centralized authentication, publishing, and result collection will not work.
+
+## Routes
+
+| Page | Route | Purpose |
+| --- | --- | --- |
+| Home | `/` | Product overview |
+| Extract | `/extract` | Upload PDFs, paste/fetch JSON, or run AI extraction |
+| Review | `/review` | Edit questions and crop diagrams |
+| Test | `/test` | Run a CBT or practice test |
+| Shared test | `/give-exam?paper=<id>` | Open a private shared paper |
+| Results | `/results` | View local result reports |
+| Shared results | `/shared-results` | View a shared-test result |
+| Central exam | `/give-exam?exam=<token>` | Register and attempt an institute exam |
+| Institute sign-in | `/platform/sign-in` | Verify email or create/join an institute |
+| Institute workspace | `/institute` | Manage exam history, students, results, and exports |
+| Student results | `/student/history` | View submitted results with the private student code |
+| Getting started | `/getting-started` | 60-second tutorial and setup guide |
+| About | `/about` | Project information |
+| Privacy | `/privacy` | Storage, provider, and analytics disclosure |
 
 ## Local setup
 
@@ -65,11 +241,11 @@ cp .env.example .env.local
 pnpm dev
 ```
 
-Open `http://localhost:5173`.
+Open http://localhost:5173.
 
-The `.env.local` file is only needed for optional server-side providers, OCR, sharing, feedback, or analytics. The GEM paste workflow can run without it.
+The paste-JSON workflow requires no environment variables. Optional AI, OCR, sharing, feedback, and analytics features use server-side variables.
 
-### Available commands
+### Commands
 
 ```bash
 pnpm dev
@@ -77,158 +253,106 @@ pnpm build
 pnpm preview
 ```
 
-`pnpm build` runs the Vue/TypeScript check and creates the production build in `dist/`.
-
-## PDF extraction options
-
-### 1. Paste JSON
-
-This is the recommended option for long or complex PDFs.
-
-1. Upload the PDF to a Gemini GEM or your preferred extraction assistant.
-2. Ask it to produce the `UniversalPaper` JSON format used by Examnix.
-3. Paste the JSON into `/extract`.
-4. Review the extracted paper in `/review`.
-
-The extraction format and validation rules are documented in [AGENT.md](AGENT.md).
-
-### 2. Built-in AI Agent
-
-The built-in AI Agent can extract text from PDFs and send it to a configured provider.
-
-- Text-based PDFs are processed in the browser.
-- Scanned PDFs can use Mistral OCR.
-- Users can add a private API key in the app settings.
-- Server deployments can configure provider keys as environment variables.
-
-Preconfigured providers are defined in [src/config/providers.yaml](src/config/providers.yaml).
+`pnpm build` runs `vue-tsc` and creates the production build in `dist/`.
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local` and fill in only the features you need.
-
-For Gemini AI revisions, create a key in [Google AI Studio](https://aistudio.google.com/apikey) and add it to `.env.local`:
-
-```env
-GEMINI_API_KEY=your_google_ai_studio_key
-```
-
-Keep the key private and restart the dev server after adding it. The key is used by the local server-side proxy; it is not exposed as a `VITE_` browser variable.
+Copy `.env.example` to `.env.local` for local development.
 
 | Variable | Purpose |
 | --- | --- |
-| `GEMINI_API_KEY` | Google Gemini AI revisions (create a key in [Google AI Studio](https://aistudio.google.com/apikey)) |
-| `MISTRAL_API_KEY` | Mistral extraction and OCR |
+| `GEMINI_API_KEY` | Google Gemini provider |
+| `MISTRAL_API_KEY` | Mistral provider and OCR |
 | `GROQ_API_KEY` | Groq provider |
 | `NVIDIA_API_KEY` | NVIDIA NIM provider |
 | `POOLSIDE_API_KEY` | Poolside provider |
 | `AGNES_API_KEY` | Agnes provider |
-| `ATRIA_API_KEY` | Atria/InternLM provider |
+| `ATRIA_API_KEY` | InternLM/Atria provider |
 | `OPENCODE_CUSTOM_API_KEY` | OpenCode Zen provider |
-| `BLOB_READ_WRITE_TOKEN` | Vercel Blob access for shared exams |
-| `EXAM_SHARE_TOKEN` | Teacher-only shared-exam upload token |
-| `FEEDBACK_WEBHOOK_URL` | Discord feedback webhook |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob for private shared exams |
+| `EXAM_SHARE_TOKEN` | Creator-only token for publishing shared exams |
+| `DATABASE_URL` | MongoDB replica-set connection string for Prisma |
+| `AUTH_SECRET` | Secret used for verification-code hashing and signed attempt tokens (32+ characters) |
+| `BREVO_API_KEY` | Brevo API key for email verification codes and invitations |
+| `AUTH_FROM_EMAIL` | Verified sender address for platform emails |
+| `FEEDBACK_WEBHOOK_URL` | Discord or generic webhook feedback destination |
 | `FEEDBACK_TELEGRAM_BOT_TOKEN` | Telegram feedback bot token |
 | `FEEDBACK_TELEGRAM_CHAT_ID` | Telegram feedback chat ID |
 | `VITE_GTM_ID` | Optional Google Tag Manager container |
 
-Never commit real API keys or tokens. For local development, keep them in `.env.local`. For Vercel, add them under Project Settings → Environment Variables.
-
-## Sharing a test with students
-
-Shared tests require Vercel Blob and a server-side share token.
-
-1. Connect a private Vercel Blob store to the project.
-2. Set `BLOB_READ_WRITE_TOKEN` and `EXAM_SHARE_TOKEN`.
-3. Deploy the project to a public Vercel domain.
-4. Open `/review` and select **Create student link**.
-5. Enter the share token in Review; it is not saved in the browser.
-
-The paper is stored in Vercel Blob and can be opened through its unlisted link. Student answers and results stay in the student's browser.
-
-## Pages
-
-| Page | Route | Purpose |
-| --- | --- | --- |
-| Home | `/` | Product overview |
-| Extract | `/extract` | Upload PDFs or paste/extract JSON |
-| Review | `/review` | Edit questions and crop diagrams |
-| Test | `/test` | Take a timed CBT |
-| Results | `/results`, `/shared-results` | View scores, answer details, and AI revision guidance |
-| Getting started | `/getting-started` | Short usage guide |
-| About | `/about` | Project information |
-| Privacy | `/privacy` | Privacy and tracking details |
-
-## Project structure
-
-```text
-api/                 Vercel serverless API routes
-server/              Shared server-side helpers
-src/
-  components/        Reusable Vue components
-  config/            Provider configuration
-  lib/               PDF, OCR, parsing, validation, and storage logic
-  pages/             Application routes
-  router/            Vue Router configuration
-  types/             TypeScript types and JSON schema
-public/              Static images, fonts, and PWA assets
-```
+Never commit real keys or tokens. Server-only variables must not use a `VITE_` prefix.
 
 ## Deployment
 
-### Vercel
-
-Import the repository into Vercel and use:
+Examnix is configured for Vercel.
 
 - Framework: Vite
 - Install command: `pnpm install`
 - Build command: `pnpm build`
 - Output directory: `dist`
 
-Deploy server-side API keys only through Vercel Environment Variables. The GEM paste workflow needs no key.
-
-For a local Vercel environment:
+For the serverless API routes and private sharing, add the relevant environment variables in Vercel Project Settings.
 
 ```bash
 pnpm install --global vercel
 vercel dev
 ```
 
-For a static build without serverless AI features:
+A static build can be produced with `pnpm build`; AI, OCR, feedback forwarding, and sharing APIs require serverless/Vercel configuration.
 
-```bash
-pnpm build
-pnpm preview
+## Project structure
+
+```text
+api/                 Vercel serverless endpoints
+server/              Shared server-side storage and provider helpers
+src/
+  components/        Reusable Vue UI and diagram cropper
+  config/            Preconfigured AI provider definitions
+  lib/               PDF, OCR, parsing, validation, database, and AI logic
+  pages/             Application routes
+  router/            Vue Router configuration
+  types/             UniversalPaper types and JSON schema
+public/              Images, fonts, audio, PWA assets, and static metadata
 ```
+
+## Privacy
+
+The paste-JSON workflow stays local: Examnix does not upload the PDF or pasted JSON.
+
+- Local papers, PDFs, and results use IndexedDB and `localStorage`.
+- BYOK provider keys are browser-local unless the user chooses a server-configured provider.
+- Shared and centralized exam papers are stored in the configured private Vercel Blob store.
+- Central institute records, student profiles, submitted answers, and scores are stored in the configured MongoDB database.
+- Student access codes are private bearer credentials for viewing that student's history; institutes must distribute and handle them securely.
+- Verification and invitation emails are sent by Brevo when centralized authentication is enabled.
+- Provider and OCR requests go to the selected provider through the app or server proxy.
+- Optional Vercel Analytics, YouTube embeds, feedback forwarding, and GTM follow the disclosures on `/privacy`.
 
 ## Development notes
 
-Before opening a pull request, run:
+Before submitting changes, run:
 
 ```bash
 pnpm exec vue-tsc -b --noEmit
 pnpm build
 ```
 
-- Keep provider-specific configuration in [src/config/providers.yaml](src/config/providers.yaml).
-- Keep question-paper schema changes consistent across the parser, normalizer, validator, and [src/types/schema.json](src/types/schema.json).
-- Use the existing notebook-inspired design in [DESIGN.md](DESIGN.md).
-- Keep API keys server-side unless the key is intentionally entered by a user in the browser.
+Keep changes consistent across:
 
-## Privacy
-
-The primary GEM paste workflow does not upload the PDF or extracted JSON to Examnix. Local paper and result data is stored in the browser using IndexedDB and local storage.
-
-When server-side providers or OCR are used, the relevant request is handled through the Vercel API and the configured provider. See `/privacy` for the current tracking and storage disclosure.
+- [`src/types`](src/types) and [`src/lib/validate.ts`](src/lib/validate.ts)
+- [`src/lib/parse.ts`](src/lib/parse.ts) and [`src/lib/normalize.ts`](src/lib/normalize.ts)
+- [`AGENT.md`](AGENT.md) for extraction and answer format
+- [`src/config/providers.yaml`](src/config/providers.yaml) for provider definitions
+- [`DESIGN.md`](DESIGN.md) for the notebook-inspired UI
 
 ## Contributing
 
-Bug reports, feature requests, and pull requests are welcome:
+Contributions are welcome:
 
-- [Open an issue](https://github.com/priyanshu05-loop/Examnix/issues)
-- [Create a pull request](https://github.com/priyanshu05-loop/Examnix/pulls)
+- [Open an issue](https://github.com/namandhakad712/Rankify-PDF2CBT/issues)
+- [Create a pull request](https://github.com/namandhakad712/Rankify-PDF2CBT/pulls)
 
-Please keep changes focused and explain how to test them.
+Please keep changes focused and include test or build steps for any behavioral change.
 
 ## License
 

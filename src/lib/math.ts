@@ -747,6 +747,25 @@ const esc = (s: string) =>
 export function renderMath(src: string): string {
   src = decodeMathEntities(src);
   if (!src || src.indexOf("$") === -1 && src.indexOf("\\") === -1) return esc(src);
+  const hasDelimitedMath = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$/.test(src);
+  if (!hasDelimitedMath) {
+    const bareMath = /\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|iint|iiint|oint|lim|sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|log|ln|exp|pi|theta|alpha|beta|gamma|delta|epsilon|varepsilon|lambda|mu|sigma|phi|varphi|omega|Delta|Gamma|cdot|times|div|pm|mp|leq?|geq?|neq|approx|equiv|infty|partial|nabla|left|right|mathrm|mathbf|mathbb|operatorname|overline|underline|vec|hat|bar|tilde|binom|text|begin|end)\b/.exec(src);
+    if (bareMath) {
+      const start = bareMath.index > 0 && /[-+]/.test(src[bareMath.index - 1])
+        ? bareMath.index - 1
+        : bareMath.index;
+      try {
+        return esc(src.slice(0, start)) + katex.renderToString(normalizeMathNotation(src.slice(start)), {
+          displayMode: false,
+          throwOnError: false,
+          strict: false,
+          output: "html",
+        });
+      } catch {
+        return esc(src);
+      }
+    }
+  }
   const re = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g;
   let out = "";
   let last = 0;

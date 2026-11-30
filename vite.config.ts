@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
 import { createSharedExam, readSharedExam } from './server/sharedExam.js'
+import { dispatchPlatformRequest } from './server/platform.js'
 
 // Dev shim — runs Vercel serverless functions locally so /api/* works on `pnpm dev`.
 function vercelApiDev() {
@@ -11,6 +12,44 @@ function vercelApiDev() {
     name: 'vercel-api-dev',
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req: Connect.IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => {
+        if (req.url?.startsWith('/api/platform/')) {
+          const chunks: Buffer[] = []
+          let size = 0
+          try {
+            for await (const chunk of req) {
+              const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+              size += data.length
+              if (size > 1024 * 1024) {
+                res.statusCode = 413
+                res.setHeader('Content-Type', 'application/json')
+                res.end(JSON.stringify({ error: 'Request exceeds the 1 MB limit.' }))
+                return
+              }
+              chunks.push(data)
+            }
+            const rawBody = Buffer.concat(chunks).toString('utf8')
+            const body = rawBody ? JSON.parse(rawBody) as unknown : {}
+            const result = await dispatchPlatformRequest({
+              method: req.method || 'GET',
+              url: req.url || '/',
+              headers: req.headers,
+              body,
+            })
+            res.statusCode = result.status
+            for (const [name, value] of Object.entries(result.headers || {})) res.setHeader(name, value)
+            if (result.body) {
+              res.end(result.body)
+            } else {
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify(result.json))
+            }
+          } catch (error) {
+            res.statusCode = 400
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'Invalid API request.' }))
+          }
+          return
+        }
         if (req.url?.startsWith('/api/shared-exam')) {
           const send = (o: { status: number; json: unknown }) => {
             res.statusCode = o.status

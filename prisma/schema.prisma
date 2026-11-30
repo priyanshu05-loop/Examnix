@@ -1,0 +1,222 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  CONDUCTOR
+  VIEWER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum AuthPurpose {
+  SIGN_IN
+  SIGN_UP
+  ACCEPT_INVITATION
+}
+
+enum ExamStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+}
+
+model Institute {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  slug        String       @unique
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+  invitations Invitation[]
+  students    StudentProfile[]
+  exams       Exam[]
+}
+
+model User {
+  id              String       @id @default(auto()) @map("_id") @db.ObjectId
+  email           String       @unique
+  name            String
+  emailVerifiedAt DateTime
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  memberships     Membership[]
+  sessions        Session[]
+  createdExams    Exam[]       @relation("ExamCreator")
+  invitations     Invitation[] @relation("InvitationCreator")
+  linkedStudents  StudentProfile[]
+}
+
+model Membership {
+  id         String           @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId String          @db.ObjectId
+  userId     String           @db.ObjectId
+  role       MembershipRole
+  status     MembershipStatus @default(ACTIVE)
+  createdAt  DateTime         @default(now())
+  institute  Institute        @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([instituteId, userId])
+  @@index([userId, status])
+  @@index([instituteId, role, status])
+}
+
+model AuthChallenge {
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
+  email       String
+  purpose     AuthPurpose
+  codeHash    String
+  payload     Json?
+  attempts    Int         @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime    @default(now())
+
+  @@index([email, purpose, createdAt])
+  @@index([expiresAt])
+}
+
+model Session {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash String   @unique
+  userId    String   @db.ObjectId
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Invitation {
+  id          String         @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId String         @db.ObjectId
+  email       String
+  role        MembershipRole
+  tokenHash   String         @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdById String         @db.ObjectId
+  createdAt   DateTime       @default(now())
+  institute   Institute      @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  createdBy   User           @relation("InvitationCreator", fields: [createdById], references: [id])
+
+  @@index([instituteId, email, acceptedAt])
+  @@index([expiresAt])
+}
+
+model StudentProfile {
+  id              String        @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId     String        @db.ObjectId
+  linkedUserId    String?       @db.ObjectId
+  identityKey     String        @default(uuid())
+  accessCodeHash  String?       @unique
+  externalId      String?
+  email           String?
+  emailVerifiedAt DateTime?
+  name            String
+  standard        String
+  batch           String?
+  rollNumber      String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  institute       Institute     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  linkedUser      User?         @relation(fields: [linkedUserId], references: [id], onDelete: SetNull)
+  attempts        ExamAttempt[]
+
+  @@unique([instituteId, identityKey])
+  @@index([instituteId, linkedUserId])
+  @@index([instituteId, email])
+  @@index([instituteId, standard, batch])
+}
+
+model Exam {
+  id               String        @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String        @db.ObjectId
+  createdById      String        @db.ObjectId
+  title            String
+  subject          String
+  conductorName    String
+  conductorEmail   String
+  instituteName    String
+  standard         String?
+  batch            String?
+  durationMinutes  Int
+  startsAt         DateTime
+  endsAt           DateTime
+  maxAttempts      Int           @default(1)
+  shareTokenHash   String?       @unique
+  paperBlobPath    String?
+  paperHash        String?
+  paperVersion     Int           @default(1)
+  status           ExamStatus    @default(DRAFT)
+  archivedAt       DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  institute        Institute     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  createdBy        User          @relation("ExamCreator", fields: [createdById], references: [id])
+  attempts         ExamAttempt[]
+
+  @@index([instituteId, status, startsAt])
+  @@index([instituteId, subject, startsAt])
+  @@index([instituteId, batch, standard])
+  @@index([createdById, startsAt])
+}
+
+model ExamAttempt {
+  id                   String        @id @default(auto()) @map("_id") @db.ObjectId
+  examId               String        @db.ObjectId
+  studentProfileId     String?       @db.ObjectId
+  studentName          String
+  standard             String
+  rollNumber           String
+  batch                String?
+  email                String?
+  attemptNumber        Int
+  attemptSecretHash    String        @unique
+  startRequestKey      String
+  answers              Json          @default("{}")
+  timeSpent            Json          @default("{}")
+  status               AttemptStatus @default(IN_PROGRESS)
+  startedAt            DateTime      @default(now())
+  deadlineAt           DateTime
+  submittedAt          DateTime?
+  submissionIdempotencyKey String?
+  submissionReason     String?
+  marksObtained        Float?
+  maximumMarks         Float?
+  percentage           Float?
+  accuracy             Float?
+  correctCount         Int?
+  incorrectCount       Int?
+  unattemptedCount     Int?
+  resultDetails        Json?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  exam                 Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentProfile       StudentProfile? @relation(fields: [studentProfileId], references: [id], onDelete: SetNull)
+
+  @@unique([examId, startRequestKey])
+  @@unique([examId, studentProfileId, attemptNumber])
+  @@index([examId, status, submittedAt])
+  @@index([examId, studentProfileId, startedAt])
+  @@index([studentName, rollNumber])
+}

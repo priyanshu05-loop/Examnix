@@ -9,6 +9,7 @@ lerna-debug.log*
 
 # Deps & build
 node_modules
+/generated/
 dist
 dist-ssr
 *.local

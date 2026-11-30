@@ -12,7 +12,25 @@ import { loadProviders, fetchEnvStatus, chat, type ProviderEntry } from "@/lib/p
 import { buildTutorMessages, parseTutorRevision, type TutorRevision } from "@/lib/aiTutor"
 const router = useRouter()
 
-interface LastResult { paper: import("@/types").UniversalPaper; answers: Record<string,string | string[]>; createdAt: number; candidate?: { name: string; standard: string; rollNumber: string } | null; isSharedExam?: boolean; timeSpent?: Record<string, number>; bookmarks?: Record<string, boolean>; security?: { autoSubmitted: boolean; reason: string } }
+interface LastResult {
+  paper: import("@/types").UniversalPaper
+  answers: Record<string, string | string[]>
+  createdAt: number
+  candidate?: { name: string; standard: string; rollNumber: string } | null
+  isSharedExam?: boolean
+  timeSpent?: Record<string, number>
+  bookmarks?: Record<string, boolean>
+  security?: { autoSubmitted: boolean; reason: string }
+  serverScore?: {
+    obtained: number
+    maximum: number
+    percentage: number
+    accuracy: number
+    correct: number
+    incorrect: number
+    unattempted: number
+  }
+}
 const result = ref<LastResult | null>(null)
 const scoreDisplay = ref(0)
 const revisionCache = ref<Record<string, TutorRevision>>({})
@@ -91,17 +109,26 @@ const stats = computed(() => {
     else if (isCorrect) { correct++; bySubject[subj].correct++; score += q.marks }
     else { wrong++; score += - (q.negativeMarks || 0) }
   }
+  const serverScore = result.value.serverScore
+  if (serverScore) {
+    correct = serverScore.correct
+    wrong = serverScore.incorrect
+    unattempted = serverScore.unattempted
+    score = serverScore.obtained
+  }
   return { correct, wrong, unattempted, score, total: qs.length, bySubject }
 })
 
 const analytics = computed(() => {
   const s = stats.value
   if (!s || !result.value) return null
-  let maxMarks = 0
-  for (const q of result.value.paper.questions) maxMarks += q.marks || 0
+  let maxMarks = result.value.serverScore?.maximum || 0
+  if (!result.value.serverScore) {
+    for (const q of result.value.paper.questions) maxMarks += q.marks || 0
+  }
   const attempted = s.correct + s.wrong
-  const pct = maxMarks ? Math.round((s.score / maxMarks) * 100) : 0
-  const accuracy = attempted ? Math.round((s.correct / attempted) * 100) : 0
+  const pct = result.value.serverScore?.percentage ?? (maxMarks ? Math.round((s.score / maxMarks) * 100) : 0)
+  const accuracy = result.value.serverScore?.accuracy ?? (attempted ? Math.round((s.correct / attempted) * 100) : 0)
   const segs = [
     { key: "correct", n: s.correct, color: "#1FA45C" },
     { key: "wrong", n: s.wrong, color: "#F26D6D" },
@@ -554,9 +581,9 @@ const grade = computed(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-paper text-ink font-sans pb-16" :class="isSharedExamResult ? 'pt-8' : 'pt-28'">
+  <div class="min-h-screen overflow-x-hidden bg-paper text-ink font-sans pb-16" :class="isSharedExamResult ? 'pt-8' : 'pt-24 sm:pt-28'">
     <AppNav v-if="!isSharedExamResult" />
-    <div class="max-w-4xl mx-auto px-5">
+    <div class="mx-auto max-w-4xl px-4 sm:px-5">
       <button v-if="!isSharedExamResult" class="no-print text-sm font-medium text-ink/50 hover:text-ink transition-colors" @click="router.push('/')">{{ t('common.backHome') }}</button>
 
       <div v-if="result?.security?.autoSubmitted" class="mt-4 rounded-xl border border-redmargin/25 bg-redmargin/[0.06] px-4 py-3 text-sm font-semibold text-redmargin" role="status">
@@ -564,15 +591,15 @@ const grade = computed(() => {
       </div>
 
       <div class="res-hero mt-3 flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div class="min-w-0">
           <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-2">{{ t('results.eyebrow') }}</div>
-          <h1 class="text-4xl md:text-6xl font-display font-extrabold tracking-tight">{{ t('results.h1a') }}<span class="relative inline-block">{{ t('results.h1b') }}<span class="absolute inset-x-[-4px] inset-y-[16%] -z-10 rounded-sm bg-hlgreen"></span></span></h1>
+          <h1 class="text-3xl font-display font-extrabold tracking-tight sm:text-4xl md:text-6xl">{{ t('results.h1a') }}<span class="relative inline-block">{{ t('results.h1b') }}<span class="absolute inset-x-[-4px] inset-y-[16%] -z-10 rounded-sm bg-hlgreen"></span></span></h1>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           <button v-if="isSharedExamResult" class="no-print px-4 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="exportPdf">Download PDF</button>
-          <button v-if="!isSharedExamResult" class="no-print px-4 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="exportPdf">⤓ {{ t('results.exportPdf') }}</button>
-          <button v-if="!isSharedExamResult && stats && stats.wrong>0" class="no-print px-4 py-2.5 rounded-xl bg-redmargin text-white text-sm font-bold hover:brightness-110 transition-colors" @click="exportMistakes">⤓ Mistakes ({{ stats.wrong }}) — with options</button>
-          <div v-if="stats" class="grade grid h-20 w-20 rotate-6 place-items-center rounded-full border-[3px] border-redmargin font-hand text-4xl font-bold text-redmargin bg-redmargin/[0.04]">{{ grade }}</div>
+          <button v-if="!isSharedExamResult" class="no-print min-h-11 flex-1 rounded-xl border-2 border-ink/12 px-3 py-2.5 text-xs font-bold text-ink/70 transition-colors hover:border-pen hover:text-pen sm:flex-none sm:px-4 sm:text-sm" @click="exportPdf">⤓ {{ t('results.exportPdf') }}</button>
+          <button v-if="!isSharedExamResult && stats && stats.wrong>0" class="no-print min-h-11 flex-1 rounded-xl bg-redmargin px-3 py-2.5 text-xs font-bold text-white transition-colors hover:brightness-110 sm:flex-none sm:px-4 sm:text-sm" @click="exportMistakes">⤓ Mistakes ({{ stats.wrong }}) — with options</button>
+          <div v-if="stats" class="grade ml-auto grid h-14 w-14 shrink-0 rotate-6 place-items-center rounded-full border-[2.5px] border-redmargin bg-redmargin/[0.04] font-hand text-3xl font-bold text-redmargin sm:ml-0 sm:h-20 sm:w-20 sm:border-[3px] sm:text-4xl">{{ grade }}</div>
         </div>
       </div>
       <div v-if="result?.candidate" class="mt-4 inline-flex flex-wrap gap-x-3 gap-y-1 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-sm text-ink/70">
@@ -606,7 +633,7 @@ const grade = computed(() => {
 
       <template v-else-if="stats">
         <!-- stat cards -->
-        <div class="mt-8 grid grid-cols-2 gap-3 lg:gap-4 md:grid-cols-4">
+        <div class="mt-6 grid grid-cols-2 gap-3 sm:mt-8 lg:gap-4 md:grid-cols-4">
           <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
             <div class="text-3xl lg:text-4xl font-extrabold font-display tabular-nums break-words">{{ scoreDisplay }}</div>
             <div class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45 mt-1.5 break-words">{{ t('results.score') }}</div>

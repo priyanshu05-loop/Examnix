@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue"
-import { useRouter } from "vue-router"
+import { RouterLink, useRouter } from "vue-router"
 import type { UniversalPaper } from "@/types"
 import { getDB } from "@/lib/db"
 import { decodeSharedPaper, parseSharedPaper } from "@/lib/sharedTest"
@@ -19,10 +19,38 @@ let testListenersAttached = false
 const isSharedExam = ref(false)
 const examStarted = ref(false)
 const sharedLoadError = ref("")
+const centralExamToken = ref("")
+const centralExam = ref<{ id: string; title: string; subject: string; durationMinutes: number; startsAt: string; endsAt: string } | null>(null)
+const centralAttemptId = ref("")
+const centralAttemptSecret = ref("")
+const centralDeadlineAt = ref<number | null>(null)
+const centralSubmitting = ref(false)
+const centralSubmitError = ref("")
+const centralSaveWarning = ref("")
+let centralSaveTimer: ReturnType<typeof setTimeout> | null = null
 const studentName = ref("")
 const studentStandard = ref("")
 const studentRollNumber = ref("")
-const candidate = ref<{ name: string; standard: string; rollNumber: string } | null>(null)
+const studentBatch = ref("")
+const studentEmail = ref("")
+const studentCode = ref("")
+const candidate = ref<{ name: string; standard: string; rollNumber: string; batch?: string; email?: string } | null>(null)
+type CentralGrade = {
+  marksObtained: number
+  maximumMarks: number
+  percentage: number
+  accuracy: number
+  correctCount: number
+  incorrectCount: number
+  unattemptedCount: number
+}
+const centralGrade = ref<CentralGrade | null>(null)
+function isCentralGrade(value: unknown): value is CentralGrade {
+  if (!value || typeof value !== "object") return false
+  const grade = value as Record<string, unknown>
+  return ["marksObtained", "maximumMarks", "percentage", "accuracy", "correctCount", "incorrectCount", "unattemptedCount"]
+    .every((key) => typeof grade[key] === "number" && Number.isFinite(grade[key]))
+}
 /* ── 1. timer presets + practice mode ── */
 const PRESETS = [15, 30, 60, 90, 120, 180]
 const showPresetMenu = ref(false)
@@ -220,9 +248,87 @@ const q = computed(() => paper.value?.questions[idx.value] ?? null)
 const total = computed(() => paper.value?.questions.length ?? 0)
 
 onMounted(async () => {
+  const centralToken = new URLSearchParams(window.location.search).get("exam")
   const remotePaperId = new URLSearchParams(window.location.search).get("paper")
   const sharedPayload = new URLSearchParams(window.location.hash.slice(1)).get("exam")
-  if (remotePaperId !== null) {
+  if (centralToken) {
+    centralExamToken.value = centralToken
+    isSharedExam.value = true
+    try {
+      const response = await fetch(`/api/platform/public/exams/${encodeURIComponent(centralToken)}`)
+      const result = await response.json() as { exam?: typeof centralExam.value; paper?: unknown; error?: string }
+      if (!response.ok) throw new Error(result.error || `Could not load this exam (${response.status}).`)
+      if (!result.exam || !result.paper) throw new Error("The exam service returned incomplete data.")
+      centralExam.value = result.exam
+      paper.value = parseSharedPaper(result.paper)
+    } catch (error) {
+      sharedLoadError.value = error instanceof Error ? error.message : String(error)
+      return
+    }
+    const savedAttempt = sessionStorage.getItem(`examnix-attempt-${centralToken}`)
+    if (savedAttempt) {
+      try {
+        const saved = JSON.parse(savedAttempt) as {
+          attemptId: string; attemptSecret: string; candidate: NonNullable<typeof candidate.value>
+        }
+        if (saved.attemptId && saved.attemptSecret) {
+          centralAttemptId.value = saved.attemptId
+          centralAttemptSecret.value = saved.attemptSecret
+          candidate.value = saved.candidate
+          const response = await fetch(`/api/platform/attempts/${encodeURIComponent(saved.attemptId)}`, {
+            headers: { Authorization: `Bearer ${saved.attemptSecret}` },
+          })
+          const state = await response.json() as {
+            attempt?: Partial<CentralGrade> & { deadlineAt?: string; answers?: Record<string, string | string[]>; timeSpent?: Record<string, number>; status?: string }
+            paper?: unknown
+            answers?: Record<string, string | string[]>
+            error?: string
+          }
+          if (!response.ok) throw new Error(state.error || "Could not restore this attempt.")
+          const restoredTimeSpent = state.attempt?.timeSpent || {}
+          if (state.attempt?.status === "SUBMITTED") {
+            if (!isCentralGrade(state.attempt)) throw new Error("The result service returned an incomplete grade.")
+            centralGrade.value = state.attempt
+            const result = {
+              paper: state.paper || paper.value,
+              answers: state.answers || {},
+              status: {},
+              candidate: candidate.value,
+              isSharedExam: true,
+              createdAt: Date.now(),
+              timeSpent: restoredTimeSpent,
+              serverScore: {
+                obtained: state.attempt.marksObtained,
+                maximum: state.attempt.maximumMarks,
+                percentage: state.attempt.percentage,
+                accuracy: state.attempt.accuracy,
+                correct: state.attempt.correctCount,
+                incorrect: state.attempt.incorrectCount,
+                unattempted: state.attempt.unattemptedCount,
+              },
+            }
+            localStorage.setItem("rpdf2cbt-last-result", JSON.stringify(result))
+            await router.replace("/shared-results")
+            return
+          }
+          if (state.attempt?.deadlineAt) {
+            centralDeadlineAt.value = new Date(state.attempt.deadlineAt).getTime()
+            answers.value = state.attempt.answers || {}
+            timeSpent.value = state.attempt.timeSpent || {}
+            status.value = Object.fromEntries(Object.entries(answers.value).map(([id, value]) => [
+              id,
+              Array.isArray(value) ? (value.length ? "answered" : "notAnswered") : value ? "answered" : "notAnswered",
+            ])) as typeof status.value
+            examStarted.value = true
+            beginTest()
+          }
+        }
+      } catch (error) {
+        sharedLoadError.value = error instanceof Error ? error.message : String(error)
+        return
+      }
+    }
+  } else if (remotePaperId !== null) {
     const submittedKey = `rpdf2cbt-submitted-${remotePaperId}`
     if (sessionStorage.getItem(submittedKey) === "1") {
       await router.replace("/shared-results")
@@ -275,6 +381,12 @@ onBeforeUnmount(() => {
     window.removeEventListener("focus", onWindowFocus)
   }
   flushQTimer()
+  if (centralSaveTimer) clearTimeout(centralSaveTimer)
+  if (centralAttemptId.value && !submitted.value) {
+    void saveCentralAnswers(true).catch((error: unknown) => {
+      console.warn("Could not save the final local answer snapshot.", error)
+    })
+  }
 })
 
 function startCountdown() {
@@ -293,7 +405,9 @@ function startCountdown() {
 
 function beginTest() {
   if (!paper.value || !paper.value.questions.length) return
-  timeLeft.value = paper.value.meta.durationMinutes * 60
+  timeLeft.value = centralDeadlineAt.value
+    ? Math.max(0, Math.ceil((centralDeadlineAt.value - Date.now()) / 1000))
+    : paper.value.meta.durationMinutes * 60
   paper.value.questions.forEach((qq) => {
     if (!status.value[qq.id]) status.value[qq.id] = "notVisited"
     if (timeSpent.value[qq.id] == null) timeSpent.value[qq.id] = 0
@@ -310,15 +424,82 @@ function beginTest() {
   }
 }
 
-function startSharedExam() {
+async function startSharedExam() {
   if (!isSharedExam.value || !studentName.value.trim() || !studentStandard.value.trim() || !studentRollNumber.value.trim()) return
   candidate.value = {
     name: studentName.value.trim(),
     standard: studentStandard.value.trim(),
     rollNumber: studentRollNumber.value.trim(),
+    batch: studentBatch.value.trim(),
+    email: studentEmail.value.trim(),
+  }
+  if (centralExamToken.value) {
+    sharedLoadError.value = ""
+    try {
+      const startRequestKey = crypto.randomUUID()
+      const response = await fetch(`/api/platform/public/exams/${encodeURIComponent(centralExamToken.value)}/attempts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: candidate.value.name,
+          standard: candidate.value.standard,
+          rollNumber: candidate.value.rollNumber,
+          batch: candidate.value.batch,
+          email: candidate.value.email || null,
+          studentCode: studentCode.value.trim(),
+          startRequestKey,
+        }),
+      })
+      const result = await response.json() as { attemptId?: string; attemptSecret?: string; deadlineAt?: string; error?: string }
+      if (!response.ok) throw new Error(result.error || `Could not start the exam (${response.status}).`)
+      if (!result.attemptId || !result.attemptSecret || !result.deadlineAt) throw new Error("The exam service returned an invalid attempt.")
+      centralAttemptId.value = result.attemptId
+      centralAttemptSecret.value = result.attemptSecret
+      centralDeadlineAt.value = new Date(result.deadlineAt).getTime()
+      sessionStorage.setItem(`examnix-attempt-${centralExamToken.value}`, JSON.stringify({
+        attemptId: result.attemptId,
+        attemptSecret: result.attemptSecret,
+        candidate: candidate.value,
+      }))
+    } catch (error) {
+      sharedLoadError.value = error instanceof Error ? error.message : String(error)
+      return
+    }
   }
   examStarted.value = true
   beginTest()
+}
+
+async function saveCentralAnswers(keepalive = false) {
+  if (!centralAttemptId.value || !centralAttemptSecret.value || submitted.value) return
+  const response = await fetch(`/api/platform/attempts/${encodeURIComponent(centralAttemptId.value)}/answers`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${centralAttemptSecret.value}`,
+    },
+    body: JSON.stringify({ answers: answers.value, timeSpent: timeSpent.value }),
+    keepalive,
+  })
+  const result = await response.json() as { error?: string }
+  if (!response.ok) throw new Error(result.error || `Could not save your answers (${response.status}).`)
+  centralSaveWarning.value = ""
+}
+
+function scheduleCentralSave() {
+  if (!centralAttemptId.value || submitted.value) return
+  if (centralSaveTimer) clearTimeout(centralSaveTimer)
+  centralSaveTimer = setTimeout(() => {
+    void saveCentralAnswers().catch((error: unknown) => {
+      centralSaveWarning.value = error instanceof Error ? error.message : "Your latest answers could not be saved."
+    })
+  }, 1200)
+}
+
+watch([answers, timeSpent], scheduleCentralSave, { deep: true })
+
+function displayOption(option: string): string {
+  return option.replace(/^\s*(?:\([A-D]\)|[A-D][.)])\s*/i, "")
 }
 
 function selectOption(optIdx: string) {
@@ -456,12 +637,45 @@ const practiceCounts = computed(() => {
   return { correct, wrong }
 })
 
-function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual") {
-  if (!paper.value || submitted.value) return
-  submitted.value = true
-  warningOpen.value = false
+async function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual") {
+  if (!paper.value || submitted.value || centralSubmitting.value) return
   if (timer) clearInterval(timer)
   flushQTimer()
+  if (centralAttemptId.value && centralAttemptSecret.value) {
+    centralSubmitting.value = true
+    centralSubmitError.value = ""
+    if (centralSaveTimer) clearTimeout(centralSaveTimer)
+    try {
+      const response = await fetch(`/api/platform/attempts/${encodeURIComponent(centralAttemptId.value)}/submit`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${centralAttemptSecret.value}`,
+        },
+        body: JSON.stringify({
+          answers: answers.value,
+          timeSpent: timeSpent.value,
+          reason,
+          idempotencyKey: `${centralAttemptId.value}:submit`,
+        }),
+      })
+      const serverResult = await response.json() as { paper?: unknown; answers?: Record<string, string | string[]>; attempt?: unknown; error?: string }
+      if (!response.ok) throw new Error(serverResult.error || `Could not submit the exam (${response.status}).`)
+      if (!serverResult.paper || !serverResult.answers) throw new Error("The result service returned an incomplete submission.")
+      if (!isCentralGrade(serverResult.attempt)) throw new Error("The result service returned an incomplete grade.")
+      centralGrade.value = serverResult.attempt
+      paper.value = parseSharedPaper(serverResult.paper)
+      answers.value = serverResult.answers
+      sessionStorage.setItem(`examnix-submitted-${centralAttemptId.value}`, "1")
+    } catch (error) {
+      centralSubmitError.value = error instanceof Error ? error.message : String(error)
+      centralSubmitting.value = false
+      return
+    }
+    centralSubmitting.value = false
+  }
+  submitted.value = true
+  warningOpen.value = false
   // 9. streak — local daily
   try {
     const today = new Date().toISOString().slice(0, 10)
@@ -484,6 +698,17 @@ function submit(reason: "manual" | "time_expired" | "violation_limit" = "manual"
     status: { ...status.value },
     timeLeft: timeLeft.value,
     timeSpent: { ...timeSpent.value },
+    ...(centralGrade.value ? {
+      serverScore: {
+        obtained: centralGrade.value.marksObtained,
+        maximum: centralGrade.value.maximumMarks,
+        percentage: centralGrade.value.percentage,
+        accuracy: centralGrade.value.accuracy,
+        correct: centralGrade.value.correctCount,
+        incorrect: centralGrade.value.incorrectCount,
+        unattempted: centralGrade.value.unattemptedCount,
+      },
+    } : {}),
     bookmarks: { ...bookmarks.value },
     security: {
       autoSubmitted: reason !== "manual",
@@ -547,11 +772,12 @@ watch(timeLeft, (val) => {
       <button v-if="!isSharedExam" class="mt-4 px-5 py-2.5 rounded-xl bg-pen text-white text-sm font-bold" @click="router.push('/review')">{{ t('test.empty.cta') }}</button>
     </div>
   </div>
-  <div v-else-if="isSharedExam && !examStarted" class="min-h-screen bg-paper px-5 py-12 text-ink grid place-items-center">
-    <form class="w-full max-w-lg rounded-2xl bg-white p-6 sm:p-8 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06]" @submit.prevent="startSharedExam">
+  <div v-else-if="isSharedExam && !examStarted" class="min-h-dvh flex items-start justify-center bg-paper px-4 py-6 text-ink sm:px-5 sm:py-10">
+    <form class="my-auto w-full max-w-lg rounded-2xl bg-white p-4 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] sm:p-6 md:p-8" @submit.prevent="startSharedExam">
       <div class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">{{ t('test.student.eyebrow') }}</div>
-      <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ paper.meta.title }}</h1>
+      <h1 class="mt-2 break-words font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{{ paper.meta.title }}</h1>
       <p class="mt-2 text-sm leading-relaxed text-ink/60">{{ t('test.student.intro') }}</p>
+      <p v-if="sharedLoadError" class="mt-4 rounded-lg border border-redmargin/30 bg-redmargin/[0.06] px-3 py-2.5 text-sm text-redmargin" role="alert">{{ sharedLoadError }}</p>
       <div class="mt-6 grid gap-4">
         <label class="grid gap-1.5 text-sm font-semibold">
           {{ t('test.student.name') }}
@@ -565,9 +791,25 @@ watch(timeLeft, (val) => {
           {{ t('test.student.rollNumber') }}
           <input v-model.trim="studentRollNumber" required maxlength="40" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
         </label>
+        <template v-if="centralExamToken">
+          <label class="grid gap-1.5 text-sm font-semibold">
+            Batch
+            <input v-model.trim="studentBatch" required maxlength="100" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+          </label>
+          <label class="grid gap-1.5 text-sm font-semibold">
+            Email <span class="font-normal text-ink/50">(optional)</span>
+            <input v-model.trim="studentEmail" type="email" maxlength="254" autocomplete="email" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+          </label>
+          <label class="grid gap-1.5 text-sm font-semibold">
+            Institute student access code
+            <input v-model.trim="studentCode" required maxlength="100" autocomplete="off" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-mono font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
+          </label>
+          <p class="-mt-2 text-xs leading-relaxed text-ink/50">Use the unique access code issued by your institute. It connects your exam history without relying on roll number alone.</p>
+        </template>
       </div>
       <p class="mt-4 rounded-lg bg-hlyellow/20 px-3 py-2.5 text-xs leading-relaxed text-ink/70">{{ t('test.student.privacy') }}</p>
       <button type="submit" class="mt-5 min-h-[46px] w-full rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white hover:bg-pen/90">{{ t('test.student.start') }} →</button>
+      <RouterLink v-if="centralExamToken" to="/student/history" class="mt-4 block text-center text-sm font-semibold text-pen underline">Already submitted an exam? View your results</RouterLink>
     </form>
   </div>
   <div id="test-root" v-else class="min-h-screen lg:h-screen lg:overflow-hidden bg-paper flex flex-col text-ink">
@@ -614,11 +856,15 @@ watch(timeLeft, (val) => {
             <button @click="showPresetMenu=false" class="mt-2 w-full py-1.5 text-[11px] text-ink/40 hover:text-ink">Close</button>
           </div>
         </div>
-        <button class="min-h-[40px] px-5 py-2.5 rounded-xl bg-pen hover:bg-pen/90 text-white text-sm font-bold transition-colors" @click="submit()">{{ t('test.submit') }}</button>
+        <button :disabled="centralSubmitting" class="min-h-[40px] px-5 py-2.5 rounded-xl bg-pen hover:bg-pen/90 text-white text-sm font-bold transition-colors disabled:opacity-50" @click="submit()">{{ centralSubmitting ? 'Submitting…' : t('test.submit') }}</button>
       </div>
     </div>
     <div v-if="candidate" class="shrink-0 border-b border-ink/[0.07] bg-hlyellow/15 px-4 py-1.5 font-mono text-[10px] text-ink/60 break-words">
       {{ candidate.name }} · {{ candidate.standard }} · {{ candidate.rollNumber }}
+    </div>
+    <div v-if="centralSaveWarning || centralSubmitError" class="shrink-0 border-b border-redmargin/20 bg-redmargin/[0.06] px-4 py-2 text-sm text-redmargin" role="alert">
+      {{ centralSubmitError || centralSaveWarning }}
+      <button v-if="centralSubmitError" class="ml-2 font-bold underline" @click="submit('manual')">Retry submission</button>
     </div>
     <div v-if="showPresetMenu" class="fixed inset-0 z-20" @click="showPresetMenu=false"></div>
 
@@ -644,12 +890,12 @@ watch(timeLeft, (val) => {
               <template v-if="q.type==='msq'">
                 <label v-for="(opt, oi) in q.options" :key="oi" :class="['flex items-center gap-3 text-left rounded-xl border-2 px-4 py-3 cursor-pointer transition-all min-h-[44px] break-words', optFontClass, ((answers[q.id] as string[])||[]).includes(String(oi)) ? 'border-pen bg-pen/[0.05] font-medium' : 'border-ink/10 bg-paper hover:border-ink/25']">
                   <input type="checkbox" :checked="((answers[q.id] as string[])||[]).includes(String(oi))" @change="selectOption(String(oi))" class="accent-pen w-4 h-4 shrink-0" />
-                  <span class="font-mono text-[0.85em] text-ink/50 shrink-0">{{ String.fromCharCode(65+oi) }}.</span><span class="min-w-0 flex-1 break-words"><MathText :text="opt" /></span>
+                  <span class="font-mono text-[0.85em] text-ink/50 shrink-0">{{ String.fromCharCode(65+oi) }}.</span><span class="min-w-0 flex-1 break-words"><MathText :text="displayOption(opt)" /></span>
                 </label>
               </template>
               <template v-else>
                 <button v-for="(opt, oi) in q.options" :key="oi" @click="selectOption(String(oi+1))" :class="['text-left rounded-xl border-2 px-4 py-3 transition-all min-h-[44px] break-words overflow-hidden', optFontClass, answers[q.id]===String(oi+1) ? 'border-pen bg-pen text-white font-medium' : 'border-ink/10 bg-paper hover:border-ink/30']">
-                  <span class="font-mono text-[0.85em] mr-2.5 shrink-0" :class="answers[q.id]===String(oi+1) ? 'text-white/70' : 'text-ink/50'">{{ String.fromCharCode(65+oi) }}.</span><span class="min-w-0 break-words"><MathText :text="opt" /></span>
+                  <span class="font-mono text-[0.85em] mr-2.5 shrink-0" :class="answers[q.id]===String(oi+1) ? 'text-white/70' : 'text-ink/50'">{{ String.fromCharCode(65+oi) }}.</span><span class="min-w-0 break-words"><MathText :text="displayOption(opt)" /></span>
                 </button>
               </template>
             </div>

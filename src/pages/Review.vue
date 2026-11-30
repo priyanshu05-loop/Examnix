@@ -43,6 +43,20 @@ const shareBusy = ref(false)
 const shareToken = ref("")
 const shareDurationHours = ref(0)
 const shareDurationMinutes = ref(180)
+const centralPublishing = ref(false)
+const platformUser = ref<{ id: string; name: string; email: string } | null>(null)
+const publishMemberships = ref<{ role: string; institute: { id: string; name: string } }[]>([])
+const publishInstituteId = ref("")
+const publishTitle = ref("")
+const publishSubject = ref("")
+const publishStandard = ref("")
+const publishBatch = ref("")
+const publishMaxAttempts = ref(1)
+const publishStartsAt = ref("")
+const publishEndsAt = ref("")
+const centralPublishingAvailable = computed(() => publishMemberships.value.some((membership) =>
+  ["OWNER", "ADMIN", "CONDUCTOR"].includes(membership.role),
+))
 const isLocalAddress = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)
 
 /* ── Session dirty-tracking ── */
@@ -125,14 +139,51 @@ function createStudentLink() {
   shareError.value = ""
   shareUrl.value = ""
   shareCopyState.value = ""
+  centralPublishing.value = false
   const duration = paper.value?.meta.durationMinutes || 180
   shareDurationHours.value = Math.floor(duration / 60)
   shareDurationMinutes.value = duration % 60
+  const now = new Date()
+  publishStartsAt.value = localDateTime(now)
+  publishEndsAt.value = localDateTime(new Date(now.getTime() + 3 * 60 * 60 * 1000))
+  publishTitle.value = paper.value?.meta.title || ""
+  const subjects = [...new Set((paper.value?.questions || []).map((question) => question.subject?.trim()).filter((value): value is string => !!value))]
+  publishSubject.value = subjects.length === 1 ? subjects[0] : ""
+  void loadPublishingSession()
   showShareDialog.value = true
+}
+
+function localDateTime(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
+
+async function loadPublishingSession() {
+  try {
+    const response = await fetch("/api/platform/me", { credentials: "same-origin" })
+    if (!response.ok) return
+    const result = await response.json() as {
+      user?: { id: string; name: string; email: string }
+      memberships?: { role: string; institute: { id: string; name: string } }[]
+    }
+    if (result.user && Array.isArray(result.memberships)) {
+      platformUser.value = result.user
+      publishMemberships.value = result.memberships
+      const firstAllowed = result.memberships.find((membership) => ["OWNER", "ADMIN", "CONDUCTOR"].includes(membership.role))
+      publishInstituteId.value = firstAllowed?.institute.id || ""
+    }
+  } catch {
+    platformUser.value = null
+    publishMemberships.value = []
+  }
 }
 
 async function generateStudentLink() {
   if (!paper.value) return
+  if (centralPublishing.value) {
+    await publishCentralExam()
+    return
+  }
   const token = shareToken.value.trim()
   if (!token) {
     shareError.value = t("review.share.tokenRequired")
@@ -170,6 +221,64 @@ async function generateStudentLink() {
   } finally {
     shareBusy.value = false
     shareToken.value = ""
+  }
+}
+
+async function publishCentralExam() {
+  if (!paper.value || !platformUser.value || !publishInstituteId.value) {
+    shareError.value = "Sign in with an authorized institute account before publishing centrally."
+    return
+  }
+  const hours = Math.max(0, Math.min(24, Number(shareDurationHours.value) || 0))
+  const minutes = Math.max(0, Math.min(59, Number(shareDurationMinutes.value) || 0))
+  const durationMinutes = hours * 60 + minutes
+  if (durationMinutes < 1 || durationMinutes > 600) {
+    shareError.value = "Set an exam duration between 1 minute and 10 hours."
+    return
+  }
+  if (!publishSubject.value.trim()) {
+    shareError.value = "Enter the exam subject."
+    return
+  }
+  if (!publishTitle.value.trim()) {
+    shareError.value = "Enter the exam title."
+    return
+  }
+  const startsAt = new Date(publishStartsAt.value)
+  const endsAt = new Date(publishEndsAt.value)
+  if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= startsAt) {
+    shareError.value = "Set a valid start and end date; the end must be later than the start."
+    return
+  }
+  shareBusy.value = true
+  shareError.value = ""
+  try {
+    const snapshot = JSON.parse(JSON.stringify(paper.value)) as UniversalPaper
+    const response = await fetch(`/api/platform/institutes/${encodeURIComponent(publishInstituteId.value)}/exams`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        title: publishTitle.value.trim(),
+        subject: publishSubject.value,
+        conductorEmail: platformUser.value.email,
+        standard: publishStandard.value,
+        batch: publishBatch.value,
+        durationMinutes,
+        maxAttempts: Number(publishMaxAttempts.value),
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        paper: snapshot,
+      }),
+    })
+    const result = await response.json() as { url?: string; error?: string }
+    if (!response.ok) throw new Error(result.error || `Could not publish the exam (${response.status}).`)
+    if (!result.url) throw new Error("The publishing service did not return a student link.")
+    shareUrl.value = new URL(result.url, window.location.origin).href
+  } catch (error) {
+    shareError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    shareBusy.value = false
   }
 }
 
@@ -778,20 +887,31 @@ function esc(s: string) {
 
     <Teleport to="body">
       <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150 ease-in" leave-to-class="opacity-0">
-        <div v-if="showShareDialog" class="fixed inset-0 z-[100] flex items-center justify-center p-5">
+        <div v-if="showShareDialog" class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto overscroll-contain p-3 sm:items-center sm:p-5">
           <div class="absolute inset-0 bg-ink/40 backdrop-blur-sm" @click="showShareDialog = false"></div>
-          <div class="relative z-10 w-full max-w-xl rounded-2xl bg-white p-6 shadow-[0_30px_80px_-20px_rgba(35,32,58,0.45)] ring-1 ring-ink/[0.08] space-y-4">
-            <div>
-              <h2 class="font-display text-xl font-extrabold tracking-tight text-ink">{{ t('review.share.title') }}</h2>
-              <p class="mt-1 text-sm leading-relaxed text-ink/60">{{ t('review.share.description') }}</p>
-            </div>
-            <div v-if="isLocalAddress" class="rounded-xl border border-hlyellow bg-hlyellow/20 px-4 py-3 text-sm leading-relaxed text-ink" role="note">{{ t('review.share.localhost') }}</div>
-            <div v-if="shareError" class="rounded-xl border border-redmargin/25 bg-redmargin/[0.06] px-4 py-3 text-sm text-redmargin" role="alert">{{ shareError }}</div>
-            <div v-if="!shareUrl" class="space-y-2">
+          <div class="share-dialog-panel relative z-10 my-auto flex w-full max-w-xl min-w-0 flex-col overflow-hidden rounded-2xl bg-white p-4 shadow-[0_30px_80px_-20px_rgba(35,32,58,0.45)] ring-1 ring-ink/[0.08] sm:p-6" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
+            <div class="share-dialog-content min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4">
+              <div>
+                <h2 id="share-dialog-title" class="font-display text-xl font-extrabold tracking-tight text-ink">{{ t('review.share.title') }}</h2>
+                <p class="mt-1 text-sm leading-relaxed text-ink/60">{{ t('review.share.description') }}</p>
+              </div>
+              <div v-if="isLocalAddress" class="rounded-xl border border-hlyellow bg-hlyellow/20 px-4 py-3 text-sm leading-relaxed text-ink" role="note">{{ t('review.share.localhost') }}</div>
+              <div v-if="shareError" class="rounded-xl border border-redmargin/25 bg-redmargin/[0.06] px-4 py-3 text-sm text-redmargin" role="alert">{{ shareError }}</div>
+              <div v-if="!shareUrl" class="space-y-2">
+              <div v-if="centralPublishingAvailable" class="rounded-xl border border-pen/20 bg-pen/[0.04] p-3">
+                <label class="flex cursor-pointer items-start gap-3 text-sm">
+                  <input v-model="centralPublishing" type="checkbox" class="mt-1 accent-pen" />
+                  <span><strong>Publish as an institute exam</strong><span class="mt-0.5 block text-xs text-ink/55">Store the exam and every submitted result centrally. Students need their institute-issued access code.</span></span>
+                </label>
+              </div>
+              <p v-else class="text-xs leading-relaxed text-ink/55">
+                Need centralized history, student records, or role-based access?
+                <RouterLink to="/platform/sign-in" class="font-bold text-pen underline">Sign in to an institute</RouterLink>.
+              </p>
               <div class="grid grid-cols-2 gap-3">
                 <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50" for="share-duration-hours">
                   Exam hours
-                  <input id="share-duration-hours" v-model.number="shareDurationHours" type="number" min="0" max="24" step="1" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" />
+                  <input id="share-duration-hours" v-model.number="shareDurationHours" type="number" min="0" :max="centralPublishing ? 10 : 24" step="1" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" />
                 </label>
                 <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50" for="share-duration-minutes">
                   Extra minutes
@@ -799,21 +919,65 @@ function esc(s: string) {
                 </label>
               </div>
               <p class="text-xs leading-relaxed text-ink/50">Set the exact timed duration for students. Example: 2 hours 30 minutes.</p>
-              <label for="creator-share-token" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.tokenLabel') }}</label>
-              <input id="creator-share-token" v-model="shareToken" type="password" autocomplete="off" class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pen/40" />
-              <p class="text-xs leading-relaxed text-ink/50">{{ t('review.share.tokenHelp') }}</p>
+              <template v-if="centralPublishing">
+                <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50">
+                  Exam title
+                  <input v-model.trim="publishTitle" required maxlength="160" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink" />
+                </label>
+                <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50">
+                  Institute
+                  <select v-model="publishInstituteId" required class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink">
+                    <option v-for="membership in publishMemberships.filter(item => ['OWNER', 'ADMIN', 'CONDUCTOR'].includes(item.role))" :key="membership.institute.id" :value="membership.institute.id">{{ membership.institute.name }} · {{ membership.role }}</option>
+                  </select>
+                </label>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50">
+                    Subject
+                    <input v-model.trim="publishSubject" required maxlength="100" placeholder="Physics, Mathematics, Full Mock…" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink" />
+                  </label>
+                  <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50">
+                    Standard
+                    <input v-model.trim="publishStandard" maxlength="80" placeholder="Optional" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink" />
+                  </label>
+                  <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50">
+                    Batch
+                    <input v-model.trim="publishBatch" maxlength="100" placeholder="Optional" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink" />
+                  </label>
+                  <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50">
+                    Maximum attempts per student
+                    <input v-model.number="publishMaxAttempts" type="number" min="1" max="100" required class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink" />
+                  </label>
+                  <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50">
+                    Starts at
+                    <input v-model="publishStartsAt" type="datetime-local" required class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink" />
+                  </label>
+                  <label class="grid gap-1.5 text-xs font-bold uppercase tracking-wider text-ink/50">
+                    Ends at
+                    <input v-model="publishEndsAt" type="datetime-local" required class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink" />
+                  </label>
+                </div>
+                <div v-if="platformUser" class="rounded-lg bg-paper px-3 py-2.5 text-xs text-ink/60">
+                  Verified conductor: <strong>{{ platformUser.name }}</strong> · {{ platformUser.email }}
+                </div>
+              </template>
+              <template v-else>
+                <label for="creator-share-token" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.tokenLabel') }}</label>
+                <input id="creator-share-token" v-model="shareToken" type="password" autocomplete="off" class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-pen/40" />
+                <p class="text-xs leading-relaxed text-ink/50">{{ t('review.share.tokenHelp') }}</p>
+              </template>
+              </div>
+              <div v-if="shareUrl" class="space-y-2">
+                <label for="student-share-url" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.linkLabel') }}</label>
+                <input id="student-share-url" :value="shareUrl" readonly class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 font-mono text-xs text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" @focus="($event.target as HTMLInputElement).select()" />
+                <p v-if="shareUrl.length > 8000" class="text-xs leading-relaxed text-redmargin">{{ t('review.share.longLink') }}</p>
+                <p v-if="shareCopyState" class="text-xs" :class="shareCopyState === t('review.share.copied') ? 'text-correct' : 'text-redmargin'" role="status">{{ shareCopyState }}</p>
+              </div>
             </div>
-            <div v-if="shareUrl" class="space-y-2">
-              <label for="student-share-url" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.linkLabel') }}</label>
-              <input id="student-share-url" :value="shareUrl" readonly class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 font-mono text-xs text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" @focus="($event.target as HTMLInputElement).select()" />
-              <p v-if="shareUrl.length > 8000" class="text-xs leading-relaxed text-redmargin">{{ t('review.share.longLink') }}</p>
-              <p v-if="shareCopyState" class="text-xs" :class="shareCopyState === t('review.share.copied') ? 'text-correct' : 'text-redmargin'" role="status">{{ shareCopyState }}</p>
-            </div>
-            <div class="flex flex-wrap justify-end gap-2 pt-1">
-              <button class="min-h-[40px] rounded-xl px-4 py-2 text-sm font-semibold text-ink/60 hover:text-ink" @click="showShareDialog = false">{{ t('review.share.close') }}</button>
-              <button v-if="shareUrl" class="min-h-[40px] rounded-xl border-2 border-ink/12 px-4 py-2 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen" @click="openSharedTest">{{ t('review.share.preview') }}</button>
-              <button v-if="shareUrl" class="min-h-[40px] rounded-xl bg-pen px-5 py-2 text-sm font-bold text-white hover:bg-pen/90" @click="copyShareUrl">{{ t('review.share.copy') }}</button>
-              <button v-else :disabled="shareBusy" class="min-h-[40px] rounded-xl bg-pen px-5 py-2 text-sm font-bold text-white hover:bg-pen/90 disabled:opacity-50" @click="generateStudentLink">{{ shareBusy ? t('review.share.creating') : t('review.share.create') }}</button>
+            <div class="share-dialog-actions flex flex-none flex-col-reverse gap-2 border-t border-ink/10 bg-white pt-3 sm:flex-row sm:flex-wrap sm:justify-end sm:pt-4">
+              <button class="min-h-[40px] w-full rounded-xl px-4 py-2 text-sm font-semibold text-ink/60 hover:text-ink sm:w-auto" @click="showShareDialog = false">{{ t('review.share.close') }}</button>
+              <button v-if="shareUrl" class="min-h-[40px] w-full rounded-xl border-2 border-ink/12 px-4 py-2 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen sm:w-auto" @click="openSharedTest">{{ t('review.share.preview') }}</button>
+              <button v-if="shareUrl" class="min-h-[40px] w-full rounded-xl bg-pen px-5 py-2 text-sm font-bold text-white hover:bg-pen/90 sm:w-auto" @click="copyShareUrl">{{ t('review.share.copy') }}</button>
+              <button v-else :disabled="shareBusy" class="min-h-[40px] w-full rounded-xl bg-pen px-5 py-2 text-sm font-bold text-white hover:bg-pen/90 disabled:opacity-50 sm:w-auto" @click="generateStudentLink">{{ shareBusy ? t('review.share.creating') : centralPublishing ? 'Publish exam and create link' : t('review.share.create') }}</button>
             </div>
           </div>
         </div>
@@ -870,6 +1034,30 @@ function esc(s: string) {
 </template>
 
 <style scoped>
+.share-dialog-panel {
+  max-height: calc(100vh - 1.5rem);
+}
+.share-dialog-panel input:not([type="checkbox"]),
+.share-dialog-panel select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (min-width: 640px) {
+  .share-dialog-panel {
+    max-height: calc(100vh - 2.5rem);
+  }
+}
+@supports (height: 100dvh) {
+  .share-dialog-panel {
+    max-height: calc(100dvh - 1.5rem);
+  }
+  @media (min-width: 640px) {
+    .share-dialog-panel {
+      max-height: calc(100dvh - 2.5rem);
+    }
+  }
+}
 .tape {
   position: absolute;
   top: -26px;

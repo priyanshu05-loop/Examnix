@@ -8,6 +8,9 @@ const Results = () => import("@/pages/Results.vue")
 const About = () => import("@/pages/About.vue")
 const GettingStarted = () => import("@/pages/GettingStarted.vue")
 const Privacy = () => import("@/pages/Privacy.vue")
+const PlatformSignIn = () => import("@/pages/PlatformSignIn.vue")
+const Institute = () => import("@/pages/Institute.vue")
+const StudentHistory = () => import("@/pages/StudentHistory.vue")
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -23,6 +26,9 @@ export const router = createRouter({
     { path: "/about", name: "about", component: About },
     { path: "/getting-started", name: "getting-started", component: GettingStarted },
     { path: "/privacy", name: "privacy", component: Privacy },
+    { path: "/platform/sign-in", name: "platform-sign-in", component: PlatformSignIn },
+    { path: "/institute", name: "institute", component: Institute },
+    { path: "/student/history", name: "student-history", component: StudentHistory },
   ],
   scrollBehavior() {
     return { top: 0 }

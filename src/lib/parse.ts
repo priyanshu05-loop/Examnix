@@ -61,7 +61,13 @@ function escapeUnescapedBackslashesInJsonStrings(input: string): string {
       continue
     }
 
-    const command = input.slice(i + 1).match(/^[A-Za-z]+/)?.[0]
+    let commandEnd = i + 1
+    while (commandEnd < input.length) {
+      const code = input.charCodeAt(commandEnd)
+      if (!((code >= 65 && code <= 90) || (code >= 97 && code <= 122))) break
+      commandEnd++
+    }
+    const command = input.slice(i + 1, commandEnd)
     if (
       next &&
       jsonControlEscapes.has(next) &&
@@ -106,14 +112,7 @@ export function parsePastedJSON(raw: string): ParseResult {
     return { ok: false, error: "JSON must be {meta,sections,questions}, {questions:[]}, or an array of question objects" }
   }
 
-  // normalize — options single-line, text preserve math
-  paper.questions = paper.questions.map((q) => ({
-    ...q,
-    text: normalizeText(q.text),
-    options: normalizeOptions(q.options ?? null),
-  }))
-
-  // Fill defaults
+  // Normalize and fill defaults in one pass.
   paper.questions = paper.questions.map((q, i) => ({
     ...q,
     id: q.id || `q-${q.number || i + 1}`,
@@ -129,6 +128,7 @@ export function parsePastedJSON(raw: string): ParseResult {
     difficulty: q.difficulty ?? null,
     pageNo: q.pageNo ?? null,
     text: normalizeText(q.text),
+    options: normalizeOptions(q.options ?? null),
   }))
 
   paper.meta.totalQuestions = paper.questions.length

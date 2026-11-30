@@ -1,0 +1,395 @@
+import { randomBytes } from "node:crypto"
+import type { IncomingHttpHeaders } from "node:http"
+import { MembershipRole, Prisma } from "../generated/prisma/index.js"
+import { getEnv } from "./core.js"
+import { dispatchExamRequest } from "./centralExams.js"
+import { buildInstituteReport } from "./reports.js"
+import { prisma } from "./db.js"
+import { isEmailConfigured, sendTransactionalEmail } from "./email.js"
+import {
+  consumeChallenge,
+  createChallenge,
+  createSession,
+  currentUser,
+  hashOpaqueToken,
+  invalidateOlderChallenges,
+  normalizeEmail,
+  requireMembership,
+  requireUser,
+  revokeSession,
+  sendVerificationCode,
+  sessionCookie,
+  unconsumedChallengeFilter,
+} from "./platformAuth.js"
+
+export type PlatformRequest = {
+  method: string
+  url: string
+  headers: IncomingHttpHeaders
+  body: unknown
+}
+
+export type PlatformResponse = {
+  status: number
+  headers?: Record<string, string>
+  json?: unknown
+  body?: Buffer
+}
+
+function fail(status: number, message: string): never {
+  throw Object.assign(new Error(message), { status })
+}
+
+function objectBody(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) fail(400, "A JSON object is required.")
+  return value as Record<string, unknown>
+}
+
+function text(value: unknown, label: string, maxLength: number): string {
+  if (typeof value !== "string") fail(400, `${label} is required.`)
+  const result = value.trim()
+  if (!result || result.length > maxLength) fail(400, `${label} must be between 1 and ${maxLength} characters.`)
+  return result
+}
+
+function validateOrigin(headers: IncomingHttpHeaders): void {
+  const origin = headers.origin
+  if (!origin) return
+  const host = String(headers["x-forwarded-host"] || headers.host || "").split(",")[0].trim()
+  try {
+    if (new URL(origin).host !== host) fail(403, "Cross-origin requests are not allowed.")
+  } catch (error) {
+    if (error instanceof Error && "status" in error) throw error
+    fail(403, "Invalid request origin.")
+  }
+}
+
+function slugBase(name: string): string {
+  return name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "institute"
+}
+
+async function uniqueSlug(name: string): Promise<string> {
+  const base = slugBase(name)
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const slug = `${base}-${randomBytes(3).toString("hex")}`
+    if (!(await prisma.institute.findUnique({ where: { slug }, select: { id: true } }))) return slug
+  }
+  fail(503, "Could not reserve an institute URL. Please try again.")
+}
+
+async function sendInvitation(email: string, instituteName: string, role: MembershipRole, token: string, headers: IncomingHttpHeaders) {
+  const forwardedHost = String(headers["x-forwarded-host"] || headers.host || "localhost:5173").split(",")[0].trim()
+  const forwardedProto = String(headers["x-forwarded-proto"] || "https").split(",")[0].trim()
+  const origin = `${forwardedProto}://${forwardedHost}`
+  const inviteUrl = new URL("/platform/sign-in", origin)
+  inviteUrl.searchParams.set("invite", token)
+  await sendTransactionalEmail({
+    to: email,
+    subject: `Join ${instituteName} on Examnix`,
+    text: `You have been invited to join ${instituteName} as a ${role.toLowerCase()}. Open this secure link to verify your email and accept the invitation: ${inviteUrl.href}\n\nThis invitation expires in 7 days.`,
+  })
+}
+
+async function requestCode(body: Record<string, unknown>) {
+  const email = normalizeEmail(text(body.email, "Email", 254))
+  const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : ""
+  const instituteName = typeof body.instituteName === "string" ? body.instituteName.trim().slice(0, 120) : ""
+  const invitationToken = typeof body.invitationToken === "string" ? body.invitationToken.trim() : ""
+  if (!getEnv("DATABASE_URL")) fail(503, "Institute database is not configured. Set DATABASE_URL.")
+  if (getEnv("AUTH_SECRET").length < 32) fail(503, "AUTH_SECRET must contain at least 32 characters.")
+  if (!isEmailConfigured()) {
+    fail(503, "Email verification is not configured. Set BREVO_API_KEY and AUTH_FROM_EMAIL.")
+  }
+  let purpose: "SIGN_IN" | "SIGN_UP" | "ACCEPT_INVITATION" = "SIGN_IN"
+  let payload: Prisma.InputJsonObject = {}
+
+  if (invitationToken) {
+    if (invitationToken.length < 32 || invitationToken.length > 200) fail(400, "This invitation link is invalid or expired.")
+    const invitation = await prisma.invitation.findUnique({ where: { tokenHash: hashOpaqueToken(invitationToken) } })
+    if (!invitation || invitation.acceptedAt || invitation.expiresAt <= new Date() || invitation.email !== email) {
+      fail(400, "This invitation link is invalid or expired.")
+    }
+    purpose = "ACCEPT_INVITATION"
+    payload = { invitationId: invitation.id }
+  } else if (name && instituteName) {
+    purpose = "SIGN_UP"
+    payload = { name, instituteName }
+  }
+
+  const { id, code, createdAt } = await createChallenge({ email, purpose, payload })
+  try {
+    await sendVerificationCode(email, code)
+  } catch (error) {
+    await prisma.authChallenge.updateMany({
+      where: { id, ...unconsumedChallengeFilter() },
+      data: { consumedAt: new Date() },
+    })
+    throw error
+  }
+  await invalidateOlderChallenges({ email, purpose, createdAt })
+  return { challengeId: id, message: "If the address can sign in or register, a verification code has been sent." }
+}
+
+async function verifyCode(body: Record<string, unknown>) {
+  const challengeId = text(body.challengeId, "Challenge ID", 24)
+  const code = text(body.code, "Verification code", 6)
+  const challenge = await consumeChallenge(challengeId, code)
+  let user = await prisma.user.findUnique({ where: { email: challenge.email } })
+
+  if (challenge.purpose === "SIGN_UP") {
+    if (user) fail(409, "An account already exists for this email. Sign in instead.")
+    const payload = challenge.payload as { name?: unknown; instituteName?: unknown } | null
+    const name = text(payload?.name, "Name", 100)
+    const instituteName = text(payload?.instituteName, "Institute name", 120)
+    const slug = await uniqueSlug(instituteName)
+    user = await prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: { email: challenge.email, name, emailVerifiedAt: new Date() },
+      })
+      const institute = await tx.institute.create({ data: { name: instituteName, slug } })
+      await tx.membership.create({
+        data: { instituteId: institute.id, userId: createdUser.id, role: MembershipRole.OWNER },
+      })
+      return createdUser
+    })
+  } else if (challenge.purpose === "ACCEPT_INVITATION") {
+    const payload = challenge.payload as { invitationId?: unknown } | null
+    if (typeof payload?.invitationId !== "string") fail(400, "This invitation is invalid or expired.")
+    const invitation = await prisma.invitation.findUnique({ where: { id: payload.invitationId } })
+    if (!invitation || invitation.acceptedAt || invitation.expiresAt <= new Date() || invitation.email !== challenge.email) {
+      fail(400, "This invitation is invalid or expired.")
+    }
+    if (!user) {
+      const name = text(body.name, "Name", 100)
+      user = await prisma.user.create({ data: { email: challenge.email, name, emailVerifiedAt: new Date() } })
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.membership.upsert({
+        where: { instituteId_userId: { instituteId: invitation.instituteId, userId: user!.id } },
+        create: { instituteId: invitation.instituteId, userId: user!.id, role: invitation.role },
+        update: { role: invitation.role, status: "ACTIVE" },
+      })
+      await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } })
+    })
+  } else if (!user) {
+    fail(401, "No account exists for this email. Create an institute account first or use an invitation.")
+  }
+
+  if (!user) fail(500, "Could not complete sign in.")
+  const session = await createSession(user.id)
+  const memberships = await prisma.membership.findMany({
+    where: { userId: user.id, status: "ACTIVE" },
+    select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true } } },
+    orderBy: { createdAt: "asc" },
+  })
+  return {
+    user: { id: user.id, email: user.email, name: user.name },
+    memberships,
+    cookie: sessionCookie(session.token, session.maxAge),
+  }
+}
+
+async function createInvitation(input: {
+  instituteId: string
+  userId: string
+  body: Record<string, unknown>
+  headers: IncomingHttpHeaders
+}) {
+  const membership = await requireMembership(input.userId, input.instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN])
+  const email = normalizeEmail(text(input.body.email, "Email", 254))
+  const roleValue = text(input.body.role, "Role", 20).toUpperCase()
+  if (!Object.values(MembershipRole).includes(roleValue as MembershipRole) || roleValue === "OWNER") {
+    fail(400, "Choose a valid non-owner role.")
+  }
+  const role = roleValue as MembershipRole
+  if (membership.role === "ADMIN" && role !== "CONDUCTOR" && role !== "VIEWER") {
+    fail(403, "Admins can invite conductors and viewers. Only an owner can grant admin access.")
+  }
+  const existingUser = await prisma.user.findUnique({ where: { email }, select: { id: true } })
+  if (existingUser) {
+    const existingMembership = await prisma.membership.findUnique({
+      where: { instituteId_userId: { instituteId: input.instituteId, userId: existingUser.id } },
+    })
+    if (existingMembership?.status === "ACTIVE") fail(409, "This user is already a member of the institute.")
+  }
+
+  const token = randomBytes(32).toString("base64url")
+  const invitation = await prisma.invitation.create({
+    data: {
+      instituteId: input.instituteId,
+      email,
+      role,
+      tokenHash: hashOpaqueToken(token),
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      createdById: input.userId,
+    },
+  })
+  try {
+    await sendInvitation(email, membership.institute.name, role, token, input.headers)
+  } catch (error) {
+    await prisma.invitation.delete({ where: { id: invitation.id } })
+    throw error
+  }
+  return { id: invitation.id, email, role, expiresAt: invitation.expiresAt }
+}
+
+export async function dispatchPlatformRequest(request: PlatformRequest): Promise<PlatformResponse> {
+  try {
+    const method = request.method.toUpperCase()
+    const url = new URL(request.url, "http://localhost")
+    const path = url.pathname.replace(/\/+$/, "").replace(/^\/api\/platform/, "") || "/"
+    if (method !== "GET") validateOrigin(request.headers)
+    const body = method === "GET" ? {} : objectBody(request.body)
+
+    if (path === "/auth/request-code" && method === "POST") {
+      return { status: 202, headers: { "Cache-Control": "no-store" }, json: await requestCode(body) }
+    }
+    if (path === "/auth/verify-code" && method === "POST") {
+      const verified = await verifyCode(body)
+      return {
+        status: 200,
+        headers: { "Cache-Control": "no-store", "Set-Cookie": verified.cookie },
+        json: { user: verified.user, memberships: verified.memberships },
+      }
+    }
+    if (path === "/auth/logout" && method === "POST") {
+      await revokeSession(request.headers)
+      return {
+        status: 200,
+        headers: { "Cache-Control": "no-store", "Set-Cookie": sessionCookie("", 0) },
+        json: { ok: true },
+      }
+    }
+    if (path === "/me" && method === "GET") {
+      const user = await currentUser(request.headers)
+      if (!user) fail(401, "Sign in is required.")
+      const memberships = await prisma.membership.findMany({
+        where: { userId: user.id, status: "ACTIVE" },
+        select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true } } },
+        orderBy: { createdAt: "asc" },
+      })
+      return { status: 200, headers: { "Cache-Control": "no-store" }, json: { user, memberships } }
+    }
+    if (path === "/institutes" && method === "GET") {
+      const user = await requireUser(request.headers)
+      const memberships = await prisma.membership.findMany({
+        where: { userId: user.id, status: "ACTIVE" },
+        select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true, createdAt: true } } },
+        orderBy: { institute: { name: "asc" } },
+      })
+      return { status: 200, headers: { "Cache-Control": "no-store" }, json: { institutes: memberships } }
+    }
+
+    const invitationMatch = /^\/institutes\/([a-f\d]{24})\/invitations$/.exec(path)
+    if (invitationMatch && method === "POST") {
+      const user = await requireUser(request.headers)
+      const result = await createInvitation({
+        instituteId: invitationMatch[1],
+        userId: user.id,
+        body,
+        headers: request.headers,
+      })
+      return { status: 201, headers: { "Cache-Control": "no-store" }, json: result }
+    }
+
+    const membersMatch = /^\/institutes\/([a-f\d]{24})\/members$/.exec(path)
+    if (membersMatch && method === "GET") {
+      const user = await requireUser(request.headers)
+      await requireMembership(user.id, membersMatch[1], [MembershipRole.OWNER, MembershipRole.ADMIN])
+      const members = await prisma.membership.findMany({
+        where: { instituteId: membersMatch[1] },
+        select: {
+          id: true, role: true, status: true, createdAt: true,
+          user: { select: { id: true, email: true, name: true, emailVerifiedAt: true } },
+        },
+        orderBy: [{ status: "asc" }, { createdAt: "asc" }],
+      })
+      return { status: 200, headers: { "Cache-Control": "no-store" }, json: { members } }
+    }
+
+    const memberMatch = /^\/institutes\/([a-f\d]{24})\/members\/([a-f\d]{24})$/.exec(path)
+    if (memberMatch && method === "PATCH") {
+      const user = await requireUser(request.headers)
+      const actor = await requireMembership(user.id, memberMatch[1], [MembershipRole.OWNER, MembershipRole.ADMIN])
+      const target = await prisma.membership.findFirst({
+        where: { id: memberMatch[2], instituteId: memberMatch[1] },
+      })
+      if (!target) fail(404, "Institute member not found.")
+      const roleValue = body.role == null ? target.role : text(body.role, "Role", 20).toUpperCase()
+      if (!Object.values(MembershipRole).includes(roleValue as MembershipRole)) fail(400, "Choose a valid role.")
+      const role = roleValue as MembershipRole
+      const status = body.status == null ? target.status : text(body.status, "Membership status", 10).toUpperCase()
+      if (status !== "ACTIVE" && status !== "REVOKED") fail(400, "Choose ACTIVE or REVOKED.")
+      if (actor.role === "ADMIN" && (role === "OWNER" || role === "ADMIN" || target.role === "OWNER")) {
+        fail(403, "Only an owner can manage owner or admin memberships.")
+      }
+      if (target.role === "OWNER" && (role !== "OWNER" || status !== "ACTIVE")) {
+        const ownerCount = await prisma.membership.count({
+          where: { instituteId: memberMatch[1], role: "OWNER", status: "ACTIVE" },
+        })
+        if (ownerCount <= 1) fail(409, "An institute must retain at least one active owner.")
+      }
+      const updated = await prisma.membership.update({
+        where: { id: target.id },
+        data: { role, status },
+        select: {
+          id: true, role: true, status: true,
+          user: { select: { id: true, email: true, name: true } },
+        },
+      })
+      return { status: 200, headers: { "Cache-Control": "no-store" }, json: updated }
+    }
+
+    const exportMatch = /^\/institutes\/([a-f\d]{24})\/exports$/.exec(path)
+    if (exportMatch && method === "GET") {
+      const report = await buildInstituteReport(request, exportMatch[1])
+      return {
+        status: 200,
+        headers: {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${report.filename}"`,
+        },
+        body: report.file,
+      }
+    }
+
+    const result = await dispatchExamRequest(request, path, body)
+    return {
+      status: method === "POST" && path.match(/^\/institutes\/[a-f\d]{24}\/(?:exams|students)$/) ? 201 : 200,
+      headers: { "Cache-Control": "no-store" },
+      json: result,
+    }
+  } catch (error) {
+    const databaseUnavailable = error instanceof Error && error.name === "PrismaClientInitializationError"
+    const providerMessage = error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.meta && typeof error.meta === "object" && "message" in error.meta
+      ? String(error.meta.message)
+      : ""
+    const databaseNameMissing = /empty database name/i.test(
+      `${providerMessage} ${error instanceof Error ? error.message : ""}`,
+    )
+    const status = error && typeof error === "object" && "status" in error && typeof error.status === "number"
+      ? error.status
+      : databaseNameMissing || databaseUnavailable ? 503
+        : error instanceof Prisma.PrismaClientKnownRequestError
+          ? error.code === "P2002" ? 409 : error.code === "P2025" ? 404 : error.code === "P2003" ? 400 : 500
+          : 500
+    if (status === 500 || databaseUnavailable) console.error("Platform API request failed.", error)
+    const message = error instanceof Prisma.PrismaClientKnownRequestError
+      ? status === 409 ? "A record with these details already exists."
+        : status === 404 ? "The requested record was not found."
+          : status === 400 ? "The request conflicts with stored data."
+            : "The platform request could not be completed."
+      : databaseNameMissing ? "DATABASE_URL must include a MongoDB database name after the host."
+        : databaseUnavailable ? "The institute database is unavailable. Check DATABASE_URL and MongoDB connectivity."
+      : status === 500 ? "The platform request could not be completed."
+        : error instanceof Error ? error.message : "Request failed."
+    return {
+      status,
+      headers: { "Cache-Control": "no-store" },
+      json: { error: message },
+    }
+  }
+}
