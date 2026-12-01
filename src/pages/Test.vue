@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue"
 import { RouterLink, useRouter } from "vue-router"
 import type { UniversalPaper } from "@/types"
 import { getDB } from "@/lib/db"
+import { platformApiUrl } from "@/lib/platformApi"
 import { decodeSharedPaper, parseSharedPaper } from "@/lib/sharedTest"
 import MathText from "@/components/MathText.vue"
 import gsap from 'gsap'
@@ -255,7 +256,7 @@ onMounted(async () => {
     centralExamToken.value = centralToken
     isSharedExam.value = true
     try {
-      const response = await fetch(`/api/platform/public/exams/${encodeURIComponent(centralToken)}`)
+      const response = await fetch(platformApiUrl(`/api/platform/public/exams/${encodeURIComponent(centralToken)}`))
       const result = await response.json() as { exam?: typeof centralExam.value; paper?: unknown; error?: string }
       if (!response.ok) throw new Error(result.error || `Could not load this exam (${response.status}).`)
       if (!result.exam || !result.paper) throw new Error("The exam service returned incomplete data.")
@@ -275,7 +276,7 @@ onMounted(async () => {
           centralAttemptId.value = saved.attemptId
           centralAttemptSecret.value = saved.attemptSecret
           candidate.value = saved.candidate
-          const response = await fetch(`/api/platform/attempts/${encodeURIComponent(saved.attemptId)}`, {
+          const response = await fetch(platformApiUrl(`/api/platform/attempts/${encodeURIComponent(saved.attemptId)}`), {
             headers: { Authorization: `Bearer ${saved.attemptSecret}` },
           })
           const state = await response.json() as {
@@ -437,7 +438,7 @@ async function startSharedExam() {
     sharedLoadError.value = ""
     try {
       const startRequestKey = crypto.randomUUID()
-      const response = await fetch(`/api/platform/public/exams/${encodeURIComponent(centralExamToken.value)}/attempts`, {
+      const response = await fetch(platformApiUrl(`/api/platform/public/exams/${encodeURIComponent(centralExamToken.value)}/attempts`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -472,7 +473,7 @@ async function startSharedExam() {
 
 async function saveCentralAnswers(keepalive = false) {
   if (!centralAttemptId.value || !centralAttemptSecret.value || submitted.value) return
-  const response = await fetch(`/api/platform/attempts/${encodeURIComponent(centralAttemptId.value)}/answers`, {
+  const response = await fetch(platformApiUrl(`/api/platform/attempts/${encodeURIComponent(centralAttemptId.value)}/answers`), {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -646,7 +647,7 @@ async function submit(reason: "manual" | "time_expired" | "violation_limit" = "m
     centralSubmitError.value = ""
     if (centralSaveTimer) clearTimeout(centralSaveTimer)
     try {
-      const response = await fetch(`/api/platform/attempts/${encodeURIComponent(centralAttemptId.value)}/submit`, {
+      const response = await fetch(platformApiUrl(`/api/platform/attempts/${encodeURIComponent(centralAttemptId.value)}/submit`), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

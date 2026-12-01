@@ -2,6 +2,7 @@
 import { computed, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
+import { platformApiUrl } from "@/lib/platformApi"
 
 const route = useRoute()
 const router = useRouter()
@@ -27,7 +28,7 @@ async function requestCode() {
   busy.value = true
   error.value = ""
   try {
-    const response = await fetch("/api/platform/auth/request-code", {
+    const response = await fetch(platformApiUrl("/api/platform/auth/request-code"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -52,7 +53,7 @@ async function verifyCode() {
   busy.value = true
   error.value = ""
   try {
-    const response = await fetch("/api/platform/auth/verify-code", {
+    const response = await fetch(platformApiUrl("/api/platform/auth/verify-code"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ challengeId: challengeId.value, code: code.value, name: name.value }),

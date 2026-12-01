@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
+import { platformApiUrl } from "@/lib/platformApi"
 
 type Role = "OWNER" | "ADMIN" | "CONDUCTOR" | "VIEWER"
 type InstituteMembership = {
@@ -143,7 +144,7 @@ const canManageStudents = canManageTeam
 const canPublish = computed(() => ["OWNER", "ADMIN", "CONDUCTOR"].includes(selectedMembership.value?.role || ""))
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { credentials: "same-origin", ...init })
+  const response = await fetch(platformApiUrl(url), { credentials: "same-origin", ...init })
   const result = await response.json() as T & { error?: string }
   if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`)
   return result
@@ -409,7 +410,7 @@ async function downloadReport(params: Record<string, string>) {
   error.value = ""
   try {
     const query = new URLSearchParams(params)
-    const response = await fetch(`${instituteUrl("/exports")}?${query.toString()}`, { credentials: "same-origin" })
+    const response = await fetch(platformApiUrl(`${instituteUrl("/exports")}?${query.toString()}`), { credentials: "same-origin" })
     if (!response.ok) {
       const result = await response.json() as { error?: string }
       throw new Error(result.error || `Could not download report (${response.status}).`)
@@ -439,7 +440,7 @@ async function exportSubjectReport() {
 }
 
 async function signOut() {
-  await fetch("/api/platform/auth/logout", { method: "POST", credentials: "same-origin" })
+  await fetch(platformApiUrl("/api/platform/auth/logout"), { method: "POST", credentials: "same-origin" })
   await router.replace("/platform/sign-in")
 }
 

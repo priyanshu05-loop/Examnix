@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue"
 import AppNav from "@/components/AppNav.vue"
+import { platformApiUrl } from "@/lib/platformApi"
 
 type StudentResult = {
   id: string
@@ -41,7 +42,7 @@ async function loadHistory() {
   error.value = ""
   history.value = null
   try {
-    const response = await fetch("/api/platform/public/student-history", {
+    const response = await fetch(platformApiUrl("/api/platform/public/student-history"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",

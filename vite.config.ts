@@ -12,7 +12,7 @@ function vercelApiDev() {
     name: 'vercel-api-dev',
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req: Connect.IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => {
-        if (req.url?.startsWith('/api/platform/')) {
+        if (req.url?.startsWith('/api/platform/') || req.url?.startsWith('/api/platform?')) {
           const chunks: Buffer[] = []
           let size = 0
           try {
@@ -29,9 +29,15 @@ function vercelApiDev() {
             }
             const rawBody = Buffer.concat(chunks).toString('utf8')
             const body = rawBody ? JSON.parse(rawBody) as unknown : {}
+            const requestUrl = new URL(req.url || '/', 'http://localhost')
+            const platformPath = requestUrl.searchParams.get('__platformPath')
+            if (platformPath) {
+              requestUrl.pathname = `/api/platform${platformPath}`
+              requestUrl.searchParams.delete('__platformPath')
+            }
             const result = await dispatchPlatformRequest({
               method: req.method || 'GET',
-              url: req.url || '/',
+              url: `${requestUrl.pathname}${requestUrl.search}`,
               headers: req.headers,
               body,
             })

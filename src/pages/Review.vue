@@ -4,6 +4,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue"
 import { useRouter } from "vue-router"
 import type { UniversalPaper, UniversalQuestion, QuestionType } from "@/types"
 import { getDB } from "@/lib/db"
+import { platformApiUrl } from "@/lib/platformApi"
 import DiagramCropper from "@/components/review/DiagramCropper.vue"
 import MathText from "@/components/MathText.vue"
 import { renderMath } from "@/lib/math"
@@ -160,7 +161,7 @@ function localDateTime(date: Date): string {
 
 async function loadPublishingSession() {
   try {
-    const response = await fetch("/api/platform/me", { credentials: "same-origin" })
+    const response = await fetch(platformApiUrl("/api/platform/me"), { credentials: "same-origin" })
     if (!response.ok) return
     const result = await response.json() as {
       user?: { id: string; name: string; email: string }
@@ -254,7 +255,7 @@ async function publishCentralExam() {
   shareError.value = ""
   try {
     const snapshot = JSON.parse(JSON.stringify(paper.value)) as UniversalPaper
-    const response = await fetch(`/api/platform/institutes/${encodeURIComponent(publishInstituteId.value)}/exams`, {
+    const response = await fetch(platformApiUrl(`/api/platform/institutes/${encodeURIComponent(publishInstituteId.value)}/exams`), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
