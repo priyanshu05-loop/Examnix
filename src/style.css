@@ -309,6 +309,37 @@ body {
   font-family: 'Manrope', sans-serif;
 }
 
+.paper-page {
+  background-color: #FBF8F1;
+  background-image:
+    linear-gradient(90deg, transparent 0, transparent 52px, rgba(242, 109, 109, .18) 52px, rgba(242, 109, 109, .18) 53.5px, transparent 53.5px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 35px, rgba(35, 32, 58, .045) 35px, rgba(35, 32, 58, .045) 36px);
+}
+
+.paper-sticker {
+  display: inline-block;
+  transform-origin: center;
+  animation: paper-sticker-float 3.4s ease-in-out infinite;
+}
+
+@keyframes paper-sticker-float {
+  0%, 100% { transform: translateY(0) rotate(-5deg); }
+  50% { transform: translateY(-7px) rotate(5deg); }
+}
+
+@media (max-width: 640px) {
+  .paper-page {
+    background-image:
+      repeating-linear-gradient(to bottom, transparent 0, transparent 35px, rgba(35, 32, 58, .045) 35px, rgba(35, 32, 58, .045) 36px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-sticker {
+    animation: none;
+  }
+}
+
 :root {
   --font-mono: 'IBM Plex Mono';
 }

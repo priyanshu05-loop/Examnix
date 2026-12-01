@@ -574,7 +574,7 @@ void (async () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-paper text-ink font-sans pt-28 pb-16">
+  <div class="paper-page min-h-screen text-ink font-sans pt-28 pb-16">
     <AppNav />
     <div class="max-w-4xl mx-auto px-5">
       <button class="text-sm font-medium text-ink/50 hover:text-ink transition-colors" @click="router.push('/')">{{ t('extract.backHome') }}</button>

@@ -48,9 +48,13 @@ onMounted(async () => {
   if (raw) { try { result.value = JSON.parse(raw) } catch {} }
   if (!result.value) return
   await nextTick()
+  const s = stats.value!
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    scoreDisplay.value = s.score
+    return
+  }
   gsap.from(".res-hero", { y: 40, opacity: 0, duration: 0.9, ease: "power4.out" })
   gsap.from(".stat-card", { y: 50, opacity: 0, duration: 0.7, stagger: 0.1, delay: 0.15, ease: "power3.out" })
-  const s = stats.value!
   const scoreObj = { v: 0 }
   gsap.to(scoreObj, { v: s.score, duration: 1.6, delay: 0.4, ease: "power2.out", onUpdate: () => (scoreDisplay.value = Math.round(scoreObj.v)) })
   gsap.fromTo(".bar-fill", { width: "0%" }, { width: (i, el: HTMLElement) => el.dataset.w || "0%", duration: 1.2, delay: 0.6, stagger: 0.12, ease: "power3.out" })
@@ -581,7 +585,7 @@ const grade = computed(() => {
 </script>
 
 <template>
-  <div class="min-h-screen overflow-x-hidden bg-paper text-ink font-sans pb-16" :class="isSharedExamResult ? 'pt-8' : 'pt-24 sm:pt-28'">
+  <div class="paper-page min-h-screen overflow-x-hidden text-ink font-sans pb-16" :class="isSharedExamResult ? 'pt-8' : 'pt-24 sm:pt-28'">
     <AppNav v-if="!isSharedExamResult" />
     <div class="mx-auto max-w-4xl px-4 sm:px-5">
       <button v-if="!isSharedExamResult" class="no-print text-sm font-medium text-ink/50 hover:text-ink transition-colors" @click="router.push('/')">{{ t('common.backHome') }}</button>
@@ -593,7 +597,7 @@ const grade = computed(() => {
       <div class="res-hero mt-3 flex flex-wrap items-end justify-between gap-4">
         <div class="min-w-0">
           <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-2">{{ t('results.eyebrow') }}</div>
-          <h1 class="text-3xl font-display font-extrabold tracking-tight sm:text-4xl md:text-6xl">{{ t('results.h1a') }}<span class="relative inline-block">{{ t('results.h1b') }}<span class="absolute inset-x-[-4px] inset-y-[16%] -z-10 rounded-sm bg-hlgreen"></span></span></h1>
+          <h1 class="text-3xl font-display font-extrabold tracking-tight sm:text-4xl md:text-6xl">{{ t('results.h1a') }}<span class="relative inline-block">{{ t('results.h1b') }}<span class="absolute inset-x-[-4px] inset-y-[16%] -z-10 rounded-sm bg-hlgreen"></span></span><span class="paper-sticker ml-2 inline-block text-2xl align-top" aria-hidden="true">✨</span></h1>
         </div>
         <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           <button v-if="isSharedExamResult" class="no-print px-4 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="exportPdf">Download PDF</button>

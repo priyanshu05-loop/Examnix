@@ -452,14 +452,15 @@ onMounted(loadSession)
 </script>
 
 <template>
-  <div class="min-h-screen bg-paper pb-16 pt-28 text-ink">
+  <div class="paper-page min-h-screen pb-16 pt-28 text-ink">
     <AppNav />
     <main class="mx-auto max-w-6xl px-5">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Institute workspace</p>
-          <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Examination management</h1>
-          <p v-if="session" class="mt-2 text-sm text-ink/60">Signed in as {{ session.user.name }} · {{ session.user.email }}</p>
+          <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Institute workspace · Assessment operations</p>
+          <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Your exams, in one place <span class="paper-sticker ml-1 text-2xl" aria-hidden="true">📋</span></h1>
+          <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink/60">Manage exam schedules, student access and performance reports from your institute workspace.</p>
+          <p v-if="session" class="mt-2 text-xs text-ink/50">Signed in as {{ session.user.name }} · {{ session.user.email }}</p>
         </div>
         <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <select v-if="session?.memberships.length" v-model="selectedInstituteId" class="min-h-[40px] min-w-0 flex-1 rounded-xl border border-ink/15 bg-white px-3 py-2 text-sm sm:flex-none" @change="refreshInstitute">
@@ -478,11 +479,11 @@ onMounted(loadSession)
           <article class="col-span-2 rounded-xl bg-white p-4 ring-1 ring-ink/[0.07] sm:col-span-1"><p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Your institute role</p><p class="mt-2 font-display text-xl font-bold">{{ selectedMembership?.role }}</p></article>
         </section>
 
-        <section class="mt-8 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-ink/[0.07]">
+        <section class="mt-8 rounded-2xl border border-ink/[0.06] bg-white/95 p-5 shadow-[0_14px_40px_-24px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.04]">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-ink/45">Institute examination history</p>
-              <h2 class="mt-1 font-display text-2xl font-bold">All exams, including archived</h2>
+              <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-ink/45">Assessment operations</p>
+              <h2 class="mt-1 font-display text-2xl font-bold">Exam library and history</h2>
             </div>
             <div class="flex flex-wrap gap-2">
               <button :disabled="exportBusy" class="min-h-[40px] rounded-xl border-2 border-ink/12 px-3 py-2 text-xs font-bold disabled:opacity-50" @click="downloadReport({ kind: 'history' })">Export institute history</button>

@@ -765,7 +765,7 @@ watch(timeLeft, (val) => {
 </script>
 
 <template>
-  <div v-if="!paper" class="min-h-screen grid place-items-center bg-paper text-ink">
+  <div v-if="!paper" class="paper-page min-h-screen grid place-items-center text-ink">
     <div class="text-center px-5">
       <img v-if="!sharedLoadError" src="/images/notebook/empty-state-mascot.webp" alt="" class="w-36 mx-auto mb-4" loading="lazy" />
       <p class="font-hand text-2xl text-ink/50 -rotate-2">{{ sharedLoadError || t('test.empty.hand') }}</p>
@@ -773,8 +773,9 @@ watch(timeLeft, (val) => {
       <button v-if="!isSharedExam" class="mt-4 px-5 py-2.5 rounded-xl bg-pen text-white text-sm font-bold" @click="router.push('/review')">{{ t('test.empty.cta') }}</button>
     </div>
   </div>
-  <div v-else-if="isSharedExam && !examStarted" class="min-h-dvh flex items-start justify-center bg-paper px-4 py-6 text-ink sm:px-5 sm:py-10">
-    <form class="my-auto w-full max-w-lg rounded-2xl bg-white p-4 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] sm:p-6 md:p-8" @submit.prevent="startSharedExam">
+  <div v-else-if="isSharedExam && !examStarted" class="paper-page min-h-dvh flex items-start justify-center px-4 py-6 text-ink sm:px-5 sm:py-10">
+    <form class="relative my-auto w-full max-w-lg overflow-hidden rounded-2xl bg-white/95 p-4 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] sm:p-6 md:p-8" @submit.prevent="startSharedExam">
+      <span class="paper-sticker absolute right-6 top-5 text-2xl" aria-hidden="true">✏️</span>
       <div class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">{{ t('test.student.eyebrow') }}</div>
       <h1 class="mt-2 break-words font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{{ paper.meta.title }}</h1>
       <p class="mt-2 text-sm leading-relaxed text-ink/60">{{ t('test.student.intro') }}</p>
@@ -809,7 +810,7 @@ watch(timeLeft, (val) => {
         </template>
       </div>
       <p class="mt-4 rounded-lg bg-hlyellow/20 px-3 py-2.5 text-xs leading-relaxed text-ink/70">{{ t('test.student.privacy') }}</p>
-      <button type="submit" class="mt-5 min-h-[46px] w-full rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white hover:bg-pen/90">{{ t('test.student.start') }} →</button>
+      <button type="submit" class="mt-5 min-h-[46px] w-full rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(47,95,224,0.7)] transition-transform hover:-translate-y-0.5 hover:bg-pen/90">{{ t('test.student.start') }} →</button>
       <RouterLink v-if="centralExamToken" to="/student/history" class="mt-4 block text-center text-sm font-semibold text-pen underline">Already submitted an exam? View your results</RouterLink>
     </form>
   </div>
@@ -829,6 +830,7 @@ watch(timeLeft, (val) => {
       <div class="font-display font-bold flex items-center gap-2.5 tracking-tight min-w-0 flex-1">
         <span class="w-2.5 h-2.5 rounded-full bg-correct shrink-0"></span>
         <span class="truncate break-words min-w-0">{{ paper.meta.title }}</span>
+        <span class="paper-sticker hidden sm:inline-block text-sm" aria-hidden="true">✦</span>
         <span class="hidden sm:inline font-mono text-[10px] text-ink/35">· {{ paper.meta.durationMinutes }} min</span>
       </div>
       <div class="flex items-center gap-1.5 lg:gap-2 shrink-0">

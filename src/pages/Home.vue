@@ -31,10 +31,10 @@
             </a>
             <LangSwitch />
             <RouterLink
-              to="/extract"
+              to="/platform/sign-in"
               class="nb-nav-cta group relative inline-flex items-center gap-2 rounded-xl bg-pen px-4 lg:px-5 py-2.5 text-[14px] lg:text-[15px] font-semibold text-white transition-transform hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap min-h-[40px]"
             >
-              {{ t('nav.cta') }}
+              Institute portal
               <ArrowRight class="w-4 h-4 group-hover:translate-x-0.5 transition-transform shrink-0" />
             </RouterLink>
           </div>
@@ -69,59 +69,14 @@
             </p>
 
             <div ref="heroCtas" class="hero-ctas opacity-0 mt-9 flex flex-wrap items-center gap-3 lg:gap-4">
-              <a href="https://www.producthunt.com/products/rankify-2?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-rankify-3" target="_blank" rel="noopener noreferrer" class="block">
-                <img alt="Examnix on Product Hunt" width="250" height="54" src="/ph-badge.svg" class="block" />
-              </a>
-              <button @click="showSponsorChoice = true" class="group/sponsor relative inline-flex items-center gap-2.5 lg:gap-3 rounded-2xl bg-white border-2 border-redmargin/15 px-5 lg:px-6 py-2.5 lg:py-3 shadow-[0_10px_28px_-14px_rgba(242,109,109,0.38)] hover:shadow-[0_16px_32px_-14px_rgba(242,109,109,0.48)] hover:-translate-y-0.5 hover:rotate-0 rotate-[-0.7deg] transition-all min-h-[48px]">
-                <img src="/images/notebook/stickers/heart-red.webp" alt="" width="56" height="56" class="w-11 h-11 lg:w-[52px] lg:h-[52px] object-contain shrink-0 sponsor-heart -ml-1" loading="lazy" decoding="async" />
-                <span class="font-display font-extrabold text-[20px] lg:text-[22px] tracking-tight leading-none text-ink group-hover/sponsor:text-redmargin transition-colors">{{ t('hero.sponsor') }}</span>
-                <span class="hidden sm:inline font-hand text-[20px] lg:text-[22px] leading-none text-ink/55 group-hover/sponsor:text-ink/70 -ml-1">{{ t('hero.sponsorKeep') }}</span>
-                <span class="grid h-7 w-7 lg:h-8 lg:w-8 place-items-center rounded-full bg-redmargin text-white text-[13px] lg:text-[14px] leading-none group-hover/sponsor:scale-110 transition-transform shadow-sm shrink-0">♥</span>
-                <!-- tooltip -->
-                <span class="pointer-events-none absolute left-1/2 top-[calc(100%+14px)] z-20 w-72 -translate-x-1/2 rounded-xl bg-ink px-4 py-3 text-center text-[13px] leading-relaxed font-medium text-cream opacity-0 shadow-xl ring-1 ring-white/10 group-hover/sponsor:opacity-100 group-hover/sponsor:translate-y-0 translate-y-1 transition-all duration-200">
-                  {{ t('hero.sponsorTooltip') }}
-                  <span class="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-ink ring-1 ring-white/10"></span>
-                </span>
-              </button>
+              <RouterLink to="/platform/sign-in" class="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-pen px-6 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(47,95,224,0.7)] transition-transform hover:-translate-y-0.5">
+                {{ t('hero.cta1') }} <ArrowRight class="h-4 w-4" />
+              </RouterLink>
+              <RouterLink to="/extract" class="inline-flex min-h-12 items-center rounded-2xl border-2 border-ink/12 bg-white px-5 py-3 text-sm font-bold text-ink/75 transition-colors hover:border-ink/30">
+                {{ t('hero.cta2') }}
+              </RouterLink>
               <span ref="note1" class="font-hand text-lg lg:text-xl text-ink/55 -rotate-3 opacity-0 inline-block break-words">{{ t('hero.note') }}</span>
             </div>
-            <!-- Sponsor choice — UPI vs GitHub -->
-            <Teleport to="body">
-              <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150 ease-in" leave-to-class="opacity-0">
-                <div v-if="showSponsorChoice" class="fixed inset-0 z-[100] flex items-center justify-center p-5">
-                  <div class="absolute inset-0 bg-ink/40 backdrop-blur-sm" @click="showSponsorChoice = false"></div>
-                  <div class="relative z-10 w-full max-w-sm bg-white rounded-2xl shadow-[0_30px_80px_-20px_rgba(35,32,58,0.45)] ring-1 ring-ink/[0.08] p-6">
-                    <div class="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 class="font-display font-extrabold text-lg tracking-tight">{{ t('hero.sponsorChoiceTitle') }}</h3>
-                        <p class="mt-1 text-sm text-ink/60 leading-snug">{{ t('hero.sponsorChoiceSub') }}</p>
-                      </div>
-                      <button @click="showSponsorChoice = false" class="shrink-0 w-8 h-8 rounded-full hover:bg-ink/5 grid place-items-center text-ink/40">✕</button>
-                    </div>
-                    <div class="mt-5 grid gap-3">
-                      <a href="https://buymeachai.ezee.li/naman" target="_blank" rel="noopener noreferrer" @click="showSponsorChoice = false" class="group flex items-center gap-3 rounded-xl border-2 border-hlyellow bg-hlyellow/15 px-4 py-3.5 hover:bg-hlyellow/25 transition-colors">
-                        <span class="grid h-11 w-11 place-items-center rounded-xl bg-white border border-hlyellow text-xl shadow-sm">🇮🇳</span>
-                        <span class="flex-1 text-left min-w-0">
-                          <span class="font-display font-bold text-sm text-ink block">{{ t('hero.sponsorUpiTitle') }}</span>
-                          <span class="font-mono text-[11px] text-ink/55">{{ t('hero.sponsorUpiSub') }}</span>
-                        </span>
-                        <span class="text-ink/30 group-hover:text-ink/60">→</span>
-                      </a>
-                      <a href="https://github.com/sponsors/namandhakad712" target="_blank" rel="noopener noreferrer" @click="showSponsorChoice = false" class="group flex items-center gap-3 rounded-xl border-2 border-ink/10 bg-white px-4 py-3.5 hover:border-pen hover:bg-pen/[0.04] transition-colors">
-                        <span class="grid h-11 w-11 place-items-center rounded-xl bg-ink text-white text-lg shadow-sm">♥</span>
-                        <span class="flex-1 text-left min-w-0">
-                          <span class="font-display font-bold text-sm text-ink block">{{ t('hero.sponsorGithubTitle') }}</span>
-                          <span class="font-mono text-[11px] text-ink/55">{{ t('hero.sponsorGithubSub') }}</span>
-                        </span>
-                        <span class="text-ink/30 group-hover:text-ink/60">→</span>
-                      </a>
-                    </div>
-                    <button @click="showSponsorChoice = false" class="mt-4 w-full py-2.5 text-sm font-semibold text-ink/50 hover:text-ink transition-colors">{{ t('hero.sponsorLater') }}</button>
-                  </div>
-                </div>
-              </Transition>
-            </Teleport>
-
           </div>
 
           <!-- Interactive mini exam sheet -->
@@ -174,7 +129,7 @@
             <div ref="stk3" class="absolute -bottom-6 left-8 opacity-0">
               <img src="/images/notebook/doodle-arrow.webp" alt="" loading="lazy" decoding="async" class="w-20 pointer-events-none select-none" style="filter: drop-shadow(0 4px 10px rgba(35,32,58,0.08));" />
             </div>
-            <span ref="note2" class="absolute -bottom-9 right-2 font-hand text-xl text-pen rotate-2 opacity-0">↑ your exam, in ~40 seconds</span>
+            <span ref="note2" class="absolute -bottom-9 right-2 font-hand text-xl text-pen rotate-2 opacity-0">↑ ready for your next cohort</span>
           </div>
         </div>
       </section>
@@ -182,9 +137,9 @@
       <!-- ═══════════ TUTORIAL VIDEO ═══════════ -->
       <section class="paper relative py-10 lg:py-16 border-y-2 border-ink/[0.07] bg-white">
         <div class="mx-auto max-w-4xl px-5 text-center">
-          <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">watch & build in 60 seconds</div>
-          <h2 class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl">How to convert PDF → CBT</h2>
-          <p class="mt-2 font-hand text-xl text-ink/50 -rotate-1">full walkthrough — no signup, no upload</p>
+          <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">see the exam experience</div>
+          <h2 class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl">From question paper to online exam</h2>
+          <p class="mt-2 font-hand text-xl text-ink/50 -rotate-1">a short walkthrough for assessment teams</p>
           <div class="mt-6 relative rounded-2xl overflow-hidden bg-ink shadow-[0_24px_60px_-24px_rgba(35,32,58,0.35)] ring-1 ring-ink/10 aspect-video">
             <iframe class="absolute inset-0 w-full h-full" src="https://www.youtube.com/embed/VQVJe_dz6AQ" title="Examnix PDF2CBT Tutorial" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
           </div>
@@ -238,10 +193,10 @@
         <div class="mx-auto max-w-6xl px-5 relative">
           <div class="flex flex-wrap items-end justify-between gap-6">
             <div class="max-w-xl">
-              <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">stuck to the fridge</div>
-              <h2 data-reveal class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl md:text-6xl leading-[1.05] break-words">Why students<br />keep it <span class="font-hand font-semibold text-[1.1em]">pinned.</span></h2>
+              <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">the institute toolkit</div>
+              <h2 data-reveal class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl md:text-6xl leading-[1.05] break-words">A smoother exam day<br />for every <span class="font-hand font-semibold text-[1.1em]">class.</span></h2>
             </div>
-            <p class="font-hand text-xl lg:text-2xl text-ink/45 rotate-2 break-words">hover them, they wake up</p>
+            <p class="font-hand text-xl lg:text-2xl text-ink/45 rotate-2 break-words">{{ t('features.sub') }}</p>
           </div>
 
           <div class="mt-10 lg:mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-x-7 lg:gap-y-10">
@@ -266,16 +221,15 @@
       <!-- ═══════════ NO-LIST ═══════════ -->
       <section class="paper relative py-24 md:py-36">
         <div class="mx-auto max-w-4xl px-5 text-center">
-          <p class="font-hand text-3xl text-ink/50 -rotate-1 mb-6">grown-ups ask this constantly ↓</p>
+          <p class="font-hand text-3xl text-ink/50 -rotate-1 mb-6">one connected workflow ↓</p>
           <h2 data-reveal class="font-display font-extrabold tracking-tight text-ink text-4xl md:text-6xl">{{ t('nolist.headline') }}</h2>
           <div class="mt-12 grid sm:grid-cols-2 gap-x-12 gap-y-6 text-left max-w-2xl mx-auto">
             <div v-for="(n, i) in noList" :key="'no' + i" class="flex items-center gap-4">
-              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-redmargin/10">
-                <svg class="w-4.5 h-4.5 text-redmargin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-correct/10">
+                <svg class="w-4.5 h-4.5 text-correct" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
               </span>
-              <span class="relative font-display font-bold text-ink/80 text-xl md:text-2xl tracking-tight">
+              <span class="font-display font-bold text-ink/80 text-lg md:text-xl tracking-tight">
                 {{ t('nolist.' + (i+1)) }}
-                <span class="strike absolute left-[-2%] top-1/2 h-[3px] w-[104%] origin-left scale-x-0 rounded bg-redmargin/80"></span>
               </span>
             </div>
           </div>
@@ -287,9 +241,9 @@
       <section class="relative bg-white border-y-2 border-ink/[0.07] py-16 lg:py-24 md:py-32">
         <div class="mx-auto max-w-5xl px-5 grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-8 lg:gap-12 items-center">
           <div class="min-w-0">
-            <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">coverage check</div>
-            <h2 data-reveal class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl md:text-6xl leading-[1.05] break-words">Every question<br />type you get <span class="relative inline-block"><span class="hl absolute inset-x-[-5px] inset-y-[14%] -z-0 rounded-sm bg-hlgreen origin-left scale-x-0"></span><span class="relative z-10">marked</span></span> on.</h2>
-            <p class="mt-5 text-[15px] lg:text-[16px] leading-relaxed text-ink/60 max-w-sm break-words">School unit tests, board papers, university semesters, entrance mocks — the schema doesn't care. Text stays exactly in your language.</p>
+            <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">assessment coverage</div>
+            <h2 data-reveal class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl md:text-6xl leading-[1.05] break-words">One platform.<br />Every question <span class="relative inline-block"><span class="hl absolute inset-x-[-5px] inset-y-[14%] -z-0 rounded-sm bg-hlgreen origin-left scale-x-0"></span><span class="relative z-10">format.</span></span></h2>
+            <p class="mt-5 text-[15px] lg:text-[16px] leading-relaxed text-ink/60 max-w-sm break-words">{{ t('syllabus.sub') }}</p>
           </div>
           <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
             <li v-for="(qt, i) in qtypes" :key="'qt' + i" class="check-row flex items-center gap-3.5 border-b border-dashed border-ink/10 pb-3.5">
@@ -330,8 +284,8 @@
       <section id="faq" class="relative bg-white border-t-2 border-ink/[0.07] py-16 lg:py-24 md:py-32">
         <div class="mx-auto max-w-3xl px-5">
           <div class="text-center mb-12">
-            <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">raise your hand</div>
-            <h2 data-reveal class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl md:text-6xl break-words">Asked in every <span class="font-hand font-semibold text-[1.1em]">class.</span></h2>
+            <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">institute questions</div>
+            <h2 data-reveal class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl md:text-6xl break-words">Built for the people<br />behind every <span class="font-hand font-semibold text-[1.1em]">exam.</span></h2>
           </div>
           <div class="divide-y divide-ink/10 border-y-2 border-ink/[0.08]">
             <div v-for="(fq, i) in faqs" :key="'fq' + i" class="group">
@@ -369,6 +323,7 @@
             <p class="mt-3 max-w-xs text-[14px] lg:text-[15px] leading-relaxed text-cream/60 break-words">{{ t('footer.subtitle') }}</p>
           </div>
           <nav class="flex flex-col items-start md:items-end gap-3 lg:gap-3.5 min-w-0" aria-label="Footer">
+            <RouterLink to="/platform/sign-in" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">Institute portal</RouterLink>
             <RouterLink to="/extract" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">{{ t('footer.link.extract') }}</RouterLink>
             <RouterLink to="/getting-started" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">{{ t('footer.link.gettingStarted') }}</RouterLink>
             <RouterLink to="/about" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">{{ t('footer.link.about') }}</RouterLink>
@@ -426,7 +381,6 @@ const trailImages = [
 ]
 
 const openFaq = ref(-1)
-const showSponsorChoice = ref(false)
 const picked1 = ref('')
 const q1opts = [
   { k: 'A', t: 'Equal to its velocity' },
@@ -435,7 +389,7 @@ const q1opts = [
   { k: 'D', t: 'Zero' }
 ]
 
-const marqueeItems = ['ANY EXAM', 'ANY LANGUAGE', 'ANY SUBJECT', 'MCQ', 'MSQ', 'NUMERIC', 'TRUE / FALSE', 'MATCH', 'PASSAGE', 'ASSERTION–REASON']
+const marqueeItems = ['INSTITUTE EXAMS', 'STUDENT ACCESS', 'SUBJECT REPORTS', 'EXAM HISTORY', 'STAFF ROLES', 'TIMED CBT', 'PERFORMANCE']
 
 const ic = {
   upload: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>',
@@ -467,10 +421,10 @@ const noList = ['Ads', 'Signups', 'Uploads', 'Fees', 'Tracking', 'Data selling']
 const qtypes = ['MCQ — single correct', 'MSQ — multiple correct', 'Numeric answer', 'True / False', 'Fill in the blank', 'Match the following', 'Assertion – Reason', 'Passage based', 'Long answer']
 
 const report = [
-  { subject: t('report.privacy'), detail: t('report.privacy.detail'), grade: 'A+' },
-  { subject: t('report.simplicity'), detail: t('report.simplicity.detail'), grade: 'A+' },
-  { subject: t('report.coverage'), detail: t('report.coverage.detail'), grade: 'A' },
-  { subject: t('report.price'), detail: t('report.price.detail'), grade: 'A+' }
+  { subject: t('report.privacy'), detail: t('report.privacy.detail'), grade: '✓' },
+  { subject: t('report.simplicity'), detail: t('report.simplicity.detail'), grade: '✓' },
+  { subject: t('report.coverage'), detail: t('report.coverage.detail'), grade: '✓' },
+  { subject: t('report.price'), detail: t('report.price.detail'), grade: '✓' }
 ]
 
 const faqs = [
@@ -698,12 +652,6 @@ onMounted(() => {
         scrollTrigger: { trigger: el.parentElement, start: 'top 80%', once: true }
       })
     })
-    document.querySelectorAll('.strike').forEach((el, i) => {
-      gsap.to(el, {
-        scaleX: 1, duration: 0.45, ease: 'power2.inOut', delay: (i % 2) * 0.12,
-        scrollTrigger: { trigger: el.closest('.grid'), start: 'top 78%', once: true }
-      })
-    })
     document.querySelectorAll('.check-tick').forEach((el, i) => {
       gsap.from(el, {
         scale: 0, rotation: -30, duration: 0.45, ease: 'back.out(3)', delay: (i % 4) * 0.07,
@@ -806,19 +754,19 @@ onMounted(() => { window.addEventListener('keydown', onKeyEasterEgg) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyEasterEgg) })
 
 useHead({
-  title: 'Examnix — Any question paper. Now it\'s a real exam.',
+  title: 'Examnix — Institute exam management and student results',
   link: [{ rel: 'canonical', href: 'https://rankify-pdf2cbt.vercel.app/' }],
   meta: [
-    { name: 'description', content: 'Drop a PDF of any test and get a full computer-based mock exam — timer, palette, marks. Free, private, nothing uploaded.' },
-    { property: 'og:title', content: 'Examnix — Dead paper, live exam' },
+    { name: 'description', content: 'Create timed online exams from question papers, manage institute student access, and review results and performance reports in one workspace.' },
+    { property: 'og:title', content: 'Examnix — Institute exam management' },
     { property: 'og:image', content: 'https://rankify-pdf2cbt.vercel.app/og-image.png' },
     { property: 'og:url', content: 'https://rankify-pdf2cbt.vercel.app/' },
     { property: 'og:type', content: 'website' },
     { name: 'twitter:card', content: 'summary_large_image' }
   ],
   script: [
-    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Examnix PDF2CBT', applicationCategory: 'EducationalApplication', operatingSystem: 'Web', url: 'https://rankify-pdf2cbt.vercel.app/', image: 'https://rankify-pdf2cbt.vercel.app/og-image.png', description: 'Turn any question-paper PDF into a real computer-based test in your browser. Free, private, no signups, no uploads.', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, author: { '@type': 'Person', name: 'Priyanshu', url: 'https://github.com/namandhakad712' }, aggregateRating: { '@type': 'AggregateRating', ratingValue: '5', ratingCount: '1' } }) },
-    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [{ '@type': 'Question', name: 'Do I need to create an account?', acceptedAnswer: { '@type': 'Answer', text: 'No. Examnix runs 100% in your browser. No signup, no upload to us.' } }, { '@type': 'Question', name: 'Will my PDFs be uploaded?', acceptedAnswer: { '@type': 'Answer', text: 'No. PDFs stay on device. Gemini GEM flow copy-pastes JSON, AI Agent proxies keys server-side.' } }, { '@type': 'Question', name: 'What question types are supported?', acceptedAnswer: { '@type': 'Answer', text: 'MCQ, MSQ, NAT, true/false, fill, match, assertion-reason, passage — any language.' } }, { '@type': 'Question', name: 'Is it free?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. Free to use and open-source (PolyForm Noncommercial 1.0).' } }, { '@type': 'Question', name: 'Can I export mistakes as PDF?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. Results page lets you export only wrong questions with options, correct vs your answer.' } }, { '@type': 'Question', name: 'Is there a tutorial?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. 60s walkthrough at https://www.youtube.com/watch?v=VQVJe_dz6AQ' } }] }) },
+    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Examnix PDF2CBT', applicationCategory: 'EducationalApplication', operatingSystem: 'Web', url: 'https://rankify-pdf2cbt.vercel.app/', image: 'https://rankify-pdf2cbt.vercel.app/og-image.png', description: 'Create online institute assessments from question papers and review student performance in one workspace.', author: { '@type': 'Person', name: 'Priyanshu', url: 'https://github.com/namandhakad712' } }) },
+    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [{ '@type': 'Question', name: 'What can our institute manage?', acceptedAnswer: { '@type': 'Answer', text: 'Publish and archive exams, manage student profiles and staff access, and review submitted results and reports.' } }, { '@type': 'Question', name: 'How do students join an institute exam?', acceptedAnswer: { '@type': 'Answer', text: 'Students open the exam link, enter their details and use the access code issued by their institute.' } }, { '@type': 'Question', name: 'Can staff review past performance?', acceptedAnswer: { '@type': 'Answer', text: 'Authorized institute members can review exam attempts, student histories and subject-level performance, and export reports.' } }, { '@type': 'Question', name: 'Can we check questions before publishing?', acceptedAnswer: { '@type': 'Answer', text: 'Review extracted questions and answers before creating an institute exam; add diagram crops where needed.' } }] }) },
     { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Examnix PDF2CBT — 60s Tutorial', description: 'How to convert any PDF question paper to CBT in 60 seconds.', thumbnailUrl: 'https://img.youtube.com/vi/VQVJe_dz6AQ/hqdefault.jpg', uploadDate: '2026-09-04', embedUrl: 'https://www.youtube.com/embed/VQVJe_dz6AQ', contentUrl: 'https://www.youtube.com/watch?v=VQVJe_dz6AQ' }) }
   ]
 })

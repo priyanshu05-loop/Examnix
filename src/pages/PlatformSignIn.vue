@@ -70,13 +70,14 @@ async function verifyCode() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-paper pb-16 pt-28 text-ink">
+  <div class="paper-page min-h-screen pb-16 pt-28 text-ink">
     <AppNav />
     <main class="mx-auto max-w-lg px-5">
-      <section class="rounded-2xl bg-white p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] sm:p-8">
-        <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix Institute</p>
-        <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ invitationToken ? "Accept your invitation" : mode === "signup" ? "Create your institute" : "Conductor sign in" }}</h1>
-        <p class="mt-2 text-sm leading-relaxed text-ink/60">We’ll email you a one-time verification code. Your email is verified before an account or session is created.</p>
+      <section class="relative overflow-hidden rounded-2xl bg-white/95 p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] sm:p-8">
+        <span class="paper-sticker absolute right-6 top-5 text-2xl" aria-hidden="true">✉️</span>
+        <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix · Institute workspace</p>
+        <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ invitationToken ? "Accept your invitation" : mode === "signup" ? "Create your institute" : "Institute team sign in" }}</h1>
+        <p class="mt-2 max-w-md text-sm leading-relaxed text-ink/60">Sign in to manage institute assessments, student access and results. We’ll email you a one-time verification code.</p>
 
         <div v-if="!sent" class="mt-6 grid gap-4">
           <label v-if="mode === 'signup' || invitationToken" class="grid gap-1.5 text-sm font-semibold">
