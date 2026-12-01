@@ -134,18 +134,32 @@
         </div>
       </section>
 
-      <!-- ═══════════ TUTORIAL VIDEO ═══════════ -->
-      <section class="paper relative py-10 lg:py-16 border-y-2 border-ink/[0.07] bg-white">
-        <div class="mx-auto max-w-4xl px-5 text-center">
-          <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">see the exam experience</div>
-          <h2 class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-4xl">From question paper to online exam</h2>
-          <p class="mt-2 font-hand text-xl text-ink/50 -rotate-1">a short walkthrough for assessment teams</p>
-          <div class="mt-6 relative rounded-2xl overflow-hidden bg-ink shadow-[0_24px_60px_-24px_rgba(35,32,58,0.35)] ring-1 ring-ink/10 aspect-video">
-            <iframe class="absolute inset-0 w-full h-full" src="https://www.youtube.com/embed/VQVJe_dz6AQ" title="Examnix PDF2CBT Tutorial" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
+      <section id="testimonials" class="paper relative border-y-2 border-ink/[0.07] py-16 lg:py-20" aria-labelledby="testimonials-title">
+        <div class="mx-auto max-w-6xl px-5">
+          <div class="mx-auto max-w-2xl text-center">
+            <p class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45">Institute feedback · sample copy</p>
+            <h2 id="testimonials-title" class="mt-3 font-display text-3xl font-extrabold tracking-tight text-ink md:text-5xl">A clearer exam experience for every team.</h2>
+            <p class="mt-4 text-sm leading-relaxed text-ink/60">These fictional placeholders show how institute feedback could appear. They are not real customer testimonials; replace them with verified feedback before publishing.</p>
           </div>
-          <div class="mt-4 flex flex-wrap justify-center gap-3">
-            <a href="https://www.youtube.com/watch?v=VQVJe_dz6AQ" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-redmargin text-white text-sm font-bold hover:brightness-110 transition-colors min-h-[44px]">▶ Watch on YouTube</a>
-            <RouterLink to="/extract" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pen text-white text-sm font-bold hover:bg-pen/90 transition-colors min-h-[44px]">Try it now →</RouterLink>
+          <div class="mt-9 grid gap-5 md:grid-cols-3">
+            <article class="relative rounded-xl bg-white p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.22)] ring-1 ring-ink/[0.06]">
+              <div class="tape" aria-hidden="true"></div>
+              <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-pen">Illustrative sample</p>
+              <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"We can prepare an assessment, publish it for a class, and review submissions from one workspace."</blockquote>
+              <p class="mt-5 border-t border-dashed border-ink/10 pt-3 text-xs font-semibold text-ink/55">Sample institute administrator</p>
+            </article>
+            <article class="relative rounded-xl bg-hlyellow/45 p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.22)]">
+              <div class="tape" aria-hidden="true"></div>
+              <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-ink/65">Illustrative sample</p>
+              <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"Students join with an institute link and access code, while our team keeps track of each exam."</blockquote>
+              <p class="mt-5 border-t border-dashed border-ink/15 pt-3 text-xs font-semibold text-ink/60">Sample exam coordinator</p>
+            </article>
+            <article class="relative rounded-xl bg-hlgreen/55 p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.22)]">
+              <div class="tape" aria-hidden="true"></div>
+              <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-ink/65">Illustrative sample</p>
+              <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"Student histories and subject reports give our academic team a useful view after each assessment."</blockquote>
+              <p class="mt-5 border-t border-dashed border-ink/15 pt-3 text-xs font-semibold text-ink/60">Sample academic lead</p>
+            </article>
           </div>
         </div>
       </section>
@@ -325,7 +339,6 @@
           <nav class="flex flex-col items-start md:items-end gap-3 lg:gap-3.5 min-w-0" aria-label="Footer">
             <RouterLink to="/platform/sign-in" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">Institute portal</RouterLink>
             <RouterLink to="/extract" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">{{ t('footer.link.extract') }}</RouterLink>
-            <RouterLink to="/getting-started" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">{{ t('footer.link.gettingStarted') }}</RouterLink>
             <RouterLink to="/about" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">{{ t('footer.link.about') }}</RouterLink>
             <RouterLink to="/privacy" class="font-display font-bold text-lg lg:text-xl tracking-tight text-cream/90 hover:text-hlyellow transition-colors min-h-[40px] flex items-center break-words">{{ t('footer.link.privacy') }}</RouterLink>
           </nav>
@@ -606,9 +619,9 @@ onMounted(() => {
   const tl = gsap.timeline({ defaults: { ease: 'expo.out' } })
   tl.to(navEl.value, { y: 0, opacity: 1, duration: 0.9 }, 0.15)
   if (!reduced && window.innerWidth >= 768) {
-    const s1 = new SplitText(hLine1.value, { type: 'chars' })
+    const s1 = new SplitText(hLine1.value, { type: 'words' })
     const s2 = new SplitText(hLine2.value, { type: 'words' })
-    tl.from(s1.chars, { yPercent: 115, duration: 0.9, stagger: 0.02 }, 0.1)
+    tl.from(s1.words, { yPercent: 115, duration: 0.9, stagger: 0.08 }, 0.1)
     tl.from(s2.words, { yPercent: 115, duration: 0.8, stagger: 0.08 }, 0.25)
   }
   tl.to(heroBadge.value, { opacity: 1, y: 0, duration: 0.6 }, 0.35)
@@ -767,7 +780,6 @@ useHead({
   script: [
     { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Examnix PDF2CBT', applicationCategory: 'EducationalApplication', operatingSystem: 'Web', url: 'https://rankify-pdf2cbt.vercel.app/', image: 'https://rankify-pdf2cbt.vercel.app/og-image.png', description: 'Create online institute assessments from question papers and review student performance in one workspace.', author: { '@type': 'Person', name: 'Priyanshu', url: 'https://github.com/namandhakad712' } }) },
     { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [{ '@type': 'Question', name: 'What can our institute manage?', acceptedAnswer: { '@type': 'Answer', text: 'Publish and archive exams, manage student profiles and staff access, and review submitted results and reports.' } }, { '@type': 'Question', name: 'How do students join an institute exam?', acceptedAnswer: { '@type': 'Answer', text: 'Students open the exam link, enter their details and use the access code issued by their institute.' } }, { '@type': 'Question', name: 'Can staff review past performance?', acceptedAnswer: { '@type': 'Answer', text: 'Authorized institute members can review exam attempts, student histories and subject-level performance, and export reports.' } }, { '@type': 'Question', name: 'Can we check questions before publishing?', acceptedAnswer: { '@type': 'Answer', text: 'Review extracted questions and answers before creating an institute exam; add diagram crops where needed.' } }] }) },
-    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Examnix PDF2CBT — 60s Tutorial', description: 'How to convert any PDF question paper to CBT in 60 seconds.', thumbnailUrl: 'https://img.youtube.com/vi/VQVJe_dz6AQ/hqdefault.jpg', uploadDate: '2026-09-04', embedUrl: 'https://www.youtube.com/embed/VQVJe_dz6AQ', contentUrl: 'https://www.youtube.com/watch?v=VQVJe_dz6AQ' }) }
   ]
 })
 </script>

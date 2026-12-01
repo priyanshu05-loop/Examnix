@@ -6,7 +6,6 @@ const Review = () => import("@/pages/Review.vue")
 const Test = () => import("@/pages/Test.vue")
 const Results = () => import("@/pages/Results.vue")
 const About = () => import("@/pages/About.vue")
-const GettingStarted = () => import("@/pages/GettingStarted.vue")
 const Privacy = () => import("@/pages/Privacy.vue")
 const PlatformSignIn = () => import("@/pages/PlatformSignIn.vue")
 const Institute = () => import("@/pages/Institute.vue")
@@ -24,7 +23,6 @@ export const router = createRouter({
     { path: "/results", name: "results", component: Results, alias: ["/cbt/results"] },
     { path: "/shared-results", name: "shared-results", component: Results },
     { path: "/about", name: "about", component: About },
-    { path: "/getting-started", name: "getting-started", component: GettingStarted },
     { path: "/privacy", name: "privacy", component: Privacy },
     { path: "/platform/sign-in", name: "platform-sign-in", component: PlatformSignIn },
     { path: "/institute", name: "institute", component: Institute },

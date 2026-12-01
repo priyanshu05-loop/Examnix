@@ -20,7 +20,6 @@ type Dict = Partial<Record<string, string>>;
 
 const dicts: Record<Locale, Dict> = {
   en: {
-    "nav.guide": "Guide",
     "nav.about": "About",
     "nav.privacy": "Privacy",
     "lang.change": "Change language",
@@ -150,7 +149,6 @@ const dicts: Record<Locale, Dict> = {
     "footer.subtitle":
       "A clearer way for institutes to run assessments and follow student progress.",
     "footer.link.extract": "Extract",
-    "footer.link.gettingStarted": "Guide",
     "footer.link.about": "About",
     "footer.link.privacy": "Privacy",
     "footer.back": "BACK TO TOP",
@@ -306,108 +304,6 @@ const dicts: Record<Locale, Dict> = {
     "extract.err.fetchFailed": "Fetch/parse failed",
     "extract.loader.title": "Rendering your paper…",
     "extract.loader.sub": "red pen incoming…",
-
-    /* ── GettingStarted page ── */
-    "gs.docTitle": "Getting Started",
-    "gs.eyebrow": "the guide",
-    "gs.h1a": "Getting ",
-    "gs.h1b": "started",
-    "gs.sub.a": "Two ways in: the ",
-    "gs.sub.b": " (paste JSON, free, no key) or the built-in ",
-    "gs.sub.c":
-      " — any free provider, page-by-page, scanned PDFs via Mistral OCR.",
-    "gs.chai": "grab a chai — 4 steps to your first test",
-    "gs.s1.title": "Get JSON from GEM",
-    "gs.s1.l1a": "Open ",
-    "gs.s1.l1b": " — preset instructions ready.",
-    "gs.s1.l2":
-      "Upload your PDF there (GEM handles big files — no 20MB worry).",
-    "gs.s1.l3a": "Wait for the JSON, copy it. Format: ",
-    "gs.s1.l3b": " or plain ",
-    "gs.s1.l4a": "Markdown fences? Our ",
-    "gs.s1.l4b": " handles those.",
-    "gs.s2.title": "Paste in /extract + upload PDF",
-    "gs.s2.l1": " → drop your PDF (<20MB — cached locally for diagram crops).",
-    "gs.s2.l2a": "Paste the JSON → ",
-    "gs.s2.l2b": ". Errors block, warnings show yellow.",
-    "gs.s2.l3": "Got the JSON at a URL? Paste the link → Fetch URL.",
-    "gs.s3.title": "Review & crop diagrams",
-    "gs.s3.l1":
-      "Edit text / options / answer / marks inline — everything is editable.",
-    "gs.s3.l2a":
-      " → the PDF opens → drag a rectangle → crop. Saved to that question.",
-    "gs.s3.l3a": "Happy? ",
-    "gs.s3.saveStart": "Create student test link",
-    "gs.s3.note": "If the AI sends a wrong figure, fix it right here",
-    "gs.s4.title": "Students take the test",
-    "gs.s4.l1":
-      "Students enter name, class and roll number first. Timed CBT controls are locked; practice mode is hidden.",
-    "gs.s4.l2":
-      "Submit → results display on that student's device only; results are not sent back to the authority.",
-    "gs.opt.title": "Optional: AI Agent mode (free models)",
-    "gs.opt.l1a": "In ",
-    "gs.opt.l1b": " switch to the ",
-    "gs.opt.l1c":
-      " tab → upload PDF → hit Start. Pages go one-by-one with automatic retries, checkpoints and resume.",
-    "gs.opt.l2a": "Providers come preconfigured from ",
-    "gs.opt.l2b": " — the ⚙ ",
-    "gs.opt.l2c":
-      " button shows each provider, its models and whether its server key is live.",
-    "gs.opt.l3":
-      "Priority fallback: if a model fails or rate-limits, the next model in YAML order takes over — then the next provider.",
-    "gs.opt.l4a": "Scanned / image-only PDF? Toggle ",
-    "gs.opt.l4b": " — 625 pages/min on the free tier.",
-    "gs.opt.l5a": "Add your own endpoint anytime via Settings → ",
-    "gs.opt.l5b":
-      " (name + URL + key → Fetch models). It stays in your browser only.",
-    "gs.keys.title": "Keys & privacy",
-    "gs.keys.l1a": "Primary GEM: ",
-    "gs.keys.noKey": "no key",
-    "gs.keys.l1b":
-      " — the only thing leaving your device is the PDF you upload to Gemini chat yourself.",
-    "gs.keys.l2":
-      "Fallback keys are never stored (memory only), or live in Vercel env vars server-side.",
-    "gs.keys.l3a": "Everything else stays in your browser. ",
-    "gs.keys.l3b": "Full privacy policy →",
-    "gs.fix.title": "Instant fixes",
-    "gs.fix.sub": "(troubleshooting)",
-    "gs.fix.l1a": "Invalid JSON",
-    "gs.fix.l1b":
-      " → make sure you copied the whole output; fences are stripped automatically.",
-    "gs.fix.l2a": "PDF >20MB",
-    "gs.fix.l2b":
-      " → use the GEM flow (it handles large files); the AI Agent reads big PDFs too but OCR caps at ~4.5MB.",
-    "gs.fix.l3a": "Crop not working",
-    "gs.fix.l3b": " → upload the PDF in Extract first, then Review finds it.",
-    "gs.fix.l4a": "MSQ scoring wrong",
-    "gs.fix.l4b": " → answers must be 0-indexed & sorted, e.g. ",
-    "gs.fix.l4c": " with ",
-    "gs.fix.l5a": "401 missing key",
-    "gs.fix.l5b": " → owner sets provider keys as Vercel env vars (e.g. ",
-    "gs.fix.l5c": "); Settings shows which are live.",
-    "gs.tips.title": "Pro tips — make the most, still free & offline",
-    "gs.tips.sub": "(new)",
-    "gs.tips.l1a": "Timer presets",
-    "gs.tips.l1b":
-      " — in Test, tap the timer ▼ → 15/30/60/90/120/180m or custom. Stays after refresh.",
-    "gs.tips.l2a": "Bookmarks",
-    "gs.tips.l2b":
-      " — ☆ Bookmark doubt Qs (or press B). Yellow ★ in palette, legend shows count.",
-    "gs.tips.l3a": "Keyboard",
-    "gs.tips.l3b":
-      " — 1-4 select option, M mark, N/P next/prev, C clear, B bookmark. 2× faster.",
-    "gs.tips.l4a": "Time analytics",
-    "gs.tips.l4b":
-      " — Results shows avg + total + slowest 5 (red >180s). Fix time mgmt.",
-    "gs.tips.l5a": "Streaks",
-    "gs.tips.l5b":
-      " — daily test = 🔥 streak in Extract + Results. Stored locally, no login.",
-    "gs.tips.l6a": "Offline PWA",
-    "gs.tips.l6b":
-      " — install as app (Add to Home Screen). After first load, works flight-mode. Precaches 109 files.",
-    "gs.tips.l7a": "Storage",
-    "gs.tips.l7b":
-      " — at 15 papers or 65% quota you’ll see a banner. Export all JSON before deleting — Clear site data wipes all.",
 
     /* ── About page ── */
     "about.docTitle": "About",
@@ -706,7 +602,6 @@ const dicts: Record<Locale, Dict> = {
     "export.generating": "Generating…",
   },
   hi: {
-    "nav.guide": "गाइड",
     "nav.about": "हमारे बारे में",
     "nav.privacy": "प्राइवेसी",
     "lang.change": "भाषा बदलें",
@@ -837,7 +732,6 @@ const dicts: Record<Locale, Dict> = {
     "footer.subtitle":
       "संस्थानों के लिए परीक्षाएं चलाने और छात्र प्रगति देखने का स्पष्ट तरीका।",
     "footer.link.extract": "एक्सट्रैक्ट",
-    "footer.link.gettingStarted": "गाइड",
     "footer.link.about": "हमारे बारे में",
     "footer.link.privacy": "प्राइवेसी",
     "footer.back": "वापस ऊपर जाएं",
@@ -990,106 +884,6 @@ const dicts: Record<Locale, Dict> = {
     "extract.err.pasteFirst": "पहले JSON पेस्ट करें — GEM चैट से लेकर आएँ",
     "extract.err.parseFailed": "पार्स फ़ेल हो गया",
     "extract.err.fetchFailed": "फ़ेच/पार्स फ़ेल हो गया",
-
-    /* ── GettingStarted page ── */
-    "gs.docTitle": "Getting Started",
-    "gs.eyebrow": "गाइड",
-    "gs.h1a": "शुरू ",
-    "gs.h1b": "करें",
-    "gs.sub.a": "दो रास्ते: ",
-    "gs.sub.b": " (JSON पेस्ट, फ्री, कोई की नहीं) या बिल्ट-इन ",
-    "gs.sub.c":
-      " — कोई भी फ्री प्रोवाइडर, पेज-बाय-पेज, स्कैन्ड PDF के लिए Mistral OCR।",
-    "gs.chai": "चाय लें — पहले टेस्ट तक सिर्फ़ 4 स्टेप्स",
-    "gs.s1.title": "GEM से JSON लें",
-    "gs.s1.l1a": "खोलें ",
-    "gs.s1.l1b": " — प्रीसेट इंस्ट्रक्शन्स तैयार हैं।",
-    "gs.s1.l2":
-      "वहाँ अपना PDF अपलोड करें (GEM बड़ी फ़ाइलें भी संभालता है — 20MB की चिंता नहीं)।",
-    "gs.s1.l3a": "JSON आने का इंतज़ार करें, कॉपी करें। फ़ॉर्मैट: ",
-    "gs.s1.l3b": " या प्लेन ",
-    "gs.s1.l4a": "मार्कडाउन फ़ेंस? हमारी ",
-    "gs.s1.l4b": " उन्हें संभाल लेती है।",
-    "gs.s2.title": "/extract पर पेस्ट करें + PDF अपलोड",
-    "gs.s2.l1":
-      " → अपना PDF ड्रॉप करें (<20MB — डायग्राम क्रॉप के लिए लोकली कैश्ड)।",
-    "gs.s2.l2a": "JSON पेस्ट करें → ",
-    "gs.s2.l2b": "। एरर रोकते हैं, वॉर्निंग पीली दिखती है।",
-    "gs.s2.l3": "JSON किसी URL पर है? लिंक पेस्ट करें → Fetch URL.",
-    "gs.s3.title": "रिव्यू करें & डायग्राम क्रॉप करें",
-    "gs.s3.l1":
-      "टेक्स्ट / ऑप्शन / जवाब / मार्क्स इनलाइन एडिट करें — सब कुछ एडिटेबल है।",
-    "gs.s3.l2a":
-      " → PDF खुल जाएगा → रेक्टैंगल खींचें → क्रॉप। उसी सवाल पर सेव होता है।",
-    "gs.s3.l3a": "सब ठीक? ",
-    "gs.s3.saveStart": "छात्र टेस्ट लिंक बनाएँ",
-    "gs.s3.note": "AI गलत फिगर भेज दे, तो यहीं ठीक करें",
-    "gs.s4.title": "छात्र टेस्ट देंगे",
-    "gs.s4.l1":
-      "छात्र पहले नाम, कक्षा और रोल नंबर भरेंगे। समयबद्ध CBT कंट्रोल लॉक होंगे; प्रैक्टिस मोड छिपा रहेगा।",
-    "gs.s4.l2":
-      "सबमिट → रिज़ल्ट उसी छात्र के डिवाइस पर दिखेगा; अथॉरिटी को नहीं भेजा जाएगा।",
-    "gs.opt.title": "ऑप्शनल: AI Agent मोड (फ्री मॉडल्स)",
-    "gs.opt.l1a": "में ",
-    "gs.opt.l1b": " में ",
-    "gs.opt.l1c":
-      " टैब पर जाएँ → PDF अपलोड करें → Start दबाएँ। पेज एक-एक करके चलते हैं, ऑटोमैटिक रिट्राइज़, चेकपॉइंट और रिज़्यूम के साथ।",
-    "gs.opt.l2a": "प्रोवाइडर्स ",
-    "gs.opt.l2b": " से प्रीकॉन्फ़िगर्ड आते हैं — ⚙ ",
-    "gs.opt.l2c":
-      " बटन हर प्रोवाइडर, उसके मॉडल्स और की सर्वर की लाइव है या नहीं, दिखाता है।",
-    "gs.opt.l3":
-      "प्रायोरिटी फ़ॉलबैक: मॉडल फ़ेल हो या रेट-लिमिट हो, तो YAML क्रम में अगला मॉडल संभाल लेता है — फिर अगला प्रोवाइडर।",
-    "gs.opt.l4a": "स्कैन्ड / इमेज-ओनली PDF? ",
-    "gs.opt.l4b": " ऑन करें — फ्री टियर पर 625 पेज/मिनट।",
-    "gs.opt.l5a": "अपना एंडपॉइंट कभी भी Settings में जोड़ें → ",
-    "gs.opt.l5b":
-      " (नाम + URL + की → Fetch models). यह सिर्फ़ आपके ब्राउज़र में रहता है।",
-    "gs.keys.title": "Keys & प्राइवेसी",
-    "gs.keys.l1a": "प्राइमरी GEM: ",
-    "gs.keys.noKey": "कोई की नहीं",
-    "gs.keys.l1b":
-      " — आपके डिवाइस से बस वही PDF बाहर जाती है जो आप खुद Gemini चैट पर अपलोड करते हैं।",
-    "gs.keys.l2":
-      "फ़ॉलबैक कीज़ कभी स्टोर नहीं होतीं (सिर्फ़ मेमोरी में), या Vercel env vars में सर्वर-साइड रहती हैं।",
-    "gs.keys.l3a": "बाकी सब कुछ आपके ब्राउज़र में रहता है। ",
-    "gs.keys.l3b": "पूरी प्राइवेसी पॉलिसी →",
-    "gs.fix.title": "तुरंत समाधान",
-    "gs.fix.sub": "(ट्रबलशूटिंग)",
-    "gs.fix.l1a": "अवैध JSON",
-    "gs.fix.l1b":
-      " → पूरा आउटपुट कॉपी हुआ ये कन्फ़र्म करें; फ़ेंस खुद ही स्ट्रिप हो जाती हैं।",
-    "gs.fix.l2a": "PDF >20MB",
-    "gs.fix.l2b":
-      " → GEM फ़्लो इस्तेमाल करें (वह बड़ी फ़ाइलें संभालता है); AI Agent भी बड़ी PDF पढ़ता है, बस OCR ~4.5MB तक।",
-    "gs.fix.l3a": "क्रॉप नहीं चल रहा",
-    "gs.fix.l3b":
-      " → पहले Extract में PDF अपलोड करें, फिर Review उसे ढूँढ़ लेगा।",
-    "gs.fix.l4a": "MSQ स्कोरिंग ग़लत",
-    "gs.fix.l4b": " → जवाब 0-इंडेक्स्ड & सॉर्टेड होने चाहिए, जैसे ",
-    "gs.fix.l4c": " के साथ ",
-    "gs.fix.l5a": "401 की मौजूद नहीं",
-    "gs.fix.l5b":
-      " → ओनर प्रोवाइडर कीज़ Vercel env vars में सेट करता है (जैसे ",
-    "gs.fix.l5c": "); Settings दिखाता है कौन सी लाइव हैं।",
-    "gs.tips.title": "प्रो टिप्स — फ्री और ऑफलाइन रहते हुए बेस्ट यूज़",
-    "gs.tips.sub": "(नया)",
-    "gs.tips.l1a": "टाइमर प्रीसेट",
-    "gs.tips.l1b": " — टेस्ट में टाइमर ▼ दबाओ → 15/30/60/90/120/180m या कस्टम।",
-    "gs.tips.l2a": "बुकमार्क",
-    "gs.tips.l2b": " — ☆ बुकमार्क (B दबाओ)। पैलेट में पीला ★, गिनती दिखती है।",
-    "gs.tips.l3a": "कीबोर्ड",
-    "gs.tips.l3b":
-      " — 1-4 सेलेक्ट, M मार्क, N/P नेक्स्ट/प्रीव, C क्लियर, B बुकमार्क।",
-    "gs.tips.l4a": "टाइम एनालिटिक्स",
-    "gs.tips.l4b": " — रिजल्ट में avg + slowest 5 (लाल >180s)।",
-    "gs.tips.l5a": "स्ट्रीक",
-    "gs.tips.l5b": " — रोज़ टेस्ट = 🔥 स्ट्रीक, लोकल, बिना लॉगिन।",
-    "gs.tips.l6a": "ऑफलाइन PWA",
-    "gs.tips.l6b":
-      " — Add to Home Screen से ऐप बनता है, फ्लाइट-मोड में चलता है।",
-    "gs.tips.l7a": "स्टोरेज",
-    "gs.tips.l7b": " — 15 पेपर या 65% पर बैनर, Export JSON करके डिलीट करो।",
 
     /* ── About page ── */
     "about.docTitle": "About",
@@ -1387,7 +1181,6 @@ const dicts: Record<Locale, Dict> = {
   },
 
   hinglish: {
-    "nav.guide": "Guide",
     "nav.about": "About",
     "nav.privacy": "Privacy",
     "lang.change": "Language badlo",
@@ -1519,7 +1312,6 @@ const dicts: Record<Locale, Dict> = {
     "footer.subtitle":
       "Institutes ke liye assessments chalane aur student progress dekhne ka clear tareeka.",
     "footer.link.extract": "Extract",
-    "footer.link.gettingStarted": "Guide",
     "footer.link.about": "About",
     "footer.link.privacy": "Privacy",
     "footer.back": "BACK TO TOP",
@@ -1674,108 +1466,6 @@ const dicts: Record<Locale, Dict> = {
     "extract.err.fetchFailed": "Fetch/parse fail hua",
     "extract.loader.title": "Aapka paper render ho raha…",
     "extract.loader.sub": "red pen aa rahi hai…",
-
-    /* ── GettingStarted page ── */
-    "gs.docTitle": "Getting Started",
-    "gs.eyebrow": "ya guide",
-    "gs.h1a": "Shuru ",
-    "gs.h1b": "karo",
-    "gs.sub.a": "Do raaste: ",
-    "gs.sub.b": " (JSON paste, free, koi key nahi) ya built-in ",
-    "gs.sub.c":
-      " — koi bhi free provider, page-by-page, scanned PDFs ke liye Mistral OCR.",
-    "gs.chai": "chai pakdo — pehle test tak sirf 4 steps",
-    "gs.s1.title": "GEM se JSON lo",
-    "gs.s1.l1a": "Kholo ",
-    "gs.s1.l1b": " — preset instructions ready hain.",
-    "gs.s1.l2":
-      "Wahan apna PDF upload karo (GEM bade files bhi handle karta hai — 20MB ki tension nahi).",
-    "gs.s1.l3a": "JSON aane ka wait karo, copy karo. Format: ",
-    "gs.s1.l3b": " ya plain ",
-    "gs.s1.l4a": "Markdown fences? Hamari ",
-    "gs.s1.l4b": " unhe handle karti hai.",
-    "gs.s2.title": "/extract pe paste karo + PDF upload",
-    "gs.s2.l1":
-      " → apna PDF drop karo (<20MB — diagram crops ke liye locally cached).",
-    "gs.s2.l2a": "JSON paste karo → ",
-    "gs.s2.l2b": ". Errors block karte hain, warnings yellow dikhti hain.",
-    "gs.s2.l3": "JSON kisi URL pe hai? Link paste karo → Fetch URL.",
-    "gs.s3.title": "Review karo & diagrams crop karo",
-    "gs.s3.l1":
-      "Text / options / answer / marks inline edit karo — sab kuch editable hai.",
-    "gs.s3.l2a":
-      " → PDF khul jayega → rectangle drag karo → crop. Usi question pe save hota hai.",
-    "gs.s3.l3a": "Sab theek? ",
-    "gs.s3.saveStart": "Student test link banao",
-    "gs.s3.note": "AI galat figure bhej de, toh yahan hi theek karo",
-    "gs.s4.title": "Students test denge",
-    "gs.s4.l1":
-      "Students pehle name, class aur roll number bharenge. Timed CBT controls locked honge; practice mode hidden rahega.",
-    "gs.s4.l2":
-      "Submit → result us student ke device par dikhega; authority ko send nahi hoga.",
-    "gs.opt.title": "Optional: AI Agent mode (free models)",
-    "gs.opt.l1a": "Mein ",
-    "gs.opt.l1b": " mein ",
-    "gs.opt.l1c":
-      " tab pe jao → PDF upload karo → Start dabao. Pages ek-ek karke chalti hain automatic retries, checkpoints aur resume ke saath.",
-    "gs.opt.l2a": "Providers ",
-    "gs.opt.l2b": " se preconfigured aate hain — ⚙ ",
-    "gs.opt.l2c":
-      " button har provider, uske models aur ki server key live hai ya nahi, dikhata hai.",
-    "gs.opt.l3":
-      "Priority fallback: model fail ho ya rate-limit ho, toh YAML order mein agla model sambhal leta hai — phir agla provider.",
-    "gs.opt.l4a": "Scanned / image-only PDF? ",
-    "gs.opt.l4b": " on karo — free tier pe 625 pages/min.",
-    "gs.opt.l5a": "Apna endpoint kabhi bhi Settings mein add karo → ",
-    "gs.opt.l5b":
-      " (naam + URL + key → Fetch models). Ye sirf aapke browser mein rehta hai.",
-    "gs.keys.title": "Keys & privacy",
-    "gs.keys.l1a": "Primary GEM: ",
-    "gs.keys.noKey": "koi key nahi",
-    "gs.keys.l1b":
-      " — aapke device se bas wohi PDF bahar jaati hai jo aap khud Gemini chat pe upload karte ho.",
-    "gs.keys.l2":
-      "Fallback keys kabhi store nahi hoti (sirf memory mein), ya Vercel env vars mein server-side rehti hain.",
-    "gs.keys.l3a": "Baaki sab kuch aapke browser mein rehta hai. ",
-    "gs.keys.l3b": "Poora privacy policy →",
-    "gs.fix.title": "Turant fixes",
-    "gs.fix.sub": "(troubleshooting)",
-    "gs.fix.l1a": "Invalid JSON",
-    "gs.fix.l1b":
-      " → poora output copy hua ye confirm karo; fences khud hi strip ho jaate hain.",
-    "gs.fix.l2a": "PDF >20MB",
-    "gs.fix.l2b":
-      " → GEM flow use karo (woh bade files handle karta hai); AI Agent bhi badi PDFs padhta hai, bas OCR ~4.5MB tak chalta hai.",
-    "gs.fix.l3a": "Crop nahi chal raha",
-    "gs.fix.l3b":
-      " → pehle Extract mein PDF upload karo, phir Review usse dhundh lega.",
-    "gs.fix.l4a": "MSQ scoring galat",
-    "gs.fix.l4b": " → answers 0-indexed & sorted hone chahiye, e.g. ",
-    "gs.fix.l4c": " ke saath ",
-    "gs.fix.l5a": "401 missing key",
-    "gs.fix.l5b":
-      " → owner provider keys Vercel env vars mein set karta hai (e.g. ",
-    "gs.fix.l5c": "); Settings dikhata hai kaunsi live hain.",
-    "gs.tips.title": "Pro tips — free & offline mein best use",
-    "gs.tips.sub": "(naya)",
-    "gs.tips.l1a": "Timer presets",
-    "gs.tips.l1b":
-      " — Test mein timer ▼ dabao → 15/30/60/90/120/180m ya custom.",
-    "gs.tips.l2a": "Bookmarks",
-    "gs.tips.l2b":
-      " — ☆ bookmark (B dabao). Palette mein peela ★, count dikhta hai.",
-    "gs.tips.l3a": "Keyboard",
-    "gs.tips.l3b": " — 1-4 select, M mark, N/P next/prev, C clear, B bookmark.",
-    "gs.tips.l4a": "Time analytics",
-    "gs.tips.l4b": " — Result mein avg + slowest 5 (laal >180s).",
-    "gs.tips.l5a": "Streaks",
-    "gs.tips.l5b": " — roz test = 🔥 streak, local, bina login.",
-    "gs.tips.l6a": "Offline PWA",
-    "gs.tips.l6b":
-      " — Add to Home Screen se app banta hai, flight-mode mein chalta hai.",
-    "gs.tips.l7a": "Storage",
-    "gs.tips.l7b":
-      " — 15 papers ya 65% par banner, Export JSON karke delete karo.",
 
     /* ── About page ── */
     "about.docTitle": "About",

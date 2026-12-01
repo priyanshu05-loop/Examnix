@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
-import { BookOpen, Info, ShieldCheck, ArrowRight, Menu, X } from 'lucide-vue-next'
+import { Info, ShieldCheck, ArrowRight, Menu, X } from 'lucide-vue-next'
 import gsap from 'gsap'
 import { t } from '@/lib/i18n'
 import LangSwitch from '@/components/LangSwitch.vue'
@@ -68,9 +68,6 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
         <RouterLink to="/student/history" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
           Student results
         </RouterLink>
-        <RouterLink to="/getting-started" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
-          <BookOpen class="w-4 h-4" /> {{ t('nav.guide') }}
-        </RouterLink>
         <RouterLink to="/about" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
           <Info class="w-4 h-4" /> {{ t('nav.about') }}
         </RouterLink>
@@ -115,7 +112,6 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
     >
       <RouterLink to="/institute" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Institute</RouterLink>
       <RouterLink to="/student/history" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Student results</RouterLink>
-      <RouterLink to="/getting-started" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><BookOpen class="h-4 w-4" />{{ t('nav.guide') }}</RouterLink>
       <RouterLink to="/about" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><Info class="h-4 w-4" />{{ t('nav.about') }}</RouterLink>
       <RouterLink to="/privacy" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><ShieldCheck class="h-4 w-4" />{{ t('nav.privacy') }}</RouterLink>
       <RouterLink to="/extract" class="mt-1 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-pen px-4 py-2.5 text-sm font-bold text-white" @click="menuOpen = false">{{ t('nav.cta') }}<ArrowRight class="h-4 w-4" /></RouterLink>

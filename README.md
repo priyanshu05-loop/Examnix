@@ -222,7 +222,6 @@ Centralized platform setup requires a configured MongoDB replica set, Brevo send
 | Institute sign-in | `/platform/sign-in` | Verify email or create/join an institute |
 | Institute workspace | `/institute` | Manage exam history, students, results, and exports |
 | Student results | `/student/history` | View submitted results with the private student code |
-| Getting started | `/getting-started` | 60-second tutorial and setup guide |
 | About | `/about` | Project information |
 | Privacy | `/privacy` | Storage, provider, and analytics disclosure |
 

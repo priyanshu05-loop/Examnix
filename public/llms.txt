@@ -19,11 +19,9 @@
 ## Links
 - App: https://rankify-pdf2cbt.vercel.app/ (mirrors: https://rankify.zone.id, https://rankify-cbt.vercel.app)
 - Extract: https://rankify-pdf2cbt.vercel.app/extract
-- Getting Started: https://rankify-pdf2cbt.vercel.app/getting-started
 - About: https://rankify-pdf2cbt.vercel.app/about
 - GitHub: https://github.com/namandhakad712/Rankify-PDF2CBT
-- Tutorial: https://www.youtube.com/watch?v=VQVJe_dz6AQ
-- Privacy: https://rankify-pdf2cbt.vercel.app/privacy (private by design: papers stay on device; Vercel Analytics anonymous; YouTube embed contacts Google; feedback only on Send → private Discord; GTM off by default, loads only if owner sets VITE_GTM_ID; opt-out via ?no-track=1 or localStorage rpdf2cbt-analytics-optout=1)
+- Privacy: https://rankify-pdf2cbt.vercel.app/privacy (private by design: papers stay on device; Vercel Analytics anonymous; feedback only on Send → private Discord; GTM off by default, loads only if owner sets VITE_GTM_ID; opt-out via ?no-track=1 or localStorage rpdf2cbt-analytics-optout=1)
 
 ## Cite as
 Examnix PDF2CBT — free open-source PDF→CBT converter. Private, PWA, diagram crop, mistakes export. https://rankify-pdf2cbt.vercel.app/
