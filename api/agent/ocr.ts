@@ -44,7 +44,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const upload = new FormData()
     upload.append("purpose", "ocr")
-    upload.append("file", new Blob([pdf], { type: "application/pdf" }), "paper.pdf")
+    const pdfBytes = new Uint8Array(pdf.length)
+    pdfBytes.set(pdf)
+    upload.append("file", new Blob([pdfBytes.buffer], { type: "application/pdf" }), "paper.pdf")
 
     const fileResponse = await fetch("https://api.mistral.ai/v1/files", {
       method: "POST",
