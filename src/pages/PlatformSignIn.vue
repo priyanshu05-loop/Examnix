@@ -16,6 +16,13 @@ const busy = ref(false)
 const error = ref("")
 const sent = ref(false)
 
+async function readApiResponse<T>(response: Response): Promise<T> {
+  if (!response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+    throw new Error(`The API returned HTTP ${response.status} instead of JSON. Check that the latest Vercel deployment includes the platform API routes.`)
+  }
+  return await response.json() as T
+}
+
 async function requestCode() {
   busy.value = true
   error.value = ""
@@ -29,7 +36,7 @@ async function requestCode() {
         ...(invitationToken.value ? { invitationToken: invitationToken.value } : {}),
       }),
     })
-    const result = await response.json() as { error?: string; challengeId?: string }
+    const result = await readApiResponse<{ error?: string; challengeId?: string }>(response)
     if (!response.ok) throw new Error(result.error || "Could not send verification code.")
     if (!result.challengeId) throw new Error("The server did not create a verification challenge.")
     challengeId.value = result.challengeId
@@ -50,7 +57,7 @@ async function verifyCode() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ challengeId: challengeId.value, code: code.value, name: name.value }),
     })
-    const result = await response.json() as { error?: string }
+    const result = await readApiResponse<{ error?: string }>(response)
     if (!response.ok) throw new Error(result.error || "Could not verify the code.")
     await router.replace("/institute")
   } catch (reason) {
