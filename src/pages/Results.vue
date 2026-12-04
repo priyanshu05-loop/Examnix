@@ -824,6 +824,13 @@ const grade = computed(() => {
           <button class="px-5 py-2.5 rounded-xl border-2 border-ink/12 text-sm font-bold text-ink/70 hover:border-ink/30 transition-colors" @click="router.push('/review')">{{ t('results.backReview') }}</button>
           <button class="px-5 py-2.5 rounded-xl bg-pen text-white text-sm font-bold" @click="router.push('/extract')">{{ t('results.newTest') }}</button>
         </div>
+        <div v-if="result?.isSharedExam && result.serverScore" class="no-print mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hlyellow/60 bg-hlyellow/15 p-4">
+          <div>
+            <p class="font-display font-bold">Keep your momentum going</p>
+            <p class="mt-1 text-sm text-ink/55">Check your XP and class rank with the private access code from your institute.</p>
+          </div>
+          <button class="min-h-10 rounded-lg bg-pen px-4 py-2 text-sm font-bold text-white" @click="router.push('/student/history')">🏆 View XP leaderboard</button>
+        </div>
       </template>
     </div>
   </div>

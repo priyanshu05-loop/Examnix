@@ -81,7 +81,7 @@ onBeforeUnmount(() => { ctx?.revert() })
           <div class="tape" aria-hidden="true"></div>
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('about.q4.title') }}</h2>
           <p class="mt-2 text-[15px] text-ink/65 leading-relaxed break-words">{{ t('about.q4.a') }}<a href="https://github.com/sponsors/namandhakad712" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ink text-white text-xs font-bold hover:bg-ink/90 transition-colors">♥ GitHub Sponsors</a>{{ t('about.q4.b') }}<a href="https://polyformproject.org/licenses/noncommercial/1.0.0" class="text-pen underline decoration-wavy underline-offset-2 break-all">PolyForm Noncommercial 1.0.0</a>{{ t('about.q4.c') }}</p>
-          <p class="mt-3 text-xs text-ink/45">Open on <a href="https://github.com/namandhakad712/Rankify-PDF2CBT" class="text-pen underline">GitHub</a> · Built with Vite + Vue + Tailwind + Dexie + pdfjs-dist.</p>
+          <p class="mt-3 text-xs text-ink/45">Open on <a href="https://github.com/priyanshu05-loop?tab=repositories" target="_blank" rel="noopener noreferrer" class="text-pen underline">GitHub</a> · Built with Vite + Vue + Tailwind + Dexie + pdfjs-dist.</p>
         </div>
       </div>
 

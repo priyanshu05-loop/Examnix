@@ -38,6 +38,18 @@ enum AttemptStatus {
   EXPIRED
 }
 
+enum QuestionVisibility {
+  INSTITUTE
+  SHARED
+}
+
+enum QuestionStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model Institute {
   id          String       @id @default(auto()) @map("_id") @db.ObjectId
   name        String
@@ -48,6 +60,9 @@ model Institute {
   invitations Invitation[]
   students    StudentProfile[]
   exams       Exam[]
+  bankQuestions BankQuestion[]
+  questionSources QuestionSource[]
+  generatedPapers GeneratedPaper[]
 }
 
 model User {
@@ -60,6 +75,9 @@ model User {
   memberships     Membership[]
   sessions        Session[]
   createdExams    Exam[]       @relation("ExamCreator")
+  createdBankQuestions BankQuestion[] @relation("BankQuestionCreator")
+  createdQuestionSources QuestionSource[] @relation("QuestionSourceCreator")
+  createdGeneratedPapers GeneratedPaper[] @relation("GeneratedPaperCreator")
   invitations     Invitation[] @relation("InvitationCreator")
   linkedStudents  StudentProfile[]
 }
@@ -219,4 +237,197 @@ model ExamAttempt {
   @@index([examId, status, submittedAt])
   @@index([examId, studentProfileId, startedAt])
   @@index([studentName, rollNumber])
+}
+
+model Board {
+  id      String        @id @default(auto()) @map("_id") @db.ObjectId
+  name    String
+  code    String        @unique
+  classes BoardClass[]
+  questions BankQuestion[]
+
+  @@index([name])
+}
+
+model BoardClass {
+  id        String         @id @default(auto()) @map("_id") @db.ObjectId
+  boardId   String         @db.ObjectId
+  standard  Int
+  stream    String         @default("")
+  board     Board          @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  subjects  BoardSubject[]
+  questions BankQuestion[]
+
+  @@unique([boardId, standard, stream])
+  @@index([boardId, standard])
+}
+
+model BoardSubject {
+  id              String         @id @default(auto()) @map("_id") @db.ObjectId
+  boardClassId    String         @db.ObjectId
+  name            String
+  code            String?
+  medium          String
+  boardClass      BoardClass     @relation(fields: [boardClassId], references: [id], onDelete: Cascade)
+  chapters        BoardChapter[]
+  questions       BankQuestion[]
+
+  @@unique([boardClassId, name, medium])
+  @@index([name, code])
+}
+
+model BoardChapter {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  subjectId   String       @db.ObjectId
+  name        String
+  chapterNumber Int?
+  subject     BoardSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topics      BoardTopic[]
+  questions   BankQuestion[]
+
+  @@unique([subjectId, name])
+  @@index([subjectId, chapterNumber])
+}
+
+model BoardTopic {
+  id        String       @id @default(auto()) @map("_id") @db.ObjectId
+  chapterId String       @db.ObjectId
+  name      String
+  chapter   BoardChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  questions BankQuestion[]
+
+  @@unique([chapterId, name])
+  @@index([name])
+}
+
+model BankQuestion {
+  id              String             @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId     String?            @db.ObjectId
+  boardId         String?            @db.ObjectId
+  boardClassId    String?            @db.ObjectId
+  subjectId       String?            @db.ObjectId
+  chapterId       String?            @db.ObjectId
+  topicId         String?            @db.ObjectId
+  createdById     String             @db.ObjectId
+  visibility      QuestionVisibility @default(INSTITUTE)
+  boardName       String             @default("Maharashtra State Board")
+  boardCode       String             @default("MSBSHSE")
+  standard        Int
+  stream          String?
+  medium          String
+  subjectName     String
+  subjectCode     String?
+  chapterName     String?
+  chapterNumber   Int?
+  topic           String?
+  originalText    String
+  formattedText   String?
+  language        String?
+  questionType    String
+  marks           Float
+  difficulty      String?
+  yearAsked       Int[]
+  examType        String?
+  questionNumber  String?
+  options         Json?
+  subQuestions    Json?
+  answerText      String?
+  acceptedAnswers String[]
+  solutionText    String?
+  solutionSteps   Json?
+  markingScheme   Json?
+  tags            String[]
+  status          QuestionStatus     @default(PENDING)
+  isActive        Boolean            @default(true)
+  favoriteUserIds String[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  institute       Institute?         @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  board           Board?             @relation(fields: [boardId], references: [id], onDelete: SetNull)
+  boardClass      BoardClass?        @relation(fields: [boardClassId], references: [id], onDelete: SetNull)
+  subject         BoardSubject?      @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  chapter         BoardChapter?      @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  topicRecord     BoardTopic?        @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  createdBy       User               @relation("BankQuestionCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  sources         QuestionSource[]
+  media           QuestionMedia[]
+
+  @@index([instituteId, status, isActive])
+  @@index([visibility, boardCode, standard, subjectCode, medium])
+  @@index([boardId, boardClassId, subjectId, chapterId, topicId])
+  @@index([subjectName, chapterName, questionType, difficulty])
+  @@index([marks, status])
+  @@index([yearAsked])
+  @@index([favoriteUserIds])
+  @@index([createdById, createdAt])
+}
+
+model QuestionSource {
+  id                String       @id @default(auto()) @map("_id") @db.ObjectId
+  questionId        String       @db.ObjectId
+  instituteId       String       @db.ObjectId
+  createdById       String       @db.ObjectId
+  sourceType        String       @default("Board Paper")
+  year              Int?
+  examSession       String?
+  paperName         String?
+  questionPaperCode String?
+  originalFileName  String?
+  pageNumber        Int?
+  createdAt         DateTime     @default(now())
+  question          BankQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  institute         Institute   @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  createdBy         User        @relation("QuestionSourceCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([instituteId, year, examSession])
+  @@index([questionId, year])
+}
+
+model QuestionMedia {
+  id         String       @id @default(auto()) @map("_id") @db.ObjectId
+  questionId String       @db.ObjectId
+  kind       String
+  url        String
+  label      String?
+  createdAt  DateTime     @default(now())
+  question   BankQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId, kind])
+}
+
+model GeneratedPaper {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId     String   @db.ObjectId
+  createdById     String   @db.ObjectId
+  title           String
+  standard        Int
+  stream          String?
+  subjectName     String
+  medium          String
+  totalMarks      Float
+  durationMinutes Int
+  mode            String
+  instructions    String?
+  header          String?
+  footer          String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  institute       Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  createdBy       User      @relation("GeneratedPaperCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  questions       GeneratedPaperQuestion[]
+
+  @@index([instituteId, createdAt])
+  @@index([instituteId, standard, subjectName])
+}
+
+model GeneratedPaperQuestion {
+  id              String         @id @default(auto()) @map("_id") @db.ObjectId
+  generatedPaperId String        @db.ObjectId
+  sourceQuestionId String?       @db.ObjectId
+  position        Int
+  section         String?
+  questionSnapshot Json
+  generatedPaper  GeneratedPaper @relation(fields: [generatedPaperId], references: [id], onDelete: Cascade)
+
+  @@index([generatedPaperId, position])
 }

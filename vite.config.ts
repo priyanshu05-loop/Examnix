@@ -122,7 +122,7 @@ function vercelApiDev() {
 export default defineConfig({
   plugins: [vue(), tailwindcss(), VitePWA({
     registerType: 'autoUpdate',
-    includeAssets: ['images/notebook/*', 'pdf.worker.min.*'],
+    includeAssets: ['images/notebook/*', 'images/Examnix-logo.png', 'pdf.worker.min.*'],
     manifest: {
       name: 'Examnix PDF2CBT',
       short_name: 'Examnix',
@@ -132,7 +132,7 @@ export default defineConfig({
       display: 'standalone',
       start_url: '/',
       icons: [
-        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }
+        { src: '/images/Examnix-logo.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
       ]
     },
     workbox: {

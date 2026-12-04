@@ -10,6 +10,7 @@ const Privacy = () => import("@/pages/Privacy.vue")
 const PlatformSignIn = () => import("@/pages/PlatformSignIn.vue")
 const Institute = () => import("@/pages/Institute.vue")
 const StudentHistory = () => import("@/pages/StudentHistory.vue")
+const QuestionBank = () => import("@/pages/QuestionBank.vue")
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -27,6 +28,12 @@ export const router = createRouter({
     { path: "/platform/sign-in", name: "platform-sign-in", component: PlatformSignIn },
     { path: "/institute", name: "institute", component: Institute },
     { path: "/student/history", name: "student-history", component: StudentHistory },
+    { path: "/question-bank", name: "question-bank", component: QuestionBank },
+    { path: "/question-bank/upload", name: "question-bank-upload", component: QuestionBank },
+    { path: "/question-bank/questions", name: "question-bank-questions", component: QuestionBank },
+    { path: "/question-bank/questions/:id", name: "question-bank-question", component: QuestionBank },
+    { path: "/question-bank/generator", name: "question-bank-generator", component: QuestionBank },
+    { path: "/question-bank/generated-papers", name: "question-bank-papers", component: QuestionBank },
   ],
   scrollBehavior() {
     return { top: 0 }

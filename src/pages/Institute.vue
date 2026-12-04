@@ -46,6 +46,16 @@ type MemberSummary = {
   status: "ACTIVE" | "REVOKED"
   user: { id: string; email: string; name: string }
 }
+type LeaderboardEntry = {
+  id: string
+  name: string
+  standard: string
+  batch: string | null
+  points: number
+  completedExams: number
+  correctAnswers: number
+  rank: number
+}
 type AttemptSummary = {
   id: string
   studentProfileId: string | null
@@ -87,6 +97,9 @@ const instituteSubjects = ref<string[]>([])
 const examCursor = ref<string | null>(null)
 const loadingExams = ref(false)
 const students = ref<StudentSummary[]>([])
+const leaderboard = ref<LeaderboardEntry[]>([])
+const leaderboardTotal = ref(0)
+const loadingLeaderboard = ref(false)
 const members = ref<MemberSummary[]>([])
 const selectedExam = ref<ExamSummary | null>(null)
 const examAttempts = ref<AttemptSummary[]>([])
@@ -216,6 +229,26 @@ async function loadStudents() {
   }
 }
 
+async function loadLeaderboard() {
+  if (!selectedInstituteId.value || !canManageTeam.value) {
+    leaderboard.value = []
+    leaderboardTotal.value = 0
+    return
+  }
+  loadingLeaderboard.value = true
+  try {
+    const result = await apiJson<{ leaderboard: LeaderboardEntry[]; totalStudents: number }>(
+      instituteUrl("/leaderboard"),
+    )
+    leaderboard.value = result.leaderboard
+    leaderboardTotal.value = result.totalStudents
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  } finally {
+    loadingLeaderboard.value = false
+  }
+}
+
 async function loadSubjects() {
   if (!selectedInstituteId.value) return
   try {
@@ -242,7 +275,7 @@ async function loadMembers() {
 async function refreshInstitute() {
   selectedExam.value = null
   selectedStudent.value = null
-  await Promise.all([loadExams(), loadStudents(), loadMembers(), loadSubjects()])
+  await Promise.all([loadExams(), loadStudents(), loadMembers(), loadSubjects(), loadLeaderboard()])
 }
 
 async function applyFilters() {
@@ -477,6 +510,32 @@ onMounted(loadSession)
           <article class="rounded-xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Loaded historical exams</p><p class="mt-1 font-display text-3xl font-bold">{{ exams.length }}</p></article>
           <article class="rounded-xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Student profiles</p><p class="mt-1 font-display text-3xl font-bold">{{ students.length }}</p></article>
           <article class="col-span-2 rounded-xl bg-white p-4 ring-1 ring-ink/[0.07] sm:col-span-1"><p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Your institute role</p><p class="mt-2 font-display text-xl font-bold">{{ selectedMembership?.role }}</p></article>
+        </section>
+
+        <section v-if="canManageTeam" class="mt-6 rounded-2xl border border-hlyellow/60 bg-white p-5 shadow-sm ring-1 ring-ink/[0.05]">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">🏆 Friendly competition</p>
+              <h2 class="mt-1 font-display text-2xl font-bold">Student leaderboard</h2>
+              <p class="mt-1 max-w-2xl text-sm text-ink/55">Earn 10 XP the first time you complete an exam, plus 1 XP per correct answer from your best attempt. Retries can improve your score but do not let points be farmed.</p>
+            </div>
+            <button :disabled="loadingLeaderboard" class="min-h-[40px] rounded-lg border border-ink/15 px-3 py-2 text-sm font-bold disabled:opacity-50" @click="loadLeaderboard">{{ loadingLeaderboard ? "Refreshing…" : "Refresh" }}</button>
+          </div>
+          <p class="mt-3 text-xs text-ink/45">{{ leaderboardTotal }} students with submitted exams · Rankings are private to this institute.</p>
+          <div v-if="loadingLeaderboard && !leaderboard.length" class="py-6 text-center text-sm text-ink/50">Loading student points…</div>
+          <div v-else-if="!leaderboard.length" class="mt-4 rounded-xl border border-dashed border-ink/15 bg-paper/60 p-5 text-center text-sm text-ink/55">Once students submit institute exams, their XP and rankings will appear here.</div>
+          <div v-else class="mt-4 max-h-[28rem] overflow-auto rounded-xl border border-ink/[0.07]">
+            <table class="w-full min-w-[560px] text-left text-sm">
+              <thead class="sticky top-0 border-b border-ink/10 bg-paper font-mono text-[10px] uppercase text-ink/45"><tr><th class="px-3 py-2">Rank</th><th class="px-3 py-2">Student</th><th class="px-3 py-2">Standard · Batch</th><th class="px-3 py-2 text-right">Exams</th><th class="px-3 py-2 text-right">XP</th></tr></thead>
+              <tbody><tr v-for="entry in leaderboard" :key="entry.id" class="border-b border-ink/[0.05] last:border-0">
+                <td class="px-3 py-3 font-display font-bold">{{ entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : entry.rank === 3 ? "🥉" : `#${entry.rank}` }}</td>
+                <td class="px-3 py-3 font-semibold">{{ entry.name }}</td>
+                <td class="px-3 py-3 text-ink/55">{{ entry.standard }} · {{ entry.batch || "No batch" }}</td>
+                <td class="px-3 py-3 text-right tabular-nums">{{ entry.completedExams }}</td>
+                <td class="px-3 py-3 text-right font-display font-bold tabular-nums text-pen">{{ entry.points }} XP</td>
+              </tr></tbody>
+            </table>
+          </div>
         </section>
 
         <section class="mt-8 rounded-2xl border border-ink/[0.06] bg-white/95 p-5 shadow-[0_14px_40px_-24px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.04]">

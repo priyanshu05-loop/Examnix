@@ -5,6 +5,7 @@ import { getEnv } from "./core.js"
 import { dispatchExamRequest } from "./centralExams.js"
 import { buildInstituteReport } from "./reports.js"
 import { prisma } from "./db.js"
+import { dispatchQuestionBankRequest } from "./questionBank.js"
 import { isEmailConfigured, sendTransactionalEmail } from "./email.js"
 import {
   consumeChallenge,
@@ -352,6 +353,15 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
           "Content-Disposition": `attachment; filename="${report.filename}"`,
         },
         body: report.file,
+      }
+    }
+
+    const questionBankResult = await dispatchQuestionBankRequest(request, path, body)
+    if (questionBankResult) {
+      return {
+        status: questionBankResult.status,
+        headers: { "Cache-Control": "no-store" },
+        json: questionBankResult.json,
       }
     }
 

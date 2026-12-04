@@ -21,6 +21,11 @@ type StudentHistory = {
   standard: string
   batch: string | null
   rollNumber: string | null
+  points: number
+  leaderboardRank: number | null
+  leaderboardSize: number
+  pointsToNextRank: number
+  leaderboard: { rank: number; name: string; points: number; completedExams: number }[]
   totalExamsAttempted: number
   totalAttempts: number
   averagePercentage: number
@@ -71,7 +76,7 @@ function dateTime(value: string): string {
       <header>
         <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Student performance</p>
         <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Your progress, at a glance <span class="paper-sticker ml-1 text-2xl" aria-hidden="true">📈</span></h1>
-        <p class="mt-3 max-w-2xl text-sm leading-relaxed text-ink/60">Enter the private access code issued by your institute to see your submitted results and performance history. Keep this code private; anyone with it can view this profile's history.</p>
+        <p class="mt-3 max-w-2xl text-sm leading-relaxed text-ink/60">Enter the private access code issued by your institute to see your submitted results, XP and class leaderboard. Keep this code private; anyone with it can view this profile's history.</p>
       </header>
 
       <form class="mt-6 flex flex-col gap-3 rounded-2xl bg-white/95 p-4 shadow-[0_14px_40px_-24px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.07] sm:flex-row sm:p-5" @submit.prevent="loadHistory">
@@ -99,6 +104,30 @@ function dateTime(value: string): string {
             <button class="min-h-10 text-left text-xs font-bold text-ink/55 underline underline-offset-2" @click="history = null; accessCode = ''">Clear private results</button>
           </div>
           <p class="mt-2 text-xs text-ink/50">{{ history.totalAttempts }} submitted attempts · Best percentage {{ history.highestPercentage }}%</p>
+        </section>
+
+        <section class="mt-5 rounded-2xl border border-hlyellow/60 bg-hlyellow/15 p-4 shadow-sm ring-1 ring-ink/[0.05] sm:p-5">
+          <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] sm:items-start">
+            <div>
+              <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/50">🏆 Your game points</p>
+              <p class="mt-1 font-display text-4xl font-extrabold tabular-nums text-pen">{{ history.points }} <span class="text-xl">XP</span></p>
+              <p v-if="history.leaderboardRank" class="mt-1 text-sm font-semibold">Rank #{{ history.leaderboardRank }} of {{ history.leaderboardSize }} in your group</p>
+              <p v-else class="mt-1 text-sm text-ink/60">Submit an institute exam to earn your first points.</p>
+              <p v-if="history.leaderboardRank === 1" class="mt-2 text-sm font-bold text-correct">You're at the top — keep it up!</p>
+              <p v-else-if="history.pointsToNextRank > 0" class="mt-2 text-sm text-ink/60">{{ history.pointsToNextRank }} more XP to pass the next rank.</p>
+              <p class="mt-3 text-xs leading-relaxed text-ink/50">Earn 10 XP for each exam completed once, plus 1 XP per correct answer on your best attempt. Retries can improve your best score. Other students appear as Learner #rank.</p>
+            </div>
+            <div>
+              <h2 class="font-display text-lg font-bold">Class leaderboard</h2>
+              <div v-if="history.leaderboard.length" class="mt-2 divide-y divide-ink/[0.07] rounded-xl bg-white/80 px-3">
+                <div v-for="(entry, index) in history.leaderboard" :key="index" class="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <span class="min-w-0 truncate"><b class="mr-2 text-ink/45">#{{ entry.rank }}</b>{{ entry.name }}<span class="ml-1 text-xs text-ink/45">· {{ entry.completedExams }} exams</span></span>
+                  <b class="shrink-0 tabular-nums text-pen">{{ entry.points }} XP</b>
+                </div>
+              </div>
+              <p v-else class="mt-2 rounded-xl bg-white/80 p-3 text-sm text-ink/55">No completed exams have been ranked yet.</p>
+            </div>
+          </div>
         </section>
 
         <section class="mt-5 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-ink/[0.07] sm:p-5">

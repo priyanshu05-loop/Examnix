@@ -1,5 +1,5 @@
 import type { UniversalPaper, UniversalQuestion } from "@/types"
-import { chat as providerChat, limitsFor, type ProviderEntry, type ProviderMessage } from "./providers"
+import { chat as providerChat, fetchEnvStatus, limitsFor, type ProviderEntry, type ProviderMessage } from "./providers"
 import { normalizeText, normalizeOptions } from "./normalize"
 import { validatePaper } from "./validate"
 import { jsonrepair } from "jsonrepair"
@@ -117,9 +117,13 @@ async function chatOnce(
   let wait = 900
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (signal.aborted) throw new Error("cancelled")
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
     try {
       const p = providerChat(entry, { model, messages, responseFormat: { type: "json_object" } })
-      const t = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("408 page timeout 8s")), 8000))
+      const timeoutMs = entry.baseUrl.includes("generativelanguage.googleapis.com") ? 28_000 : 12_000
+      const t = new Promise<never>((_, rej) => {
+        timeoutId = setTimeout(() => rej(new Error(`408 page timeout ${Math.round(timeoutMs / 1000)}s`)), timeoutMs)
+      })
       return await Promise.race([p, t])
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -128,10 +132,12 @@ async function chatOnce(
       const is429 = /\b429\b|rate.?limit|too many requests/i.test(msg)
       if (is429) throw e // 429 → next provider instantly, no wait (Hobby 10s wall, as requested)
       const retryAfter = /retry-after:\s*(\d+)/i.exec(msg)?.[1]
-      const retryable = /\b408\b/i.test(msg) || /\b5\d\d\b/.test(msg)
+      const retryable = !/\b408\b/i.test(msg) && /\b5\d\d\b/.test(msg)
       if (!retryable || attempt === 2) throw e
       wait = retryAfter ? Number(retryAfter) * 1000 : wait * 1.6
       await sleepJitter(Math.min(wait, 8000))
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
     }
   }
   throw new Error("unreachable")
@@ -305,7 +311,17 @@ export async function runAgentExtract(opts: {
   signal?: AbortSignal
 }): Promise<{ paper: UniversalPaper; progress: AgentProgress[] }> {
   const { jobId, pages, entry, allProviders = [], delayMs, resumeState, onProgress, onCheckpoint, signal } = opts
-  const chain = buildFallbackChain(entry, entry.model || "", [entry, ...allProviders])
+  const envStatus = await fetchEnvStatus()
+  if (entry.isPreset && entry.envKey && envStatus[entry.envKey] === false) {
+    throw new Error(`${entry.name} is not configured on this server. Configure ${entry.envKey}, or choose a provider that is available.`)
+  }
+  const configuredFallbacks = allProviders.filter((provider) => {
+    if (!provider.isPreset) return true
+    if (!provider.envKey) return !!provider.apiKey?.trim()
+    return envStatus[provider.envKey] === true
+  })
+  const chain = buildFallbackChain(entry, entry.model || "", [entry, ...configuredFallbacks])
+  if (!chain.length) throw new Error("No configured AI providers are available. Add a provider key and try again.")
   const signalRef = signal ?? new AbortController().signal
   const failedPages: { index: number; error: string }[] = []
 

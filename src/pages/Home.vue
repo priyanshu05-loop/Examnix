@@ -11,7 +11,8 @@
     <header ref="navEl" class="fixed top-0 inset-x-0 z-50 -translate-y-20 opacity-0">
       <nav class="mx-auto max-w-6xl px-5">
         <div class="nb-nav-shell mt-4 flex items-center justify-between gap-2 rounded-2xl border border-ink/[0.08] bg-white/85 pl-4 lg:pl-5 pr-2.5 py-2.5 shadow-[0_2px_20px_-8px_rgba(35,32,58,0.15)] backdrop-blur-md">
-          <RouterLink to="/" class="flex items-baseline gap-1.5 shrink-0">
+          <RouterLink to="/" class="flex items-center gap-2 shrink-0">
+            <img src="/images/Examnix-logo.png" alt="" aria-hidden="true" class="h-9 w-9 shrink-0 rounded-lg object-cover" />
             <span class="font-display font-bold text-lg lg:text-xl tracking-tight text-ink">Examnix</span>
             <span class="nb-logo-suffix font-hand text-base lg:text-lg text-redmargin -rotate-6 inline-block">pdf→cbt</span>
           </RouterLink>
@@ -22,11 +23,11 @@
             <RouterLink to="/about" class="hover:text-ink transition-colors">{{ t('nav.about') }}</RouterLink>
           </div>
           <div class="flex items-center gap-1.5 lg:gap-2 shrink-0">
-            <a href="https://github.com/namandhakad712/Rankify-PDF2CBT" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-ink/10 bg-white px-3 py-2.5 text-sm font-semibold text-ink/70 hover:text-ink hover:border-ink/20 hover:bg-paper transition-colors min-h-[40px]" aria-label="GitHub — open source" title="Open source on GitHub">
+            <a href="https://github.com/priyanshu05-loop?tab=repositories" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-ink/10 bg-white px-3 py-2.5 text-sm font-semibold text-ink/70 hover:text-ink hover:border-ink/20 hover:bg-paper transition-colors min-h-[40px]" aria-label="GitHub — open source" title="Open source on GitHub">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" class="shrink-0"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
               <span class="hidden lg:inline">GitHub</span>
             </a>
-            <a href="https://github.com/namandhakad712/Rankify-PDF2CBT" target="_blank" rel="noopener noreferrer" class="sm:hidden grid h-10 w-10 place-items-center rounded-xl border border-ink/10 bg-white text-ink/70 hover:text-ink transition-colors" aria-label="GitHub">
+            <a href="https://github.com/priyanshu05-loop?tab=repositories" target="_blank" rel="noopener noreferrer" class="sm:hidden grid h-10 w-10 place-items-center rounded-xl border border-ink/10 bg-white text-ink/70 hover:text-ink transition-colors" aria-label="GitHub">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
             </a>
             <LangSwitch />
@@ -330,7 +331,8 @@
       <div class="mx-auto max-w-6xl px-5 pt-10 lg:pt-16 pb-8 relative z-10">
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-8 lg:gap-10">
           <div class="min-w-0">
-            <div class="flex items-baseline gap-2">
+            <div class="flex items-center gap-3">
+              <img src="/images/Examnix-logo.png" alt="" aria-hidden="true" class="h-14 w-14 shrink-0 rounded-xl object-cover" />
               <span class="font-display font-extrabold text-cream text-2xl lg:text-3xl tracking-tight">Examnix</span>
               <span class="font-hand text-lg lg:text-xl text-hlyellow -rotate-6">pdf→cbt</span>
             </div>
@@ -352,7 +354,7 @@
           <span class="break-words">{{ t('footer.copyright') }}</span>
           <div class="flex items-center gap-4">
             <span class="font-hand text-base lg:text-lg normal-case tracking-normal text-hlyellow break-words" style="text-shadow: 0 0 14px rgba(255,216,77,0.6), 0 0 38px rgba(255,216,77,0.3);">{{ t('footer.students') }}</span>
-            <a href="https://github.com/namandhakad712/Rankify-PDF2CBT" target="_blank" rel="noopener noreferrer" class="text-cream/50 hover:text-cream transition-colors" aria-label="GitHub">
+            <a href="https://github.com/priyanshu05-loop?tab=repositories" target="_blank" rel="noopener noreferrer" class="text-cream/50 hover:text-cream transition-colors" aria-label="GitHub">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
             </a>
           </div>
@@ -778,7 +780,7 @@ useHead({
     { name: 'twitter:card', content: 'summary_large_image' }
   ],
   script: [
-    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Examnix PDF2CBT', applicationCategory: 'EducationalApplication', operatingSystem: 'Web', url: 'https://rankify-pdf2cbt.vercel.app/', image: 'https://rankify-pdf2cbt.vercel.app/og-image.png', description: 'Create online institute assessments from question papers and review student performance in one workspace.', author: { '@type': 'Person', name: 'Priyanshu', url: 'https://github.com/namandhakad712' } }) },
+    { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Examnix PDF2CBT', applicationCategory: 'EducationalApplication', operatingSystem: 'Web', url: 'https://rankify-pdf2cbt.vercel.app/', image: 'https://rankify-pdf2cbt.vercel.app/og-image.png', description: 'Create online institute assessments from question papers and review student performance in one workspace.', author: { '@type': 'Person', name: 'Priyanshu', url: 'https://github.com/priyanshu05-loop?tab=repositories' } }) },
     { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: [{ '@type': 'Question', name: 'What can our institute manage?', acceptedAnswer: { '@type': 'Answer', text: 'Publish and archive exams, manage student profiles and staff access, and review submitted results and reports.' } }, { '@type': 'Question', name: 'How do students join an institute exam?', acceptedAnswer: { '@type': 'Answer', text: 'Students open the exam link, enter their details and use the access code issued by their institute.' } }, { '@type': 'Question', name: 'Can staff review past performance?', acceptedAnswer: { '@type': 'Answer', text: 'Authorized institute members can review exam attempts, student histories and subject-level performance, and export reports.' } }, { '@type': 'Question', name: 'Can we check questions before publishing?', acceptedAnswer: { '@type': 'Answer', text: 'Review extracted questions and answers before creating an institute exam; add diagram crops where needed.' } }] }) },
   ]
 })

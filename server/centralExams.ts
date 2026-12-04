@@ -504,8 +504,102 @@ export async function attemptState(attemptId: string, headers: PlatformRequest["
   }
 }
 
+type LeaderboardAttempt = {
+  studentProfileId: string | null
+  examId: string
+  marksObtained: number | null
+  correctCount: number | null
+  submittedAt: Date | null
+}
+
+type LeaderboardProfile = {
+  id: string
+  name: string
+  standard: string
+  batch: string | null
+}
+
+function rankLeaderboard(
+  profiles: LeaderboardProfile[],
+  attempts: LeaderboardAttempt[],
+): (LeaderboardProfile & { points: number; completedExams: number; correctAnswers: number; rank: number })[] {
+  const profileIds = new Set(profiles.map((profile) => profile.id))
+  const bestByStudent = new Map<string, Map<string, LeaderboardAttempt>>()
+  for (const attempt of attempts) {
+    if (!attempt.studentProfileId || !profileIds.has(attempt.studentProfileId)) continue
+    const exams = bestByStudent.get(attempt.studentProfileId) || new Map<string, LeaderboardAttempt>()
+    const current = exams.get(attempt.examId)
+    const score = attempt.marksObtained ?? Number.NEGATIVE_INFINITY
+    const currentScore = current?.marksObtained ?? Number.NEGATIVE_INFINITY
+    const correct = attempt.correctCount ?? 0
+    const currentCorrect = current?.correctCount ?? 0
+    if (!current || score > currentScore || (score === currentScore && correct > currentCorrect)) {
+      exams.set(attempt.examId, attempt)
+    }
+    bestByStudent.set(attempt.studentProfileId, exams)
+  }
+
+  const rows = profiles.flatMap((profile) => {
+    const bestAttempts = [...(bestByStudent.get(profile.id)?.values() || [])]
+    if (!bestAttempts.length) return []
+    const correctAnswers = bestAttempts.reduce((sum, attempt) => sum + Math.max(0, attempt.correctCount || 0), 0)
+    return [{
+      ...profile,
+      completedExams: bestAttempts.length,
+      correctAnswers,
+      points: bestAttempts.length * 10 + correctAnswers,
+    }]
+  }).sort((left, right) =>
+    right.points - left.points ||
+    right.correctAnswers - left.correctAnswers ||
+    right.completedExams - left.completedExams ||
+    left.name.localeCompare(right.name),
+  )
+
+  let rank = 0
+  let lastPoints: number | null = null
+  return rows.map((row, index) => {
+    if (row.points !== lastPoints) {
+      rank = index + 1
+      lastPoints = row.points
+    }
+    return { ...row, rank }
+  })
+}
+
+async function instituteLeaderboard(instituteId: string) {
+  const profiles = await prisma.studentProfile.findMany({
+    where: { instituteId },
+    select: { id: true, name: true, standard: true, batch: true },
+  })
+  if (!profiles.length) return []
+  const attempts = await prisma.examAttempt.findMany({
+    where: {
+      status: AttemptStatus.SUBMITTED,
+      studentProfileId: { in: profiles.map((profile) => profile.id) },
+      exam: { is: { instituteId } },
+    },
+    select: {
+      studentProfileId: true,
+      examId: true,
+      marksObtained: true,
+      correctCount: true,
+      submittedAt: true,
+    },
+  })
+  return rankLeaderboard(profiles, attempts)
+}
+
 export async function dispatchExamRequest(request: PlatformRequest, path: string, body: JsonRecord) {
   const method = request.method.toUpperCase()
+  const leaderboardRoute = /^\/institutes\/([a-f\d]{24})\/leaderboard$/.exec(path)
+  if (leaderboardRoute && method === "GET") {
+    const user = await requireUser(request.headers)
+    await requireMembership(user.id, leaderboardRoute[1], [MembershipRole.OWNER, MembershipRole.ADMIN])
+    const leaderboard = await instituteLeaderboard(leaderboardRoute[1])
+    return { leaderboard: leaderboard.slice(0, 100), totalStudents: leaderboard.length }
+  }
+
   if (path === "/students" && method === "GET") {
     const user = await requireUser(request.headers)
     const instituteId = requiredText(new URL(request.url, "http://localhost").searchParams.get("instituteId"), "Institute ID", 24)
@@ -767,7 +861,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     const profile = await prisma.studentProfile.findUnique({
       where: { accessCodeHash: hashOpaqueToken(accessCode) },
       select: {
-        id: true, name: true, standard: true, batch: true, rollNumber: true,
+        id: true, instituteId: true, name: true, standard: true, batch: true, rollNumber: true,
         attempts: {
           where: { status: AttemptStatus.SUBMITTED },
           orderBy: { submittedAt: "desc" },
@@ -783,6 +877,25 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     })
     if (!profile) fail(403, "Student history could not be found for that access code.")
     const submitted = profile.attempts
+    const instituteRanks = await instituteLeaderboard(profile.instituteId)
+    let cohortRank = 0
+    let previousCohortPoints: number | null = null
+    const cohort = instituteRanks
+      .filter((entry) => entry.standard === profile.standard && (!profile.batch || entry.batch === profile.batch))
+      .map((entry, index) => {
+        if (entry.points !== previousCohortPoints) {
+          cohortRank = index + 1
+          previousCohortPoints = entry.points
+        }
+        return { ...entry, rank: cohortRank }
+      })
+    const ownRank = cohort.find((entry) => entry.id === profile.id)
+    const nextHigherPoints = ownRank
+      ? cohort.filter((entry) => entry.points > ownRank.points)
+        .reduce((lowest, entry) => Math.min(lowest, entry.points), Number.POSITIVE_INFINITY)
+      : Number.POSITIVE_INFINITY
+    const visibleLeaderboard = cohort.slice(0, 10)
+    if (ownRank && !visibleLeaderboard.some((entry) => entry.id === ownRank.id)) visibleLeaderboard.push(ownRank)
     const average = submitted.length
       ? submitted.reduce((sum, attempt) => sum + (attempt.percentage || 0), 0) / submitted.length
       : 0
@@ -808,6 +921,18 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
         highestMarks: submitted.length ? submitted.reduce((highest, attempt) => Math.max(highest, attempt.marksObtained ?? -Infinity), -Infinity) : 0,
         latestMarks: submitted[0]?.marksObtained ?? null,
         highestPercentage: submitted.length ? submitted.reduce((highest, attempt) => Math.max(highest, attempt.percentage ?? -Infinity), -Infinity) : 0,
+        points: ownRank?.points ?? 0,
+        leaderboardRank: ownRank?.rank ?? null,
+        leaderboardSize: cohort.length,
+        pointsToNextRank: ownRank && ownRank.rank > 1 && Number.isFinite(nextHigherPoints)
+          ? nextHigherPoints - ownRank.points + 1
+          : 0,
+        leaderboard: visibleLeaderboard.map((entry) => ({
+          rank: entry.rank,
+          name: entry.id === profile.id ? entry.name : `Learner ${entry.rank}`,
+          points: entry.points,
+          completedExams: entry.completedExams,
+        })),
         subjectPerformance: [...subjectGroups.entries()].map(([subject, attempts]) => ({
           subject,
           attempts: attempts.length,
