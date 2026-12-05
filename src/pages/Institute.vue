@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue"
+import ExcelJS from "exceljs"
 import { useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
 import { platformApiUrl } from "@/lib/platformApi"
@@ -122,6 +123,7 @@ const examCursor = ref<string | null>(null)
 const loadingExams = ref(false)
 const students = ref<StudentSummary[]>([])
 const bulkStudentCodes = ref<{ studentId: string; studentName: string; accessCode: string; expiresAt: string }[]>([])
+const studentCodeQueue = ref<{ studentId: string; studentName: string; standard: string; rollNumber: string; batch: string; accessCode: string; expiresAt: string }[]>([])
 const teacherAssignments = ref<TeacherAssignmentSummary[]>([])
 const instituteMaterials = ref<InstituteMaterial[]>([])
 const leaderboard = ref<LeaderboardEntry[]>([])
@@ -430,6 +432,7 @@ async function createStudent() {
     newStudentCode.value = result.accessCode
     newStudentCodeMessage.value = "Student code (copy and give to student):"
     newStudentCodeStudentId.value = result.student.id
+    queueStudentCode(result.student.id, result.student.name, result.student.standard, result.student.rollNumber || "", result.student.batch || "", result.accessCode, result.student.accessCodeExpiresAt || "")
     studentForm.value = { name: "", standard: "", rollNumber: "", batch: "", academicYear: "", subjects: "", email: "", externalId: "" }
     await loadStudents()
   } catch (reason) {
@@ -450,6 +453,11 @@ async function bulkGenerateStudentCodes() {
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) },
     )
     bulkStudentCodes.value = result.codes
+    const studentById = new Map(students.value.map((student) => [student.id, student]))
+    for (const code of result.codes) {
+      const student = studentById.get(code.studentId)
+      queueStudentCode(code.studentId, code.studentName, student?.standard || "", student?.rollNumber || "", student?.batch || "", code.accessCode, code.expiresAt)
+    }
     await loadStudents()
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
@@ -544,6 +552,41 @@ async function copyCode(code: string) {
   await navigator.clipboard.writeText(code)
 }
 
+function queueStudentCode(studentId: string, studentName: string, standard: string, rollNumber: string, batch: string, accessCode: string, expiresAt: string) {
+  studentCodeQueue.value = [
+    ...studentCodeQueue.value.filter((entry) => entry.studentId !== studentId),
+    { studentId, studentName, standard, rollNumber, batch, accessCode, expiresAt },
+  ]
+}
+
+async function downloadStudentCodes() {
+  if (!studentCodeQueue.value.length) return
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet("Student codes")
+  sheet.columns = [
+    { header: "Student name", key: "studentName", width: 26 },
+    { header: "Standard", key: "standard", width: 16 },
+    { header: "Roll number", key: "rollNumber", width: 18 },
+    { header: "Batch", key: "batch", width: 20 },
+    { header: "Student access code", key: "accessCode", width: 42 },
+    { header: "Code expires", key: "expiresAt", width: 24 },
+  ]
+  for (const entry of studentCodeQueue.value) {
+    sheet.addRow({ ...entry, expiresAt: entry.expiresAt ? new Date(entry.expiresAt).toLocaleString() : "" })
+  }
+  sheet.views = [{ state: "frozen", ySplit: 1 }]
+  sheet.autoFilter = { from: "A1", to: "F1" }
+  sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } }
+  sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2F5FE0" } }
+  const buffer = await workbook.xlsx.writeBuffer()
+  const url = URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }))
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = "student-access-codes.xlsx"
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 async function regenerateStudentCode(student: StudentSummary) {
   if (!window.confirm(`Generate a new access code for ${student.name}? Their old code will stop working.`)) return
   studentActionBusyId.value = student.id
@@ -560,6 +603,7 @@ async function regenerateStudentCode(student: StudentSummary) {
     newStudentCode.value = result.accessCode
     newStudentCodeMessage.value = `New code for ${student.name}; the old code no longer works:`
     newStudentCodeStudentId.value = student.id
+    queueStudentCode(student.id, student.name, student.standard, student.rollNumber || "", student.batch || "", result.accessCode, student.accessCodeExpiresAt || "")
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
@@ -798,6 +842,7 @@ onMounted(loadSession)
                 <span>{{ newStudentCodeMessage }}</span><code class="font-mono font-bold">{{ newStudentCode }}</code><button class="font-bold text-pen underline" @click="copyStudentCode">Copy</button>
               </div>
               <button :disabled="studentActionBusyId === 'bulk'" class="mt-3 min-h-[38px] rounded-lg border border-ink/15 px-3 text-xs font-bold disabled:opacity-50" @click="bulkGenerateStudentCodes">{{ studentActionBusyId === "bulk" ? "Generating…" : "Generate missing / expired codes in bulk" }}</button>
+              <button :disabled="!studentCodeQueue.length" class="ml-2 mt-3 min-h-[38px] rounded-lg border border-ink/15 px-3 text-xs font-bold disabled:opacity-50" @click="downloadStudentCodes">Download student codes (Excel)</button>
               <div v-if="bulkStudentCodes.length" class="mt-3 max-h-56 divide-y divide-correct/10 overflow-auto rounded-lg border border-correct/20 bg-white p-3">
                 <p class="pb-2 text-xs font-bold text-correct">New access codes — copy and share securely; they are shown only now.</p>
                 <div v-for="code in bulkStudentCodes" :key="code.studentId" class="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
