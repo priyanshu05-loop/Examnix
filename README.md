@@ -22,6 +22,7 @@ Live demo: https://rankify-pdf2cbt.vercel.app/
 - Exports complete reports or mistakes-only reports to PDF.
 - Shares private individual tests and centrally managed institute exams through Vercel Blob.
 - Supports institute owners, admins, exam conductors, and read-only viewers with email verification.
+- Includes code-authenticated student and teacher portals for published results and class study materials.
 - Includes an institute-scoped Maharashtra State Board question bank and paper generator at `/question-bank`.
 - Collects student attempts centrally, grades them on the server, and maintains institute and student history.
 - Exports exam, subject, batch, institute, and student reports to Excel workbooks.
@@ -183,7 +184,10 @@ AUTH_SECRET=<at-least-32-random-characters>
 BREVO_API_KEY=<brevo-api-key>
 AUTH_FROM_EMAIL=Examnix <verified-sender@example.com>
 BLOB_READ_WRITE_TOKEN=<vercel-blob-token>
+PUBLIC_APP_URL=https://your-deployed-examnix-domain.example
 ```
+
+`PUBLIC_APP_URL` is the public base URL used for emailed invitations. Set it to the deployed ExamNix URL for production so invitees are not sent to a local development address. In local development, the request origin is used; local invitation links use HTTP.
 
 For verification codes and institute invitations, create a Brevo API key and verify the sender address in Brevo before sending. Set `AUTH_FROM_EMAIL` to the verified address, optionally with a display name such as `Examnix <verified-sender@example.com>`.
 
@@ -201,9 +205,12 @@ Run `db:push` against the intended database before deploying. It creates/updates
 
 - Owners register and verify their email with a one-time code. Brevo sends verification and invitation emails.
 - Institute roles are `OWNER`, `ADMIN`, `CONDUCTOR`, and `VIEWER`; API requests enforce membership and exam ownership on the server.
-- Owners/admins create institute student profiles and distribute each generated access code privately. If a student loses a code, an owner/admin can generate a replacement; the old code stops working. Deleting a student profile preserves past exam attempts and results but detaches them from that profile.
+- Owners/admins create institute student profiles, assign their subjects, and distribute each generated access code privately. If a student loses a code, an owner/admin can generate a replacement; the old code stops working. Deleting a student profile preserves past exam attempts and results but detaches them from that profile.
 - Verified conductors publish exams from `/review`. Exam links contain unique opaque tokens; papers are stored privately in Vercel Blob and student responses are checked against the institute profile.
 - Attempts and server-calculated scores are stored in MongoDB. Students can view their submitted history at `/student/history`; authorized institute users can view exam results and student histories at `/institute`.
+- Students can also sign in at `/student/portal` using their institute-issued code. The portal uses an HTTP-only session cookie; codes are stored as hashes, expire after one year when generated, and can be regenerated or revoked by an institute admin. The existing `/student/history` code-entry flow remains available. Student results, test history, and notes are cursor-paginated; note visibility respects the student's institute, class, subject assignments, academic year, batch, and publication status.
+- Institute owners/admins invite teachers through the existing verified membership flow using the `CONDUCTOR` role, then assign standards, subjects, and optional batches from `/institute`. Teachers manage private PDF notes at `/teacher`; PDF uploads support up to 3.5 MB via a bounded raw-file endpoint, and student file access is checked against the student's institute, class, academic year, batch, and published status.
+- Student and teacher portal records extend the existing MongoDB/Prisma schema. Apply additive schema updates with `pnpm db:generate` and `pnpm db:push` after reviewing the schema against the intended database. These commands do not reset or truncate existing collections.
 - Excel exports include result rows, exam summaries, and subject analytics. Available reports cover an exam, subject, batch, institute history, or one student.
 
 Centralized platform setup requires a configured MongoDB replica set, Brevo sender/API key, `AUTH_SECRET`, and Vercel Blob token. Without these services, the original local extraction and CBT workflow remains available, but centralized authentication, publishing, and result collection will not work.

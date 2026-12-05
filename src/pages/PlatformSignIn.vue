@@ -92,6 +92,7 @@ async function verifyCode() {
             Email address
             <input v-model.trim="email" required type="email" maxlength="254" autocomplete="email" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />
           </label>
+          <p v-if="invitationToken" class="-mt-2 text-xs leading-relaxed text-ink/55">Use the same email address that received this invitation. We’ll send you a one-time verification code to finish joining.</p>
           <p v-if="error" class="rounded-lg border border-redmargin/30 bg-redmargin/[0.06] px-3 py-2.5 text-sm text-redmargin" role="alert">{{ error }}</p>
           <button :disabled="busy" class="min-h-[46px] rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white disabled:opacity-50" @click="requestCode">{{ busy ? "Sending…" : "Email me a code" }}</button>
           <button v-if="!invitationToken" class="text-sm font-semibold text-pen underline underline-offset-4" @click="mode = mode === 'signin' ? 'signup' : 'signin'; error = ''">

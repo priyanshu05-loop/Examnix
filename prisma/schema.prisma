@@ -50,6 +50,13 @@ enum QuestionStatus {
   REJECTED
 }
 
+enum StudyMaterialStatus {
+  DRAFT
+  PUBLISHED
+  UNPUBLISHED
+  ARCHIVED
+}
+
 model Institute {
   id          String       @id @default(auto()) @map("_id") @db.ObjectId
   name        String
@@ -63,6 +70,8 @@ model Institute {
   bankQuestions BankQuestion[]
   questionSources QuestionSource[]
   generatedPapers GeneratedPaper[]
+  teacherAssignments TeacherAssignment[]
+  studyMaterials StudyMaterial[]
 }
 
 model User {
@@ -80,6 +89,8 @@ model User {
   createdGeneratedPapers GeneratedPaper[] @relation("GeneratedPaperCreator")
   invitations     Invitation[] @relation("InvitationCreator")
   linkedStudents  StudentProfile[]
+  teacherAssignments TeacherAssignment[]
+  studyMaterials StudyMaterial[] @relation("StudyMaterialAuthor")
 }
 
 model Membership {
@@ -147,23 +158,100 @@ model StudentProfile {
   linkedUserId    String?       @db.ObjectId
   identityKey     String        @default(uuid())
   accessCodeHash  String?       @unique
+  accessCodeLastFour String?
+  accessCodeExpiresAt DateTime?
+  accessCodeRevokedAt DateTime?
   externalId      String?
   email           String?
   emailVerifiedAt DateTime?
   name            String
   standard        String
   batch           String?
+  academicYear    String?
+  subjects        String[]      @default([])
   rollNumber      String?
+  isActive        Boolean       @default(true)
+  lastAccessedAt  DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   institute       Institute     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
   linkedUser      User?         @relation(fields: [linkedUserId], references: [id], onDelete: SetNull)
   attempts        ExamAttempt[]
+  portalSessions  StudentPortalSession[]
 
   @@unique([instituteId, identityKey])
   @@index([instituteId, linkedUserId])
   @@index([instituteId, email])
   @@index([instituteId, standard, batch])
+}
+
+model StudentPortalSession {
+  id                String        @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash         String        @unique
+  studentProfileId String        @db.ObjectId
+  expiresAt         DateTime
+  createdAt         DateTime      @default(now())
+  studentProfile   StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@index([studentProfileId, expiresAt])
+  @@index([expiresAt])
+}
+
+model StudentLoginThrottle {
+  id              String   @id @map("_id")
+  windowStartedAt DateTime
+  attempts        Int      @default(0)
+  blockedUntil    DateTime?
+
+  @@index([blockedUntil])
+}
+
+model TeacherAssignment {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  assignmentKey String   @unique
+  instituteId  String    @db.ObjectId
+  userId       String    @db.ObjectId
+  standard     String
+  subject      String
+  batch        String?
+  createdAt    DateTime  @default(now())
+  institute    Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([instituteId, userId])
+  @@index([instituteId, standard, subject])
+}
+
+model StudyMaterial {
+  id             String              @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId    String              @db.ObjectId
+  teacherId      String              @db.ObjectId
+  title          String
+  description    String
+  standard       String
+  subject        String
+  batch          String?
+  category       String
+  academicYear   String?
+  pyqYear        Int?
+  chapter        String?
+  tags           String[]            @default([])
+  storageKey     String              @unique
+  fileType       String              @default("application/pdf")
+  fileSize       Int
+  allowDownload  Boolean             @default(true)
+  status         StudyMaterialStatus @default(DRAFT)
+  scheduledAt    DateTime?
+  publishedAt    DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  institute      Institute           @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  teacher        User                @relation("StudyMaterialAuthor", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([instituteId, standard, subject, status])
+  @@index([instituteId, academicYear, batch])
+  @@index([teacherId, createdAt])
+  @@index([status, scheduledAt])
 }
 
 model Exam {

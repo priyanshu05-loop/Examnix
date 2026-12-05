@@ -5,6 +5,7 @@ import type { UniversalPaper, UniversalQuestion } from "../src/types/index.js"
 import { getEnv } from "./core.js"
 import { hashOpaqueToken, requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
 import { prisma } from "./db.js"
+import { enforceStudentCodeRateLimit, resetStudentCodeRateLimit } from "./studentPortal.js"
 import type { PlatformRequest } from "./platform.js"
 
 type JsonRecord = Record<string, unknown>
@@ -29,6 +30,23 @@ function optionalText(value: unknown, label: string, maxLength: number): string 
   if (value == null || value === "") return null
   if (typeof value !== "string" || value.trim().length > maxLength) fail(400, `${label} is too long.`)
   return value.trim() || null
+}
+
+function studentSubjects(value: unknown): string[] {
+  if (value == null || value === "") return []
+  const values = typeof value === "string" ? value.split(",") : value
+  if (!Array.isArray(values) || values.length > 30 ||
+      !values.every((subject) => typeof subject === "string" && subject.trim().length <= 100)) {
+    fail(400, "Subjects must be a comma-separated list or a list of up to 30 short names.")
+  }
+  const unique = new Map<string, string>()
+  for (const value of values) {
+    if (typeof value !== "string") continue
+    const subject = value
+    const trimmed = subject.trim()
+    if (trimmed) unique.set(trimmed.toLowerCase(), trimmed)
+  }
+  return [...unique.values()]
 }
 
 function numberValue(value: unknown, label: string, min: number, max: number): number {
@@ -293,19 +311,23 @@ export async function getPublicExam(token: string) {
   }
 }
 
-export async function startAttempt(token: string, bodyValue: unknown) {
+export async function startAttempt(token: string, bodyValue: unknown, headers: PlatformRequest["headers"]) {
   const body = bodyObject(bodyValue)
   const publicExam = await getPublicExam(token)
   const now = new Date()
   if (now < publicExam.exam.startsAt) fail(403, "This exam has not started yet.")
   if (now > publicExam.exam.endsAt) fail(410, "This exam has ended.")
   const studentCode = requiredText(body.studentCode, "Student access code", 100)
+  await enforceStudentCodeRateLimit(headers)
   const profile = await prisma.studentProfile.findUnique({
     where: { accessCodeHash: hashOpaqueToken(studentCode) },
   })
-  if (!profile || profile.instituteId !== (await prisma.exam.findUnique({ where: { id: publicExam.exam.id }, select: { instituteId: true } }))?.instituteId) {
+  if (!profile || !profile.isActive || profile.accessCodeRevokedAt ||
+      (profile.accessCodeExpiresAt && profile.accessCodeExpiresAt <= now) ||
+      profile.instituteId !== (await prisma.exam.findUnique({ where: { id: publicExam.exam.id }, select: { instituteId: true } }))?.instituteId) {
     fail(403, "The student access code is invalid for this institute.")
   }
+  await resetStudentCodeRateLimit(headers)
   if (publicExam.exam.standard && profile.standard !== publicExam.exam.standard) fail(403, "This student is not enrolled in the exam's standard.")
   if (publicExam.exam.batch && profile.batch !== publicExam.exam.batch) fail(403, "This student is not enrolled in the exam's batch.")
 
@@ -612,9 +634,19 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
           : {}),
       },
       orderBy: [{ standard: "asc" }, { batch: "asc" }, { name: "asc" }],
-      select: { id: true, externalId: true, name: true, standard: true, batch: true, rollNumber: true, email: true, createdAt: true },
+      select: {
+        id: true, externalId: true, name: true, standard: true, batch: true, rollNumber: true, email: true, createdAt: true,
+        academicYear: true, isActive: true, accessCodeLastFour: true, accessCodeExpiresAt: true, lastAccessedAt: true,
+        subjects: true,
+      },
     })
-    return { students }
+    return {
+      students: students.map((student) => ({
+        ...student,
+        accessCodeMasked: student.accessCodeLastFour ? `EX-••••${student.accessCodeLastFour}` : null,
+        accessCodeLastFour: undefined,
+      })),
+    }
   }
   const studentCollection = /^\/institutes\/([a-f\d]{24})\/students$/.exec(path)
   if (studentCollection && method === "POST") {
@@ -622,6 +654,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     const instituteId = studentCollection[1]
     await requireMembership(user.id, instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN])
     const studentCode = `EX-${randomBytes(16).toString("hex").toUpperCase()}`
+    const accessCodeExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
     const student = await prisma.studentProfile.create({
       data: {
         instituteId,
@@ -632,10 +665,15 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
         email: optionalText(body.email, "Email", 254)?.toLowerCase() || null,
         externalId: optionalText(body.externalId, "Student ID", 100),
         accessCodeHash: hashOpaqueToken(studentCode),
+        accessCodeLastFour: studentCode.slice(-4),
+        accessCodeExpiresAt,
+        accessCodeRevokedAt: null,
+        academicYear: optionalText(body.academicYear, "Academic year", 30),
+        subjects: studentSubjects(body.subjects),
       },
       select: { id: true, name: true, standard: true, batch: true, rollNumber: true, email: true },
     })
-    return { student, accessCode: studentCode }
+    return { student, accessCode: studentCode, accessCodeExpiresAt }
   }
 
   const studentAccessCode = /^\/institutes\/([a-f\d]{24})\/students\/([a-f\d]{24})\/access-code$/.exec(path)
@@ -645,19 +683,98 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     await requireMembership(user.id, instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN])
     const student = await prisma.studentProfile.findFirst({
       where: { id: studentAccessCode[2], instituteId },
-      select: { id: true },
+      select: { id: true, isActive: true },
     })
     if (!student) fail(404, "Student profile not found.")
 
     const accessCode = `EX-${randomBytes(16).toString("hex").toUpperCase()}`
+    const accessCodeExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
     await prisma.studentProfile.update({
       where: { id: student.id },
-      data: { accessCodeHash: hashOpaqueToken(accessCode) },
+      data: {
+        accessCodeHash: hashOpaqueToken(accessCode),
+        accessCodeLastFour: accessCode.slice(-4),
+        accessCodeExpiresAt,
+        accessCodeRevokedAt: null,
+      },
     })
-    return { accessCode }
+    await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: student.id } })
+    return { accessCode, accessCodeExpiresAt }
+  }
+
+  const bulkAccessCodes = /^\/institutes\/([a-f\d]{24})\/students\/bulk-access-codes$/.exec(path)
+  if (bulkAccessCodes && method === "POST") {
+    const user = await requireUser(request.headers)
+    const instituteId = bulkAccessCodes[1]
+    await requireMembership(user.id, instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN])
+    const students = await prisma.studentProfile.findMany({
+      where: { instituteId, isActive: true },
+      select: { id: true, name: true, accessCodeHash: true, accessCodeExpiresAt: true, accessCodeRevokedAt: true },
+    })
+    const now = new Date()
+    const codes: { studentId: string; studentName: string; accessCode: string; expiresAt: Date }[] = []
+    for (const student of students) {
+      if (student.accessCodeHash && !student.accessCodeRevokedAt &&
+          (!student.accessCodeExpiresAt || student.accessCodeExpiresAt > now)) continue
+      const accessCode = `EX-${randomBytes(16).toString("hex").toUpperCase()}`
+      const expiresAt = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000)
+      await prisma.studentProfile.update({
+        where: { id: student.id },
+        data: {
+          accessCodeHash: hashOpaqueToken(accessCode),
+          accessCodeLastFour: accessCode.slice(-4),
+          accessCodeExpiresAt: expiresAt,
+          accessCodeRevokedAt: null,
+        },
+      })
+      await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: student.id } })
+      codes.push({ studentId: student.id, studentName: student.name, accessCode, expiresAt })
+    }
+    return { codes }
+  }
+
+  const revokeStudentCode = /^\/institutes\/([a-f\d]{24})\/students\/([a-f\d]{24})\/revoke-code$/.exec(path)
+  if (revokeStudentCode && method === "PATCH") {
+    const user = await requireUser(request.headers)
+    const instituteId = revokeStudentCode[1]
+    await requireMembership(user.id, instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN])
+    const updated = await prisma.studentProfile.updateMany({
+      where: { id: revokeStudentCode[2], instituteId },
+      data: {
+        accessCodeHash: hashOpaqueToken(`revoked:${randomBytes(32).toString("hex")}`),
+        accessCodeLastFour: null,
+        accessCodeExpiresAt: null,
+        accessCodeRevokedAt: new Date(),
+      },
+    })
+    if (updated.count !== 1) fail(404, "Student profile not found.")
+    await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: revokeStudentCode[2] } })
+    return { ok: true }
   }
 
   const studentRecord = /^\/institutes\/([a-f\d]{24})\/students\/([a-f\d]{24})$/.exec(path)
+  if (studentRecord && method === "PATCH") {
+    const user = await requireUser(request.headers)
+    const instituteId = studentRecord[1]
+    await requireMembership(user.id, instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN])
+    const data: { isActive?: boolean; academicYear?: string | null; subjects?: string[] } = {}
+    if (body.isActive !== undefined) {
+      if (typeof body.isActive !== "boolean") fail(400, "Student status must be active or inactive.")
+      data.isActive = body.isActive
+    }
+    if (body.academicYear !== undefined) data.academicYear = optionalText(body.academicYear, "Academic year", 30)
+    if (body.subjects !== undefined) data.subjects = studentSubjects(body.subjects)
+    if (!Object.keys(data).length) fail(400, "No supported student fields were supplied.")
+    const updated = await prisma.studentProfile.updateMany({
+      where: { id: studentRecord[2], instituteId },
+      data,
+    })
+    if (updated.count !== 1) fail(404, "Student profile not found.")
+    if (data.isActive === false) {
+      await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: studentRecord[2] } })
+    }
+    return { ok: true }
+  }
   if (studentRecord && method === "DELETE") {
     const user = await requireUser(request.headers)
     const instituteId = studentRecord[1]
@@ -856,12 +973,14 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
   }
 
   if (path === "/public/student-history" && method === "POST") {
+    await enforceStudentCodeRateLimit(request.headers)
     const accessCode = requiredText(body.accessCode, "Student access code", 100).toUpperCase()
     if (!/^EX-[A-F\d]{32}$/.test(accessCode)) fail(403, "Student history could not be found for that access code.")
     const profile = await prisma.studentProfile.findUnique({
       where: { accessCodeHash: hashOpaqueToken(accessCode) },
       select: {
         id: true, instituteId: true, name: true, standard: true, batch: true, rollNumber: true,
+        isActive: true, accessCodeRevokedAt: true, accessCodeExpiresAt: true,
         attempts: {
           where: { status: AttemptStatus.SUBMITTED },
           orderBy: { submittedAt: "desc" },
@@ -875,7 +994,11 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
         },
       },
     })
-    if (!profile) fail(403, "Student history could not be found for that access code.")
+    if (!profile || !profile.isActive || profile.accessCodeRevokedAt ||
+        (profile.accessCodeExpiresAt && profile.accessCodeExpiresAt <= new Date())) {
+      fail(403, "Student history could not be found for that access code.")
+    }
+    await resetStudentCodeRateLimit(request.headers)
     const submitted = profile.attempts
     const instituteRanks = await instituteLeaderboard(profile.instituteId)
     let cohortRank = 0
@@ -947,7 +1070,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
   const publicExam = /^\/public\/exams\/([^/]+)$/.exec(path)
   if (publicExam && method === "GET") return await getPublicExam(decodeURIComponent(publicExam[1]))
   const publicAttempts = /^\/public\/exams\/([^/]+)\/attempts$/.exec(path)
-  if (publicAttempts && method === "POST") return await startAttempt(decodeURIComponent(publicAttempts[1]), body)
+  if (publicAttempts && method === "POST") return await startAttempt(decodeURIComponent(publicAttempts[1]), body, request.headers)
 
   const answerRoute = /^\/attempts\/([a-f\d]{24})\/answers$/.exec(path)
   if (answerRoute && method === "PUT") return await saveAttemptAnswers(answerRoute[1], request.headers, body)

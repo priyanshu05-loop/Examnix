@@ -6,6 +6,8 @@ import { dispatchExamRequest } from "./centralExams.js"
 import { buildInstituteReport } from "./reports.js"
 import { prisma } from "./db.js"
 import { dispatchQuestionBankRequest } from "./questionBank.js"
+import { dispatchStudentPortalRequest } from "./studentPortal.js"
+import { dispatchTeacherMaterialBinaryUpload, dispatchTeacherMaterialsRequest } from "./teacherMaterials.js"
 import { isEmailConfigured, sendTransactionalEmail } from "./email.js"
 import {
   consumeChallenge,
@@ -28,6 +30,7 @@ export type PlatformRequest = {
   url: string
   headers: IncomingHttpHeaders
   body: unknown
+  rawBody?: Buffer
 }
 
 export type PlatformResponse = {
@@ -53,7 +56,7 @@ function text(value: unknown, label: string, maxLength: number): string {
   return result
 }
 
-function validateOrigin(headers: IncomingHttpHeaders): void {
+export function validateRequestOrigin(headers: IncomingHttpHeaders): void {
   const origin = headers.origin
   if (!origin) return
   const host = String(headers["x-forwarded-host"] || headers.host || "").split(",")[0].trim()
@@ -79,11 +82,46 @@ async function uniqueSlug(name: string): Promise<string> {
   fail(503, "Could not reserve an institute URL. Please try again.")
 }
 
+function invitationOrigin(headers: IncomingHttpHeaders): URL {
+  const configuredOrigin = getEnv("PUBLIC_APP_URL").trim()
+  if (configuredOrigin) {
+    try {
+      const url = new URL(configuredOrigin)
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+        fail(503, "PUBLIC_APP_URL must be an HTTP(S) URL without credentials.")
+      }
+      return url
+    } catch (error) {
+      if (error instanceof Error && "status" in error) throw error
+      fail(503, "PUBLIC_APP_URL must be a valid HTTP(S) URL.")
+    }
+  }
+
+  const requestOrigin = Array.isArray(headers.origin) ? headers.origin[0] : headers.origin
+  if (requestOrigin) {
+    try {
+      const url = new URL(requestOrigin)
+      if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) return url
+    } catch {
+      // The request origin is validated before invitation routes are dispatched.
+    }
+  }
+
+  const forwardedHost = headers["x-forwarded-host"] || headers.host || "localhost:5173"
+  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost).split(",")[0].trim()
+  const forwardedProto = headers["x-forwarded-proto"]
+  const protocol = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(",")[0].trim()
+  const localHost = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i.test(host)
+  const scheme = protocol === "http" || protocol === "https" ? protocol : localHost ? "http" : "https"
+  try {
+    return new URL(`${scheme}://${host}`)
+  } catch {
+    fail(503, "Could not determine the public application URL for this invitation.")
+  }
+}
+
 async function sendInvitation(email: string, instituteName: string, role: MembershipRole, token: string, headers: IncomingHttpHeaders) {
-  const forwardedHost = String(headers["x-forwarded-host"] || headers.host || "localhost:5173").split(",")[0].trim()
-  const forwardedProto = String(headers["x-forwarded-proto"] || "https").split(",")[0].trim()
-  const origin = `${forwardedProto}://${forwardedHost}`
-  const inviteUrl = new URL("/platform/sign-in", origin)
+  const inviteUrl = new URL("/platform/sign-in", invitationOrigin(headers))
   inviteUrl.searchParams.set("invite", token)
   await sendTransactionalEmail({
     to: email,
@@ -240,7 +278,11 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
     const method = request.method.toUpperCase()
     const url = new URL(request.url, "http://localhost")
     const path = url.pathname.replace(/\/+$/, "").replace(/^\/api\/platform/, "") || "/"
-    if (method !== "GET") validateOrigin(request.headers)
+    if (method !== "GET") validateRequestOrigin(request.headers)
+    if (path === "/teacher/notes/upload-file" && method === "POST") {
+      if (!request.rawBody) fail(400, "The PDF upload body is missing.")
+      return await dispatchTeacherMaterialBinaryUpload(request, request.rawBody)
+    }
     const body = method === "GET" ? {} : objectBody(request.body)
 
     if (path === "/auth/request-code" && method === "POST") {
@@ -355,6 +397,12 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
         body: report.file,
       }
     }
+
+    const studentPortalResult = await dispatchStudentPortalRequest(request, path, body)
+    if (studentPortalResult) return studentPortalResult
+
+    const teacherMaterialsResult = await dispatchTeacherMaterialsRequest(request, path, body)
+    if (teacherMaterialsResult) return teacherMaterialsResult
 
     const questionBankResult = await dispatchQuestionBankRequest(request, path, body)
     if (questionBankResult) {

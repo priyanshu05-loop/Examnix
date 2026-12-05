@@ -7,6 +7,8 @@ import { sendTransactionalEmail } from "./email.js"
 
 const SESSION_COOKIE = "examnix_session"
 const SESSION_DAYS = 14
+const STUDENT_SESSION_COOKIE = "examnix_student"
+const STUDENT_SESSION_DAYS = 30
 const CHALLENGE_MINUTES = 10
 const MAX_CHALLENGE_ATTEMPTS = 5
 
@@ -51,18 +53,88 @@ function equalHex(left: string, right: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-function cookieValue(headers: IncomingHttpHeaders): string | null {
+function cookieValue(headers: IncomingHttpHeaders, cookieName = SESSION_COOKIE): string | null {
   const cookies = headers.cookie?.split(";") ?? []
   for (const cookie of cookies) {
     const [name, ...value] = cookie.trim().split("=")
-    if (name === SESSION_COOKIE) return decodeURIComponent(value.join("="))
+    if (name === cookieName) return decodeURIComponent(value.join("="))
   }
   return null
 }
 
-export function sessionCookie(token: string, maxAgeSeconds: number): string {
+function cookie(token: string, name: string, maxAgeSeconds: number): string {
   const secure = process.env.NODE_ENV === "production" || process.env.VERCEL === "1"
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`
+  return `${name}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`
+}
+
+export function sessionCookie(token: string, maxAgeSeconds: number): string {
+  return cookie(token, SESSION_COOKIE, maxAgeSeconds)
+}
+
+export function studentSessionCookie(token: string, maxAgeSeconds: number): string {
+  return cookie(token, STUDENT_SESSION_COOKIE, maxAgeSeconds)
+}
+
+export async function createStudentPortalSession(studentProfileId: string): Promise<{ token: string; maxAge: number }> {
+  const token = randomToken()
+  const maxAge = STUDENT_SESSION_DAYS * 24 * 60 * 60
+  await prisma.studentPortalSession.create({
+    data: {
+      tokenHash: digest(token),
+      studentProfileId,
+      expiresAt: new Date(Date.now() + maxAge * 1000),
+    },
+  })
+  return { token, maxAge }
+}
+
+export async function currentStudent(headers: IncomingHttpHeaders) {
+  const token = cookieValue(headers, STUDENT_SESSION_COOKIE)
+  if (!token) return null
+  const tokenHash = digest(token)
+  const session = await prisma.studentPortalSession.findUnique({
+    where: { tokenHash },
+    select: {
+      expiresAt: true,
+      studentProfile: {
+        select: {
+          id: true,
+          instituteId: true,
+          name: true,
+          standard: true,
+          batch: true,
+          academicYear: true,
+          subjects: true,
+          rollNumber: true,
+          accessCodeLastFour: true,
+          accessCodeHash: true,
+          accessCodeExpiresAt: true,
+          accessCodeRevokedAt: true,
+          isActive: true,
+          institute: { select: { id: true, name: true } },
+        },
+      },
+    },
+  })
+  const now = new Date()
+  const profile = session?.studentProfile
+  if (!session || session.expiresAt <= now || !profile || !profile.isActive ||
+      !profile.accessCodeHash || profile.accessCodeRevokedAt ||
+      (profile.accessCodeExpiresAt && profile.accessCodeExpiresAt <= now)) {
+    if (session) await prisma.studentPortalSession.deleteMany({ where: { tokenHash } })
+    return null
+  }
+  await prisma.studentProfile.update({
+    where: { id: profile.id },
+    data: { lastAccessedAt: now },
+  })
+  const { accessCodeHash: _accessCodeHash, accessCodeRevokedAt: _accessCodeRevokedAt, ...student } = profile
+  return student
+}
+
+export async function revokeStudentPortalSession(headers: IncomingHttpHeaders): Promise<void> {
+  const token = cookieValue(headers, STUDENT_SESSION_COOKIE)
+  if (token) await prisma.studentPortalSession.deleteMany({ where: { tokenHash: digest(token) } })
 }
 
 export async function currentUser(headers: IncomingHttpHeaders): Promise<PlatformUser | null> {

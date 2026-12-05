@@ -39,6 +39,12 @@ type StudentSummary = {
   batch: string | null
   rollNumber: string | null
   email: string | null
+  academicYear?: string | null
+  subjects?: string[]
+  isActive?: boolean
+  accessCodeMasked?: string | null
+  accessCodeExpiresAt?: string | null
+  lastAccessedAt?: string | null
 }
 type MemberSummary = {
   id: string
@@ -86,6 +92,24 @@ type StudentHistory = StudentSummary & {
   subjectPerformance: { subject: string; attempts: number; averageMarks: number; averagePercentage: number }[]
   attempts: (AttemptSummary & { exam: { id: string; title: string; subject: string } })[]
 }
+type TeacherAssignmentSummary = {
+  id: string
+  standard: string
+  subject: string
+  batch: string | null
+  user: { id: string; name: string; email: string }
+}
+type InstituteMaterial = {
+  id: string
+  title: string
+  standard: string
+  subject: string
+  batch: string | null
+  category: string
+  status: "DRAFT" | "PUBLISHED" | "UNPUBLISHED" | "ARCHIVED"
+  createdAt: string
+  teacherName?: string
+}
 
 const router = useRouter()
 const session = ref<SessionInfo | null>(null)
@@ -97,6 +121,9 @@ const instituteSubjects = ref<string[]>([])
 const examCursor = ref<string | null>(null)
 const loadingExams = ref(false)
 const students = ref<StudentSummary[]>([])
+const bulkStudentCodes = ref<{ studentId: string; studentName: string; accessCode: string; expiresAt: string }[]>([])
+const teacherAssignments = ref<TeacherAssignmentSummary[]>([])
+const instituteMaterials = ref<InstituteMaterial[]>([])
 const leaderboard = ref<LeaderboardEntry[]>([])
 const leaderboardTotal = ref(0)
 const loadingLeaderboard = ref(false)
@@ -117,12 +144,13 @@ const inviteEmail = ref("")
 const inviteRole = ref<"CONDUCTOR" | "VIEWER" | "ADMIN">("CONDUCTOR")
 const inviteBusy = ref(false)
 const inviteMessage = ref("")
-const studentForm = ref({ name: "", standard: "", rollNumber: "", batch: "", email: "", externalId: "" })
+const studentForm = ref({ name: "", standard: "", rollNumber: "", batch: "", academicYear: "", subjects: "", email: "", externalId: "" })
 const studentBusy = ref(false)
 const newStudentCode = ref("")
 const newStudentCodeMessage = ref("Student code (copy and give to student):")
 const newStudentCodeStudentId = ref("")
 const studentActionBusyId = ref("")
+const teacherAssignmentForm = ref({ teacherId: "", standard: "", subject: "", batch: "" })
 const exportBusy = ref(false)
 const fixedSubjects = [
   { label: "All Exams", value: "all" },
@@ -155,6 +183,7 @@ const selectedMembership = computed(() => session.value?.memberships.find((membe
 const canManageTeam = computed(() => selectedMembership.value?.role === "OWNER" || selectedMembership.value?.role === "ADMIN")
 const canManageStudents = canManageTeam
 const canPublish = computed(() => ["OWNER", "ADMIN", "CONDUCTOR"].includes(selectedMembership.value?.role || ""))
+const activeTeachers = computed(() => members.value.filter((member) => member.role === "CONDUCTOR" && member.status === "ACTIVE"))
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(platformApiUrl(url), { credentials: "same-origin", ...init })
@@ -229,6 +258,32 @@ async function loadStudents() {
   }
 }
 
+async function loadTeacherAssignments() {
+  if (!selectedInstituteId.value || !canManageTeam.value) {
+    teacherAssignments.value = []
+    return
+  }
+  try {
+    const result = await apiJson<{ assignments: TeacherAssignmentSummary[] }>(instituteUrl("/teacher-assignments"))
+    teacherAssignments.value = result.assignments
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  }
+}
+
+async function loadInstituteMaterials() {
+  if (!selectedInstituteId.value || !canManageTeam.value) {
+    instituteMaterials.value = []
+    return
+  }
+  try {
+    const result = await apiJson<{ notes: InstituteMaterial[] }>(instituteUrl("/study-materials"))
+    instituteMaterials.value = result.notes
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  }
+}
+
 async function loadLeaderboard() {
   if (!selectedInstituteId.value || !canManageTeam.value) {
     leaderboard.value = []
@@ -275,7 +330,15 @@ async function loadMembers() {
 async function refreshInstitute() {
   selectedExam.value = null
   selectedStudent.value = null
-  await Promise.all([loadExams(), loadStudents(), loadMembers(), loadSubjects(), loadLeaderboard()])
+  await Promise.all([
+    loadExams(),
+    loadStudents(),
+    loadMembers(),
+    loadSubjects(),
+    loadLeaderboard(),
+    loadTeacherAssignments(),
+    loadInstituteMaterials(),
+  ])
 }
 
 async function applyFilters() {
@@ -367,13 +430,118 @@ async function createStudent() {
     newStudentCode.value = result.accessCode
     newStudentCodeMessage.value = "Student code (copy and give to student):"
     newStudentCodeStudentId.value = result.student.id
-    studentForm.value = { name: "", standard: "", rollNumber: "", batch: "", email: "", externalId: "" }
+    studentForm.value = { name: "", standard: "", rollNumber: "", batch: "", academicYear: "", subjects: "", email: "", externalId: "" }
     await loadStudents()
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
     studentBusy.value = false
   }
+}
+
+async function bulkGenerateStudentCodes() {
+  if (!selectedInstituteId.value) return
+  studentActionBusyId.value = "bulk"
+  error.value = ""
+  bulkStudentCodes.value = []
+  try {
+    const result = await apiJson<{ codes: typeof bulkStudentCodes.value }>(
+      instituteUrl("/students/bulk-access-codes"),
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) },
+    )
+    bulkStudentCodes.value = result.codes
+    await loadStudents()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  } finally {
+    studentActionBusyId.value = ""
+  }
+}
+
+async function revokeStudentCode(student: StudentSummary) {
+  if (!window.confirm(`Revoke ${student.name}'s student access code and sign out active portal sessions?`)) return
+  studentActionBusyId.value = student.id
+  error.value = ""
+  try {
+    await apiJson(instituteUrl(`/students/${encodeURIComponent(student.id)}/revoke-code`), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    })
+    await loadStudents()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  } finally {
+    studentActionBusyId.value = ""
+  }
+}
+
+async function setStudentActive(student: StudentSummary) {
+  studentActionBusyId.value = student.id
+  error.value = ""
+  try {
+    await apiJson(instituteUrl(`/students/${encodeURIComponent(student.id)}`), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !student.isActive }),
+    })
+    await loadStudents()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  } finally {
+    studentActionBusyId.value = ""
+  }
+}
+
+async function createTeacherAssignment() {
+  if (!selectedInstituteId.value) return
+  error.value = ""
+  try {
+    await apiJson(instituteUrl("/teacher-assignments"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(teacherAssignmentForm.value),
+    })
+    teacherAssignmentForm.value = { teacherId: "", standard: "", subject: "", batch: "" }
+    await loadTeacherAssignments()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  }
+}
+
+async function deleteTeacherAssignment(assignment: TeacherAssignmentSummary) {
+  if (!window.confirm(`Remove ${assignment.user.name}'s ${assignment.standard} · ${assignment.subject} assignment?`)) return
+  try {
+    await apiJson(instituteUrl(`/teacher-assignments/${encodeURIComponent(assignment.id)}`), { method: "DELETE" })
+    await loadTeacherAssignments()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  }
+}
+
+async function moderateMaterial(note: InstituteMaterial, status: InstituteMaterial["status"]) {
+  try {
+    await apiJson(instituteUrl(`/study-materials/${encodeURIComponent(note.id)}/status`), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    })
+    await loadInstituteMaterials()
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  }
+}
+
+function openInstituteMaterial(note: InstituteMaterial) {
+  window.open(
+    platformApiUrl(`${instituteUrl(`/study-materials/${encodeURIComponent(note.id)}/file`)}`),
+    "_blank",
+    "noopener,noreferrer",
+  )
+}
+
+async function copyCode(code: string) {
+  await navigator.clipboard.writeText(code)
 }
 
 async function regenerateStudentCode(student: StudentSummary) {
@@ -499,6 +667,7 @@ onMounted(loadSession)
           <select v-if="session?.memberships.length" v-model="selectedInstituteId" class="min-h-[40px] min-w-0 flex-1 rounded-xl border border-ink/15 bg-white px-3 py-2 text-sm sm:flex-none" @change="refreshInstitute">
             <option v-for="membership in session.memberships" :key="membership.institute.id" :value="membership.institute.id">{{ membership.institute.name }} · {{ membership.role }}</option>
           </select>
+          <RouterLink v-if="selectedMembership?.role === 'CONDUCTOR'" to="/teacher" class="inline-flex min-h-[40px] items-center rounded-xl bg-pen px-4 py-2 text-sm font-bold text-white">Teacher Portal</RouterLink>
           <button class="min-h-[40px] rounded-xl border-2 border-ink/12 px-4 py-2 text-sm font-bold text-ink/70 hover:border-ink/30" @click="signOut">Sign out</button>
         </div>
       </div>
@@ -619,6 +788,8 @@ onMounted(loadSession)
                 <input v-model.trim="studentForm.standard" required maxlength="80" placeholder="Standard" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
                 <input v-model.trim="studentForm.rollNumber" required maxlength="80" placeholder="Roll number" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
                 <input v-model.trim="studentForm.batch" maxlength="100" placeholder="Batch (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
+                <input v-model.trim="studentForm.academicYear" maxlength="30" placeholder="Academic year (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
+                <input v-model.trim="studentForm.subjects" maxlength="3000" placeholder="Subjects, comma separated (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm sm:col-span-2" />
                 <input v-model.trim="studentForm.email" type="email" maxlength="254" placeholder="Email (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
                 <input v-model.trim="studentForm.externalId" maxlength="100" placeholder="Institute student ID (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
                 <button :disabled="studentBusy" class="min-h-[40px] rounded-lg bg-pen px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2">{{ studentBusy ? "Saving…" : "Create student record and access code" }}</button>
@@ -626,13 +797,22 @@ onMounted(loadSession)
               <div v-if="newStudentCode" class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-correct/20 bg-correct/5 p-3 text-sm">
                 <span>{{ newStudentCodeMessage }}</span><code class="font-mono font-bold">{{ newStudentCode }}</code><button class="font-bold text-pen underline" @click="copyStudentCode">Copy</button>
               </div>
+              <button :disabled="studentActionBusyId === 'bulk'" class="mt-3 min-h-[38px] rounded-lg border border-ink/15 px-3 text-xs font-bold disabled:opacity-50" @click="bulkGenerateStudentCodes">{{ studentActionBusyId === "bulk" ? "Generating…" : "Generate missing / expired codes in bulk" }}</button>
+              <div v-if="bulkStudentCodes.length" class="mt-3 max-h-56 divide-y divide-correct/10 overflow-auto rounded-lg border border-correct/20 bg-white p-3">
+                <p class="pb-2 text-xs font-bold text-correct">New access codes — copy and share securely; they are shown only now.</p>
+                <div v-for="code in bulkStudentCodes" :key="code.studentId" class="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                  <span class="font-semibold">{{ code.studentName }}</span><code class="font-mono">{{ code.accessCode }}</code><button class="font-bold text-pen underline" @click="copyCode(code.accessCode)">Copy</button>
+                </div>
+              </div>
             </div>
             <div class="mt-4 max-h-96 divide-y divide-ink/[0.06] overflow-auto">
               <div v-for="student in students" :key="student.id" class="flex flex-col items-stretch gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <button class="flex min-w-0 flex-1 items-center justify-between gap-2 text-left hover:bg-paper/60" @click="selectStudent(student)">
                   <span class="min-w-0">
                     <span class="block truncate text-sm font-bold">{{ student.name }}</span>
-                    <span class="block text-xs text-ink/50">{{ student.standard }} · {{ student.batch || "No batch" }} · Roll {{ student.rollNumber || "—" }}</span>
+                    <span class="block truncate text-xs text-ink/50">{{ student.standard }} · {{ student.batch || "No batch" }} · {{ student.academicYear || "No academic year" }} · Roll {{ student.rollNumber || "—" }}</span>
+                    <span class="block truncate text-[10px] text-ink/45">Subjects: {{ student.subjects?.length ? student.subjects.join(", ") : "All class subjects" }}</span>
+                    <span class="block truncate text-[10px] text-ink/45">{{ student.accessCodeMasked || "No active access code" }} · {{ student.isActive ? "Active" : "Inactive" }} · Last access {{ dateTime(student.lastAccessedAt) }}</span>
                   </span>
                   <span class="shrink-0 text-xs font-bold text-pen">History →</span>
                 </button>
@@ -642,6 +822,17 @@ onMounted(loadSession)
                     class="rounded-md border border-ink/10 px-2 py-1 text-xs font-semibold disabled:opacity-50"
                     @click="regenerateStudentCode(student)"
                   >{{ studentActionBusyId === student.id ? "Working…" : "New code" }}</button>
+                  <button
+                    v-if="student.accessCodeMasked"
+                    :disabled="studentActionBusyId === student.id"
+                    class="rounded-md border border-ink/10 px-2 py-1 text-xs font-semibold disabled:opacity-50"
+                    @click="revokeStudentCode(student)"
+                  >Revoke code</button>
+                  <button
+                    :disabled="studentActionBusyId === student.id"
+                    class="rounded-md border border-ink/10 px-2 py-1 text-xs font-semibold disabled:opacity-50"
+                    @click="setStudentActive(student)"
+                  >{{ student.isActive ? "Deactivate" : "Activate" }}</button>
                   <button
                     :disabled="studentActionBusyId === student.id"
                     class="rounded-md border border-redmargin/20 px-2 py-1 text-xs font-semibold text-redmargin disabled:opacity-50"
@@ -683,10 +874,10 @@ onMounted(loadSession)
           </div>
           <section v-else-if="canManageTeam" class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-ink/[0.07]">
             <p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Team access</p>
-            <h2 class="font-display text-2xl font-bold">Invite conductors</h2>
+            <h2 class="font-display text-2xl font-bold">Invite teachers and team members</h2>
             <form class="mt-4 grid gap-2 sm:grid-cols-[1fr_auto_auto]" @submit.prevent="inviteMember">
               <input v-model.trim="inviteEmail" required type="email" maxlength="254" placeholder="colleague@example.com" class="min-h-[42px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
-              <select v-model="inviteRole" class="min-h-[42px] rounded-lg border border-ink/15 bg-paper px-3 text-sm"><option value="CONDUCTOR">Conductor</option><option value="VIEWER">Viewer</option><option v-if="selectedMembership?.role === 'OWNER'" value="ADMIN">Admin</option></select>
+              <select v-model="inviteRole" class="min-h-[42px] rounded-lg border border-ink/15 bg-paper px-3 text-sm"><option value="CONDUCTOR">Teacher / Conductor</option><option value="VIEWER">Viewer</option><option v-if="selectedMembership?.role === 'OWNER'" value="ADMIN">Admin</option></select>
               <button :disabled="inviteBusy" class="min-h-[42px] rounded-lg bg-pen px-4 text-sm font-bold text-white disabled:opacity-50">{{ inviteBusy ? "Sending…" : "Invite" }}</button>
             </form>
             <p v-if="inviteMessage" class="mt-2 text-sm text-correct" role="status">{{ inviteMessage }}</p>
@@ -703,6 +894,33 @@ onMounted(loadSession)
                   <button class="font-mono text-[10px] font-bold text-redmargin underline" @click="updateMember(member, { status: member.status === 'ACTIVE' ? 'REVOKED' : 'ACTIVE' })">{{ member.status === "ACTIVE" ? "Revoke" : "Restore" }}</button>
                 </div>
               </div>
+            </div>
+            <div class="mt-6 border-t border-ink/[0.07] pt-5">
+              <h3 class="font-display text-lg font-bold">Teacher class and subject assignments</h3>
+              <form class="mt-3 grid gap-2 sm:grid-cols-2" @submit.prevent="createTeacherAssignment">
+                <select v-model="teacherAssignmentForm.teacherId" required class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm"><option value="" disabled>Select active teacher</option><option v-for="member in activeTeachers" :key="member.user.id" :value="member.user.id">{{ member.user.name }} · {{ member.user.email }}</option></select>
+                <input v-model.trim="teacherAssignmentForm.standard" required maxlength="80" placeholder="Standard / class" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
+                <input v-model.trim="teacherAssignmentForm.subject" required maxlength="100" placeholder="Subject" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
+                <input v-model.trim="teacherAssignmentForm.batch" maxlength="100" placeholder="Batch / division (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
+                <button :disabled="!activeTeachers.length" class="min-h-[40px] rounded-lg bg-pen px-4 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2">Assign teacher</button>
+              </form>
+              <div v-if="teacherAssignments.length" class="mt-3 divide-y divide-ink/[0.06]">
+                <div v-for="assignment in teacherAssignments" :key="assignment.id" class="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span class="min-w-0 truncate"><b>{{ assignment.user.name }}</b><small class="block text-ink/50">{{ assignment.standard }} · {{ assignment.subject }} · {{ assignment.batch || "All batches" }}</small></span>
+                  <button class="shrink-0 text-xs font-bold text-redmargin underline" @click="deleteTeacherAssignment(assignment)">Remove</button>
+                </div>
+              </div>
+              <p v-else class="mt-3 text-sm text-ink/50">Invite a teacher as Teacher / Conductor, then assign their classes and subjects here.</p>
+            </div>
+            <div class="mt-6 border-t border-ink/[0.07] pt-5">
+              <h3 class="font-display text-lg font-bold">Institute study materials</h3>
+              <div v-if="instituteMaterials.length" class="mt-3 divide-y divide-ink/[0.06]">
+                <div v-for="note in instituteMaterials" :key="note.id" class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                  <button class="min-w-0 text-left" @click="openInstituteMaterial(note)"><b class="block truncate">{{ note.title }}</b><small class="text-ink/50">{{ note.teacherName }} · {{ note.standard }} · {{ note.subject }} · {{ note.category }}</small></button>
+                  <div class="flex items-center gap-2"><span class="rounded-full bg-paper px-2 py-1 font-mono text-[10px]">{{ note.status }}</span><select :value="note.status" class="min-h-8 rounded border border-ink/10 bg-paper px-2 text-xs" aria-label="Moderate study material" @change="moderateMaterial(note, ($event.target as HTMLSelectElement).value as InstituteMaterial['status'])"><option>DRAFT</option><option>PUBLISHED</option><option>UNPUBLISHED</option><option>ARCHIVED</option></select></div>
+                </div>
+              </div>
+              <p v-else class="mt-3 text-sm text-ink/50">Teacher uploads from this institute will appear here for moderation.</p>
             </div>
           </section>
           <section v-else class="rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]">

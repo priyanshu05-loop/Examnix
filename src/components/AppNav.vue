@@ -63,6 +63,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
       </RouterLink>
 
       <div class="hidden lg:flex items-center gap-1">
+        <RouterLink to="/student/portal" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
+          Student Portal
+        </RouterLink>
+        <RouterLink to="/teacher" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
+          Teacher Portal
+        </RouterLink>
         <RouterLink to="/institute" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
           Institute
         </RouterLink>
@@ -114,6 +120,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
       id="mobile-primary-navigation"
       class="mt-2 grid gap-1 rounded-2xl border border-ink/[0.08] bg-white/95 p-2 shadow-[0_12px_30px_-12px_rgba(35,32,58,0.25)] backdrop-blur-md lg:hidden"
     >
+      <RouterLink to="/student/portal" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Student Portal</RouterLink>
+      <RouterLink to="/teacher" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Teacher Portal</RouterLink>
       <RouterLink to="/institute" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Institute</RouterLink>
       <RouterLink to="/question-bank" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><BookOpen class="h-4 w-4" />Question Bank</RouterLink>
       <RouterLink to="/student/history" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Student results</RouterLink>

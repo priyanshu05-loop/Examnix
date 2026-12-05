@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
 import { createSharedExam, readSharedExam } from './server/sharedExam.js'
 import { dispatchPlatformRequest } from './server/platform.js'
+import { MAX_STUDY_MATERIAL_BYTES } from './server/teacherMaterials.js'
 
 // Dev shim — runs Vercel serverless functions locally so /api/* works on `pnpm dev`.
 function vercelApiDev() {
@@ -12,6 +13,41 @@ function vercelApiDev() {
     name: 'vercel-api-dev',
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req: Connect.IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => {
+        if (req.url?.startsWith('/api/teacher-material-upload')) {
+          try {
+            const chunks: Buffer[] = []
+            let size = 0
+            for await (const chunk of req) {
+              const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+              size += data.length
+              if (size > MAX_STUDY_MATERIAL_BYTES) {
+                res.statusCode = 413
+                res.setHeader('Content-Type', 'application/json')
+                res.end(JSON.stringify({ error: 'PDF files must be no larger than 3.5 MB.' }))
+                return
+              }
+              chunks.push(data)
+            }
+            const url = new URL(req.url || '/', 'http://localhost')
+            const instituteId = url.searchParams.get('instituteId') || ''
+            const result = await dispatchPlatformRequest({
+              method: req.method || 'GET',
+              url: `/api/platform/teacher/notes/upload-file?instituteId=${encodeURIComponent(instituteId)}`,
+              headers: req.headers,
+              body: {},
+              rawBody: Buffer.concat(chunks),
+            })
+            res.statusCode = result.status
+            for (const [name, value] of Object.entries(result.headers || {})) res.setHeader(name, value)
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(result.json))
+          } catch (error) {
+            res.statusCode = 400
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'Invalid upload request.' }))
+          }
+          return
+        }
         if (req.url?.startsWith('/api/platform/') || req.url?.startsWith('/api/platform?')) {
           const chunks: Buffer[] = []
           let size = 0
@@ -19,10 +55,10 @@ function vercelApiDev() {
             for await (const chunk of req) {
               const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
               size += data.length
-              if (size > 1024 * 1024) {
+              if (size > 4 * 1024 * 1024) {
                 res.statusCode = 413
                 res.setHeader('Content-Type', 'application/json')
-                res.end(JSON.stringify({ error: 'Request exceeds the 1 MB limit.' }))
+                res.end(JSON.stringify({ error: 'Request exceeds the 4 MB limit.' }))
                 return
               }
               chunks.push(data)

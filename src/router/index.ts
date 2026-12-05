@@ -10,6 +10,8 @@ const Privacy = () => import("@/pages/Privacy.vue")
 const PlatformSignIn = () => import("@/pages/PlatformSignIn.vue")
 const Institute = () => import("@/pages/Institute.vue")
 const StudentHistory = () => import("@/pages/StudentHistory.vue")
+const StudentPortal = () => import("@/pages/StudentPortal.vue")
+const TeacherPortal = () => import("@/pages/TeacherPortal.vue")
 const QuestionBank = () => import("@/pages/QuestionBank.vue")
 
 export const router = createRouter({
@@ -28,6 +30,8 @@ export const router = createRouter({
     { path: "/platform/sign-in", name: "platform-sign-in", component: PlatformSignIn },
     { path: "/institute", name: "institute", component: Institute },
     { path: "/student/history", name: "student-history", component: StudentHistory },
+    { path: "/student/portal", name: "student-portal", component: StudentPortal },
+    { path: "/teacher", name: "teacher-portal", component: TeacherPortal },
     { path: "/question-bank", name: "question-bank", component: QuestionBank },
     { path: "/question-bank/upload", name: "question-bank-upload", component: QuestionBank },
     { path: "/question-bank/questions", name: "question-bank-questions", component: QuestionBank },
