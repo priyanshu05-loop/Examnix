@@ -245,9 +245,42 @@ async function openNote(note: Note) {
   }
 }
 
-function openPdf(note: Note, download = false) {
-  const query = download ? "?download=1" : ""
-  window.open(platformApiUrl(`/api/platform/student/notes/${encodeURIComponent(note.id)}/file${query}`), "_blank", "noopener,noreferrer")
+async function openPdf(note: Note, download = false) {
+  error.value = ""
+  const previewWindow = download ? null : window.open("about:blank", "_blank")
+  if (!download && !previewWindow) {
+    error.value = "Your browser blocked the PDF window. Allow pop-ups for this site and try again."
+    return
+  }
+  try {
+    const query = download ? "?download=1" : ""
+    const response = await fetch(platformApiUrl(`/api/platform/student/notes/${encodeURIComponent(note.id)}/file${query}`), {
+      credentials: "same-origin",
+    })
+    if (!response.ok) {
+      const result = await response.json().catch(() => null) as { error?: string } | null
+      throw new Error(result?.error || `Could not open study material (${response.status}).`)
+    }
+
+    const pdf = await response.blob()
+    if (!pdf.size) throw new Error("The study material file is empty.")
+    const objectUrl = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }))
+    if (previewWindow) {
+      previewWindow.location.href = objectUrl
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+      return
+    }
+    const link = document.createElement("a")
+    link.href = objectUrl
+    if (download) link.download = `${note.title.replace(/[^a-z\d_-]+/gi, "-").replace(/^-|-$/g, "").slice(0, 80) || "study-material"}.pdf`
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+  } catch (reason) {
+    previewWindow?.close()
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  }
 }
 
 async function selectTab(tab: Tab) {
