@@ -173,6 +173,7 @@ export default defineConfig({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,woff,woff2,webp,svg}'],
+      navigateFallbackDenylist: [/^\/examnix-compressor(?:\/|$|\?)/],
       runtimeCaching: [
         { urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i, handler: 'CacheFirst', options: { cacheName: 'cdn-cache', expiration: { maxEntries: 30, maxAgeSeconds: 60*60*24*30 } } }
       ]
