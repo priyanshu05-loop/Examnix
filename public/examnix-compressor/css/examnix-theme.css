@@ -1,0 +1,93 @@
+/* Examnix brand theme for the browser-based PDF compressor. */
+:root {
+  --bg-primary: #fbf8f1;
+  --bg-card: #ffffff;
+  --accent-blue: #2f5fe0;
+  --accent-blue-dim: #edf2ff;
+  --success-green: #1fa45c;
+  --warning-amber: #e5a900;
+  --text-primary: #23203a;
+  --text-muted: #77758a;
+  --text-secondary: #5c5a70;
+  --border-color: rgba(35, 32, 58, 0.13);
+  --font: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+}
+@font-face { font-family: Manrope; src: url('../fonts/manrope-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+body { background: #fbf8f1; color: #23203a; }
+.header, .privacy-banner, .content { max-width: 1040px; }
+.header-accent { height: 4px; background: #2f5fe0; }
+.header-content { min-height: 76px; padding: 12px 28px; }
+.header-divider { margin: 0 28px; border-radius: 2px; background: rgba(35,32,58,.1); }
+.examnix-brand { display:flex; align-items:center; gap:10px; text-decoration:none; color:#23203a; }
+.examnix-logo { width:40px; height:40px; object-fit:contain; border-radius:10px; }
+.examnix-wordmark { font-size:20px; font-weight:800; letter-spacing:-.04em; color:#23203a; }
+.examnix-product { margin-left:4px; padding-left:14px; border-left:1px solid rgba(35,32,58,.14); color:#77758a; font-size:14px; font-weight:600; }
+.header-right { gap:12px; }
+.header-github { color:#23203a; margin:0; }
+.header-byline { color:#2f5fe0; font-size:13px; font-weight:700; }
+.privacy-banner { max-width:1040px; padding:12px 28px; color:#5c5a70; font-size:13px; }
+.privacy-icon { font-size:15px; }
+.content { padding:4px 28px 32px; }
+.screen-title { margin-top:26px; color:#23203a; font-size:clamp(24px,3vw,34px); letter-spacing:-.04em; }
+.screen-subtitle { color:#77758a; font-size:14px; }
+.drop-zone { border:2px dashed rgba(47,95,224,.32); border-radius:20px; background:rgba(255,255,255,.72); box-shadow:0 10px 30px rgba(35,32,58,.04); }
+.drop-zone:hover,.drop-zone:focus-visible,.drop-zone.dragover { border-color:#2f5fe0; background:#f4f7ff; }
+.drop-zone-inner { padding:52px 28px; }
+.drop-icon { color:#2f5fe0; }
+.drop-text { color:#23203a; font-size:17px; font-weight:750; }
+.drop-hint { color:#77758a; opacity:1; }
+.large-file-link { color:#2f5fe0; font-weight:700; }
+.screen-title,.screen-subtitle { max-width:800px; }
+.section-title { color:#23203a; font-size:15px; }
+.section-divider { background:rgba(35,32,58,.1); }
+.file-info-name { color:#23203a; font-size:19px; }
+.file-info-size { color:#2f5fe0; }
+.breakdown-card,.target-card,.done-card { border:1px solid rgba(35,32,58,.09); border-radius:16px; background:#fff; box-shadow:0 8px 24px rgba(35,32,58,.035); }
+.breakdown-bar,.breakdown-bar-mini { background:#f0eee8; }
+.breakdown-label,.done-value-highlight { color:#23203a; }
+.recommendation-box { border:1px solid rgba(31,164,92,.25); border-radius:14px; background:#eff9f2; }
+.recommendation-header,.compare-savings strong { color:#16824a; }
+.recommendation-text { color:#45445b; }
+.target-input,.control-input { color:#23203a; background:#fff; border:1px solid rgba(35,32,58,.16); border-radius:9px; }
+.option-card { border:1px solid rgba(35,32,58,.12); border-radius:15px; background:#fff; box-shadow:0 6px 20px rgba(35,32,58,.025); }
+.option-card:hover { border-color:rgba(47,95,224,.48); background:#fff; }
+.option-card.selected { border-color:#2f5fe0; background:#f5f7ff; box-shadow:0 0 0 3px rgba(47,95,224,.08); }
+.option-title,.option-title-group,.control-label { color:#23203a; }
+.option-desc,.range-labels,.file-info-pages { color:#77758a; }
+.dpi-option { border-radius:9px; }
+.dpi-option:has(input:checked),.option-card[data-mode="flatten"] .dpi-option:has(input:checked),.option-card[data-mode="image-compress"] .dpi-option:has(input:checked) { border-color:#2f5fe0; background:#edf2ff; color:#23203a; }
+.action-row { justify-content:flex-start; }
+.btn { min-height:44px; padding:11px 20px; border-radius:11px; font-size:14px; }
+.btn-primary { background:#2f5fe0; color:#fff; box-shadow:0 5px 12px rgba(47,95,224,.18); }
+.btn-primary:hover { background:#244fc5; }
+.btn-secondary { border:1px solid rgba(35,32,58,.12); background:#f4efe3; color:#23203a; }
+.btn-secondary:hover { background:#ebe5d7; }
+.done-title { color:#16824a; }
+.compare-bar { background:#f0eee8; border-radius:999px; }
+.compare-bar-new { background:#1fa45c; }
+.footer { max-width:1040px; border-top:1px solid rgba(35,32,58,.1); }
+.footer-disclaimer,.footer-byline,.footer-byline a,.footer-links a { color:#77758a; opacity:1; }
+.footer-links a:hover,.footer-byline a:hover { color:#2f5fe0; }
+.marketing { max-width:1040px; padding:0 28px; }
+.marketing-heading { color:#23203a; font-size:22px; letter-spacing:-.03em; }
+.feature-card,.mode-card,.step-card { border:1px solid rgba(35,32,58,.09); border-radius:16px; background:#fff; box-shadow:0 8px 24px rgba(35,32,58,.035); }
+.feature-title,.step-title,.mode-title { color:#23203a; }
+.feature-desc,.step-desc,.mode-desc { color:#77758a; }
+.step-number { background:#edf2ff; color:#2f5fe0; }
+.support-text { color:#77758a; }
+.kofi-link { color:#2f5fe0; font-weight:750; }
+@media (max-width:700px) {
+  .header-content { min-height:64px; padding:10px 16px; }
+  .header-divider { margin:0 16px; }
+  .examnix-logo { width:34px; height:34px; }
+  .examnix-wordmark { font-size:18px; }
+  .examnix-product { display:none; }
+  .header-byline { font-size:0; }
+  .privacy-banner { padding:10px 16px; }
+  .content { padding:4px 16px 24px; }
+  .drop-zone-inner { padding:38px 16px; }
+  .marketing { padding:0 16px; }
+  .action-row { flex-direction:column; align-items:stretch; }
+  .action-row .btn { width:100%; }
+  .feature-grid { grid-template-columns:1fr; }
+}

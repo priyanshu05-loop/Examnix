@@ -39,7 +39,7 @@ type Dashboard = {
   recentUploads: Note[]
 }
 
-const MAX_PDF_SIZE = 3_500_000
+const MAX_PDF_SIZE = 4_500_000
 const router = useRouter()
 const memberships = ref<TeacherMembership[]>([])
 const instituteId = ref("")
@@ -54,6 +54,7 @@ const busy = ref(false)
 const error = ref("")
 const success = ref("")
 const uploadFile = ref<File | null>(null)
+let compressorWindow: Window | null = null
 const selectedAssignmentId = ref("")
 const category = ref("Class Notes")
 const customPyqYear = ref("")
@@ -85,7 +86,7 @@ const uploadFileProblem = computed(() => {
     return "This file is not a PDF. Choose a PDF file."
   }
   if (file.size > MAX_PDF_SIZE) {
-    return `This PDF is ${(file.size / 1_000_000).toFixed(1)} MB; the upload limit is 3.5 MB. Compress it or choose a smaller PDF.`
+    return `This PDF is ${(file.size / 1_000_000).toFixed(1)} MB; the upload limit is 4.5 MB. Compress it or choose a smaller PDF.`
   }
   return ""
 })
@@ -195,6 +196,36 @@ function handleFileDrop(event: DragEvent) {
   const file = event.dataTransfer?.files[0]
   if (!file) return
   uploadFile.value = file
+}
+
+function openExamNixCompressor() {
+  if (!uploadFile.value || uploadFile.value.size <= MAX_PDF_SIZE) return
+  const popup = window.open('/examnix-compressor/index.html?examnix=1', '_blank')
+  if (!popup) {
+    error.value = "Allow pop-ups to open the Examnix PDF compressor."
+    return
+  }
+  compressorWindow = popup
+  const sourceFile = uploadFile.value
+  popup.addEventListener("load", () => {
+    if (compressorWindow === popup && !popup.closed) {
+      popup.postMessage({ type: "examnix-compress-file", file: sourceFile }, window.location.origin)
+    }
+  }, { once: true })
+}
+
+function handleCompressorMessage(event: MessageEvent) {
+  if (event.origin !== window.location.origin || event.source !== compressorWindow || event.data?.type !== "examnix-compressed-pdf" || !(event.data.file instanceof File)) return
+  uploadFile.value = event.data.file
+  compressorWindow = null
+  const input = document.getElementById("teacher-pdf-upload") as HTMLInputElement | null
+  if (input) input.value = ""
+  if (event.data.file.size <= MAX_PDF_SIZE) {
+    success.value = `Compressed PDF ready (${formatBytes(event.data.file.size)}). Review it, then upload as a draft.`
+    error.value = ""
+  } else {
+    error.value = `The compressed PDF is still ${(event.data.file.size / 1_000_000).toFixed(1)} MB, above the 4.5 MB upload limit. Try a stronger compression mode.`
+  }
 }
 
 function handleFileSelect(event: Event) {
@@ -369,7 +400,10 @@ async function signOut() {
   await router.replace("/platform/sign-in")
 }
 
-onMounted(initialize)
+onMounted(() => {
+  window.addEventListener("message", handleCompressorMessage)
+  void initialize()
+})
 </script>
 
 <template>
@@ -405,7 +439,7 @@ onMounted(initialize)
 
         <section v-else-if="activeTab === 'Upload Notes'" class="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.6fr)]">
           <form class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-6" @submit.prevent="uploadNote">
-            <p class="font-mono text-[10px] uppercase tracking-wider text-pen">PDF · up to 3.5 MB</p><h2 class="mt-1 font-display text-2xl font-bold">Upload study material</h2>
+            <p class="font-mono text-[10px] uppercase tracking-wider text-pen">PDF · up to 4.5 MB</p><h2 class="mt-1 font-display text-2xl font-bold">Upload study material</h2>
             <label class="mt-4 block text-sm font-bold">Note title<input v-model.trim="form.title" required maxlength="160" class="mt-1 min-h-11 w-full rounded-lg border border-ink/15 bg-paper px-3 text-sm" placeholder="e.g. Chapter 4 — Worked examples" /></label>
             <label class="mt-3 block text-sm font-bold">Description<textarea v-model.trim="form.description" required maxlength="2000" rows="3" class="mt-1 w-full rounded-lg border border-ink/15 bg-paper px-3 py-2 text-sm" placeholder="What should students know about this resource?" /></label>
             <div class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -424,10 +458,13 @@ onMounted(initialize)
               <label class="text-sm font-bold">Publication date (optional)<input v-model="form.scheduledAt" type="datetime-local" class="mt-1 min-h-11 w-full rounded-lg border border-ink/15 bg-paper px-3 text-sm" /></label>
             </div>
             <label class="mt-3 flex min-h-11 items-center gap-2 text-sm font-semibold"><input v-model="form.allowDownload" type="checkbox" class="h-4 w-4 accent-[#2F5FE0]" /> Allow students to download this PDF</label>
-            <label for="teacher-pdf-upload" class="mt-3 flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-ink/20 bg-paper/50 p-4 text-center hover:border-pen/50" @dragover.prevent @drop="handleFileDrop">
-              <span class="text-sm font-bold">{{ uploadFile?.name || "Choose or drop a PDF file" }}</span><span class="mt-1 text-xs text-ink/50">{{ uploadFile ? formatBytes(uploadFile.size) : "PDF only · maximum 3.5 MB" }}</span>
-              <input id="teacher-pdf-upload" type="file" accept="application/pdf,.pdf" class="sr-only" @change="handleFileSelect" />
-            </label>
+            <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-stretch">
+              <label for="teacher-pdf-upload" class="flex min-h-28 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-ink/20 bg-paper/50 p-4 text-center hover:border-pen/50" @dragover.prevent @drop="handleFileDrop">
+                <span class="max-w-full truncate text-sm font-bold">{{ uploadFile?.name || "Choose or drop a PDF file" }}</span><span class="mt-1 text-xs text-ink/50">{{ uploadFile ? formatBytes(uploadFile.size) : "PDF only ? maximum 4.5 MB" }}</span>
+                <input id="teacher-pdf-upload" type="file" accept="application/pdf,.pdf" class="sr-only" @change="handleFileSelect" />
+              </label>
+              <button v-if="uploadFile && uploadFile.size > MAX_PDF_SIZE" type="button" class="min-h-12 rounded-xl border border-pen/20 bg-pen/[0.06] px-4 text-sm font-bold text-pen hover:bg-pen/10 sm:min-w-44" @click="openExamNixCompressor">Compress with Examnix</button>
+            </div>
             <p v-if="uploadFileProblem" class="mt-2 rounded-lg border border-redmargin/25 bg-redmargin/[0.05] p-3 text-sm text-redmargin" role="alert">{{ uploadFileProblem }}</p>
             <p v-else-if="uploadBlockReason && assignments.length" class="mt-2 text-sm text-ink/55" role="status">{{ uploadBlockReason }}</p>
             <div v-if="busy" class="mt-3" role="progressbar" aria-label="Uploading study material"><div class="h-2 overflow-hidden rounded-full bg-paper"><div class="h-full w-1/2 rounded-full bg-pen" /></div><p class="mt-1 text-xs text-ink/50">Uploading and securely storing your PDF…</p></div>
