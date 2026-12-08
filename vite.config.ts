@@ -23,7 +23,7 @@ function vercelApiDev() {
               if (size > MAX_STUDY_MATERIAL_BYTES) {
                 res.statusCode = 413
                 res.setHeader('Content-Type', 'application/json')
-                res.end(JSON.stringify({ error: 'PDF files must be no larger than 3.5 MB.' }))
+                res.end(JSON.stringify({ error: 'PDF files must be no larger than 4.5 MB.' }))
                 return
               }
               chunks.push(data)

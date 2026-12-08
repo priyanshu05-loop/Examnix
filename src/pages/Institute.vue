@@ -540,12 +540,40 @@ async function moderateMaterial(note: InstituteMaterial, status: InstituteMateri
   }
 }
 
-function openInstituteMaterial(note: InstituteMaterial) {
-  window.open(
-    platformApiUrl(`${instituteUrl(`/study-materials/${encodeURIComponent(note.id)}/file`)}`),
-    "_blank",
-    "noopener,noreferrer",
-  )
+async function openInstituteMaterial(note: InstituteMaterial) {
+  // Open synchronously from the click, then load through fetch so auth/API
+  // failures are visible instead of rendering a blank tab containing JSON.
+  const preview = window.open("about:blank", "_blank")
+  if (!preview) {
+    error.value = "Your browser blocked the PDF preview. Allow pop-ups for this site and try again."
+    return
+  }
+  preview.document.title = "Loading study material…"
+  preview.document.body.textContent = "Loading PDF…"
+  try {
+    const response = await fetch(
+      platformApiUrl(instituteUrl(`/study-materials/${encodeURIComponent(note.id)}/file`)),
+      { credentials: "same-origin" },
+    )
+    const type = response.headers.get("content-type") || ""
+    if (!response.ok || !type.toLowerCase().includes("application/pdf")) {
+      let message = `Could not load this PDF (${response.status}).`
+      try {
+        const payload = await response.json() as { error?: string }
+        if (payload.error) message = payload.error
+      } catch { /* Keep the status-based message for non-JSON failures. */ }
+      throw new Error(message)
+    }
+    const pdf = await response.blob()
+    if (!pdf.size) throw new Error("The stored PDF is empty. Ask the teacher to upload it again.")
+    const pdfUrl = URL.createObjectURL(pdf)
+    preview.opener = null
+    preview.location.replace(pdfUrl)
+    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60_000)
+  } catch (reason) {
+    preview.document.body.textContent = reason instanceof Error ? reason.message : "Could not load this PDF."
+    error.value = reason instanceof Error ? reason.message : String(reason)
+  }
 }
 
 async function copyCode(code: string) {

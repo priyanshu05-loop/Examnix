@@ -17,7 +17,7 @@ export default async function teacherMaterialUpload(req: VercelRequest, res: Ver
     const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     size += data.length
     if (size > MAX_STUDY_MATERIAL_BYTES) {
-      return res.status(413).json({ error: "PDF files must be no larger than 3.5 MB." })
+      return res.status(413).json({ error: "PDF files must be no larger than 4.5 MB." })
     }
     chunks.push(data)
   }

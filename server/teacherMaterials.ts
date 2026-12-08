@@ -27,7 +27,9 @@ const CATEGORIES = new Set([
   "Mock Tests",
   "Other",
 ])
-export const MAX_STUDY_MATERIAL_BYTES = 3_500_000
+// Vercel Functions cap incoming request bodies at about 4.5 MB. Keep this
+// endpoint just below that ceiling so teacher uploads reach our validator.
+export const MAX_STUDY_MATERIAL_BYTES = 4_500_000
 const MAX_JSON_PDF_SIZE = 2 * 1024 * 1024
 type MaterialMetadata = Pick<
   Prisma.StudyMaterialUncheckedCreateInput,
@@ -247,7 +249,7 @@ async function saveNote(instituteId: string, request: PlatformRequest, body: Jso
     fields.batch as string | null,
   )
   if (!bytes.length || bytes.length > MAX_STUDY_MATERIAL_BYTES || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
-    fail(400, "The uploaded file must be a valid PDF no larger than 3.5 MB.")
+    fail(400, "The uploaded file must be a valid PDF no larger than 4.5 MB.")
   }
   const token = getEnv("BLOB_READ_WRITE_TOKEN")
   if (!token || /^https?:\/\//i.test(token)) fail(503, "Private study material storage is not configured.")
