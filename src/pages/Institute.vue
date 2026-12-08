@@ -122,10 +122,35 @@ const instituteSubjects = ref<string[]>([])
 const examCursor = ref<string | null>(null)
 const loadingExams = ref(false)
 const students = ref<StudentSummary[]>([])
+const studentSearch = ref("")
+const studentStandardFilter = ref("all")
 const bulkStudentCodes = ref<{ studentId: string; studentName: string; accessCode: string; expiresAt: string }[]>([])
 const studentCodeQueue = ref<{ studentId: string; studentName: string; standard: string; rollNumber: string; batch: string; accessCode: string; expiresAt: string }[]>([])
+const studentStandards = computed(() => [...new Set(students.value.map((student) => student.standard.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })))
+const filteredStudents = computed(() => {
+  const query = studentSearch.value.toLocaleLowerCase()
+  return students.value.filter((student) => {
+    const matchesName = !query || student.name.toLocaleLowerCase().includes(query)
+    const matchesStandard = studentStandardFilter.value === "all" || student.standard === studentStandardFilter.value
+    return matchesName && matchesStandard
+  })
+})
 const teacherAssignments = ref<TeacherAssignmentSummary[]>([])
 const instituteMaterials = ref<InstituteMaterial[]>([])
+const teacherSearch = ref("")
+const teacherStandardFilter = ref("all")
+const materialSearch = ref("")
+const materialStandardFilter = ref("all")
+const teacherStandards = computed(() => [...new Set(teacherAssignments.value.map((assignment) => assignment.standard.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })))
+const filteredTeacherAssignments = computed(() => {
+  const query = teacherSearch.value.toLocaleLowerCase()
+  return teacherAssignments.value.filter((assignment) => (!query || `${assignment.user.name} ${assignment.subject}`.toLocaleLowerCase().includes(query)) && (teacherStandardFilter.value === "all" || assignment.standard === teacherStandardFilter.value))
+})
+const materialStandards = computed(() => [...new Set(instituteMaterials.value.map((note) => note.standard.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })))
+const filteredInstituteMaterials = computed(() => {
+  const query = materialSearch.value.toLocaleLowerCase()
+  return instituteMaterials.value.filter((note) => (!query || `${note.title} ${note.teacherName || ""} ${note.subject}`.toLocaleLowerCase().includes(query)) && (materialStandardFilter.value === "all" || note.standard === materialStandardFilter.value))
+})
 const leaderboard = ref<LeaderboardEntry[]>([])
 const leaderboardTotal = ref(0)
 const loadingLeaderboard = ref(false)
@@ -879,7 +904,14 @@ onMounted(loadSession)
               </div>
             </div>
             <div class="mt-4 max-h-96 divide-y divide-ink/[0.06] overflow-auto">
-              <div v-for="student in students" :key="student.id" class="flex flex-col items-stretch gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div class="sticky top-0 z-10 grid gap-2 bg-white py-2 sm:grid-cols-[1fr_12rem]">
+                <input v-model.trim="studentSearch" type="search" placeholder="Search student by name" aria-label="Search students by name" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
+                <select v-model="studentStandardFilter" aria-label="Filter students by class" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm">
+                  <option value="all">All classes</option>
+                  <option v-for="standard in studentStandards" :key="standard" :value="standard">Class {{ standard }}</option>
+                </select>
+              </div>
+              <div v-for="student in filteredStudents" :key="student.id" class="flex flex-col items-stretch gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <button class="flex min-w-0 flex-1 items-center justify-between gap-2 text-left hover:bg-paper/60" @click="selectStudent(student)">
                   <span class="min-w-0">
                     <span class="block truncate text-sm font-bold">{{ student.name }}</span>
@@ -914,6 +946,7 @@ onMounted(loadSession)
                 </div>
               </div>
               <p v-if="!students.length" class="py-4 text-sm text-ink/50">No student profiles have been added to this institute.</p>
+              <p v-else-if="!filteredStudents.length" class="py-4 text-sm text-ink/50">No students match this name and class filter.</p>
             </div>
           </div>
 
@@ -977,21 +1010,31 @@ onMounted(loadSession)
                 <input v-model.trim="teacherAssignmentForm.batch" maxlength="100" placeholder="Batch / division (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
                 <button :disabled="!activeTeachers.length" class="min-h-[40px] rounded-lg bg-pen px-4 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2">Assign teacher</button>
               </form>
-              <div v-if="teacherAssignments.length" class="mt-3 divide-y divide-ink/[0.06]">
-                <div v-for="assignment in teacherAssignments" :key="assignment.id" class="flex items-center justify-between gap-3 py-2 text-sm">
+              <div v-if="teacherAssignments.length" class="mt-3 grid gap-2 sm:grid-cols-[1fr_12rem]">
+                <input v-model.trim="teacherSearch" type="search" placeholder="Search teacher or subject" aria-label="Search teacher assignments" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
+                <select v-model="teacherStandardFilter" aria-label="Filter teacher assignments by class" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm"><option value="all">All classes</option><option v-for="standard in teacherStandards" :key="standard" :value="standard">Class {{ standard }}</option></select>
+              </div>
+              <div v-if="teacherAssignments.length" class="divide-y divide-ink/[0.06]">
+                <div v-for="assignment in filteredTeacherAssignments" :key="assignment.id" class="flex items-center justify-between gap-3 py-2 text-sm">
                   <span class="min-w-0 truncate"><b>{{ assignment.user.name }}</b><small class="block text-ink/50">{{ assignment.standard }} · {{ assignment.subject }} · {{ assignment.batch || "All batches" }}</small></span>
                   <button class="shrink-0 text-xs font-bold text-redmargin underline" @click="deleteTeacherAssignment(assignment)">Remove</button>
                 </div>
+                <p v-if="!filteredTeacherAssignments.length" class="py-3 text-sm text-ink/50">No teacher assignments match this search and class filter.</p>
               </div>
               <p v-else class="mt-3 text-sm text-ink/50">Invite a teacher as Teacher / Conductor, then assign their classes and subjects here.</p>
             </div>
             <div class="mt-6 border-t border-ink/[0.07] pt-5">
               <h3 class="font-display text-lg font-bold">Institute study materials</h3>
+              <div v-if="instituteMaterials.length" class="mt-3 grid gap-2 sm:grid-cols-[1fr_12rem]">
+                <input v-model.trim="materialSearch" type="search" placeholder="Search materials, teacher, or subject" aria-label="Search institute study materials" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
+                <select v-model="materialStandardFilter" aria-label="Filter study materials by class" class="min-h-[40px] rounded-lg border border-ink/15 bg-paper px-3 text-sm"><option value="all">All classes</option><option v-for="standard in materialStandards" :key="standard" :value="standard">Class {{ standard }}</option></select>
+              </div>
               <div v-if="instituteMaterials.length" class="mt-3 divide-y divide-ink/[0.06]">
-                <div v-for="note in instituteMaterials" :key="note.id" class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                <div v-for="note in filteredInstituteMaterials" :key="note.id" class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                   <button class="min-w-0 text-left" @click="openInstituteMaterial(note)"><b class="block truncate">{{ note.title }}</b><small class="text-ink/50">{{ note.teacherName }} · {{ note.standard }} · {{ note.subject }} · {{ note.category }}</small></button>
                   <div class="flex items-center gap-2"><span class="rounded-full bg-paper px-2 py-1 font-mono text-[10px]">{{ note.status }}</span><select :value="note.status" class="min-h-8 rounded border border-ink/10 bg-paper px-2 text-xs" aria-label="Moderate study material" @change="moderateMaterial(note, ($event.target as HTMLSelectElement).value as InstituteMaterial['status'])"><option>DRAFT</option><option>PUBLISHED</option><option>UNPUBLISHED</option><option>ARCHIVED</option></select></div>
                 </div>
+                <p v-if="!filteredInstituteMaterials.length" class="py-3 text-sm text-ink/50">No study materials match this search and class filter.</p>
               </div>
               <p v-else class="mt-3 text-sm text-ink/50">Teacher uploads from this institute will appear here for moderation.</p>
             </div>
