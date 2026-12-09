@@ -21,6 +21,7 @@
             <a href="#features" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.features') }}</a>
             <a href="#faq" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.faq') }}</a>
             <RouterLink to="/about" class="hover:text-ink transition-colors">{{ t('nav.about') }}</RouterLink>
+            <RouterLink to="/board-paper" class="font-bold text-pen hover:text-ink transition-colors">Board Paper</RouterLink>
           </div>
           <div class="flex items-center gap-1.5 lg:gap-2 shrink-0">
             <a href="https://github.com/priyanshu05-loop?tab=repositories" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-ink/10 bg-white px-3 py-2.5 text-sm font-semibold text-ink/70 hover:text-ink hover:border-ink/20 hover:bg-paper transition-colors min-h-[40px]" aria-label="GitHub — open source" title="Open source on GitHub">
@@ -76,6 +77,15 @@
               <RouterLink to="/extract" class="inline-flex min-h-12 items-center rounded-2xl border-2 border-ink/12 bg-white px-5 py-3 text-sm font-bold text-ink/75 transition-colors hover:border-ink/30">
                 {{ t('hero.cta2') }}
               </RouterLink>
+              <RouterLink to="/board-paper" class="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-ink px-6 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(35,32,58,0.6)] transition-transform hover:-translate-y-0.5">
+                Board Paper — Scrollable <ArrowRight class="h-4 w-4" />
+              </RouterLink>
+              <p class="w-full max-w-xl rounded-2xl border border-ink/10 bg-white/80 px-4 py-3 text-[13px] leading-relaxed text-ink/65">
+                <strong class="text-ink">Board paper kaise banaye?</strong>
+                Upar wale <strong class="text-pen">"Board Paper — Scrollable"</strong> button par click karo →
+                <strong>1.</strong> PDF upload karo → <strong>2.</strong> Review me question badlo / diagram crop karo →
+                <strong>3.</strong> "Scrollable Paper dekho" tab me printed board paper jaisa paper milega (CBT/MCQ nahi).
+              </p>
               <span ref="note1" class="font-hand text-lg lg:text-xl text-ink/55 -rotate-3 opacity-0 inline-block break-words">{{ t('hero.note') }}</span>
             </div>
           </div>

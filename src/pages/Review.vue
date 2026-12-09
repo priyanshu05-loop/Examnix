@@ -7,6 +7,8 @@ import { getDB } from "@/lib/db"
 import { platformApiUrl } from "@/lib/platformApi"
 import DiagramCropper from "@/components/review/DiagramCropper.vue"
 import MathText from "@/components/MathText.vue"
+import PaperMathText from "@/components/PaperMathText.vue"
+import { normalizePaperMath } from "@/lib/paperMath"
 import { renderMath } from "@/lib/math"
 
 /** is this option index the correct one for q? (mcq: 1-based answer, msq: 0-indexed answers[]) */
@@ -55,7 +57,7 @@ const publishBatch = ref("")
 const publishMaxAttempts = ref(1)
 const publishStartsAt = ref("")
 const publishEndsAt = ref("")
-const centralPublishingAvailable = computed(() => publishMemberships.value.some((membership) =>
+const centralPublishingAvailable = computed(() => paper.value?.source !== "pdf-upload" && publishMemberships.value.some((membership) =>
   ["OWNER", "ADMIN", "CONDUCTOR"].includes(membership.role),
 ))
 const isLocalAddress = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)
@@ -214,7 +216,7 @@ async function generateStudentLink() {
     const result = await response.json() as { id?: unknown; error?: unknown }
     if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : `Could not create student link (${response.status}).`)
     if (typeof result.id !== "string") throw new Error("The share service returned an invalid link ID.")
-    const url = new URL("/give-exam", window.location.origin)
+    const url = new URL(snapshot.source === "pdf-upload" ? "/paper-exam" : "/give-exam", window.location.origin)
     url.searchParams.set("paper", result.id)
     shareUrl.value = url.href
   } catch (error) {
@@ -567,7 +569,8 @@ function buildExportHTML() {
 }
 
 function renderLatex(text: string): string {
-  return renderMath(text || "")
+  const source = text || ""
+  return renderMath(paper.value?.source === "pdf-upload" ? normalizePaperMath(source) : source)
 }
 
 function esc(s: string) {
@@ -606,8 +609,9 @@ function esc(s: string) {
           </div>
           <div class="flex items-center gap-2 lg:gap-2.5 flex-wrap">
             <span v-if="dirtyCount" class="font-mono text-[11px] font-bold px-2.5 py-1 rounded-full bg-hlyellow/60 text-ink break-words">{{ dirtyCount }} {{ t('review.edited') }}</span>
+            <button v-if="paper?.source === 'pdf-upload'" class="min-h-[40px] px-3.5 lg:px-4 py-2 rounded-xl border-2 border-ink/12 text-xs font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="router.push('/paper-exam')">Preview timed paper</button>
             <button :class="['min-h-[40px] px-3 lg:px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors', showRendered ? 'border-pen/40 bg-pen/[0.06] text-pen' : 'border-ink/12 text-ink/60 hover:text-ink']" @click="showRendered = !showRendered">{{ showRendered ? "◉ " + t('review.toggleRendered') : "◌ " + t('review.toggleRaw') }}</button>
-            <button :disabled="shareBusy" class="min-h-[40px] px-4 lg:px-5 py-2 rounded-xl bg-pen text-white text-sm font-bold transition-transform hover:-translate-y-0.5 break-words disabled:opacity-50" @click="createStudentLink">{{ shareBusy ? t('review.share.creating') : t('review.saveStart') }}</button>
+            <button :disabled="shareBusy" class="min-h-[40px] px-4 lg:px-5 py-2 rounded-xl bg-pen text-white text-sm font-bold transition-transform hover:-translate-y-0.5 break-words disabled:opacity-50" @click="createStudentLink">{{ shareBusy ? t('review.share.creating') : paper?.source === 'pdf-upload' ? 'Create timed paper link' : t('review.saveStart') }}</button>
             <button class="min-h-[40px] px-3.5 lg:px-4 py-2 rounded-xl border-2 border-ink/12 text-xs font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors break-words" @click="showExportDialog = true">⤓ {{ t('review.export') }}</button>
             <button :class="['min-h-[40px] hidden lg:inline-flex items-center px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors', showPanel ? 'border-pen/40 bg-pen/[0.06] text-pen' : 'border-ink/12 text-ink/60 hover:text-ink']" @click="showPanel = !showPanel">{{ t('review.validation') }}</button>
           </div>
@@ -675,7 +679,8 @@ function esc(s: string) {
               <input v-model="paper!.meta.title" class="mt-4 w-full min-w-0 border border-ink/12 rounded-lg px-3.5 py-2.5 font-semibold text-[15px] bg-paper focus:outline-none focus:ring-2 focus:ring-pen/40 break-words" :placeholder="t('review.phTitle')" />
 
               <div v-if="showRendered" class="mt-3 w-full border border-ink/12 rounded-xl p-3.5 text-[15px] leading-relaxed bg-white min-h-[104px] cursor-text break-words overflow-hidden" :title="t('review.titleClickEdit')" @click="showRendered = false">
-                <MathText :text="q.text || ''" />
+                <PaperMathText v-if="paper?.source === 'pdf-upload'" :text="q.text || ''" />
+                <MathText v-else :text="q.text || ''" />
               </div>
               <textarea v-else v-model="q.text" rows="4" class="mt-3 w-full min-w-0 border border-ink/12 rounded-xl p-3 text-[15px] bg-paper focus:outline-none focus:ring-2 focus:ring-pen/40 font-mono text-[13px] break-words" :placeholder="t('review.phQuestion')" @input="markDirty()"></textarea>
 
@@ -711,7 +716,7 @@ function esc(s: string) {
                   <div v-for="(opt, oi) in q.options" :key="oi" :class="['rounded-xl border transition-colors min-w-0 overflow-hidden', isCorrect(q, oi) ? 'border-correct/60 bg-correct/[0.06]' : 'border-ink/10 bg-paper hover:border-ink/25']">
                     <div class="flex items-center gap-2 px-2.5 py-2 min-h-[40px]">
                       <span :class="['font-mono text-xs w-5 shrink-0', isCorrect(q, oi) ? 'text-green-700 font-bold' : 'text-ink/45']">{{ String.fromCharCode(65+oi) }}.</span>
-                      <span v-if="showRendered" class="flex-1 min-w-0 text-sm text-ink cursor-text break-words break-all [&_.katex]:text-[0.98em]" :title="t('review.clickToEdit') + opt" @click="showRendered = false"><MathText :text="opt" /></span>
+                      <span v-if="showRendered" class="flex-1 min-w-0 text-sm text-ink cursor-text break-words break-all [&_.katex]:text-[0.98em]" :title="t('review.clickToEdit') + opt" @click="showRendered = false"><PaperMathText v-if="paper?.source === 'pdf-upload'" :text="opt" /><MathText v-else :text="opt" /></span>
                       <input v-else :value="opt" @input="q.options![oi] = ($event.target as HTMLInputElement).value; markDirty()" class="flex-1 min-w-0 bg-transparent text-sm text-ink focus:outline-none break-words" :placeholder="t('review.phOption')" />
                       <span v-if="isCorrect(q, oi)" class="shrink-0 px-1.5 py-0.5 rounded-full bg-correct text-white font-mono text-[8px] font-bold">✓</span>
                     </div>
@@ -905,7 +910,7 @@ function esc(s: string) {
                   <span><strong>Publish as an institute exam</strong><span class="mt-0.5 block text-xs text-ink/55">Store the exam and every submitted result centrally. Students need their institute-issued access code.</span></span>
                 </label>
               </div>
-              <p v-else class="text-xs leading-relaxed text-ink/55">
+              <p v-else-if="paper?.source !== 'pdf-upload'" class="text-xs leading-relaxed text-ink/55">
                 Need centralized history, student records, or role-based access?
                 <RouterLink to="/platform/sign-in" class="font-bold text-pen underline">Sign in to an institute</RouterLink>.
               </p>

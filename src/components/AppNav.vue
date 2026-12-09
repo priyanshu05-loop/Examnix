@@ -75,6 +75,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
         <RouterLink to="/question-bank" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
           <BookOpen class="h-4 w-4" /> Question Bank
         </RouterLink>
+        <RouterLink to="/paper-import" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
+          Upload paper
+        </RouterLink>
         <RouterLink to="/student/history" class="px-3.5 py-2 text-[15px] font-medium text-ink/60 hover:text-ink rounded-lg hover:bg-paper transition-colors inline-flex items-center gap-1.5 min-h-[40px]">
           Student results
         </RouterLink>
@@ -124,6 +127,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
       <RouterLink to="/teacher" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Teacher Portal</RouterLink>
       <RouterLink to="/institute" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Institute</RouterLink>
       <RouterLink to="/question-bank" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><BookOpen class="h-4 w-4" />Question Bank</RouterLink>
+      <RouterLink to="/paper-import" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Upload paper</RouterLink>
       <RouterLink to="/student/history" class="rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false">Student results</RouterLink>
       <RouterLink to="/about" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><Info class="h-4 w-4" />{{ t('nav.about') }}</RouterLink>
       <RouterLink to="/privacy" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper" @click="menuOpen = false"><ShieldCheck class="h-4 w-4" />{{ t('nav.privacy') }}</RouterLink>

@@ -13,6 +13,105 @@ function vercelApiDev() {
     name: 'vercel-api-dev',
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req: Connect.IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => {
+        if (req.url?.startsWith('/api/paper-from-pdf')) {
+          if (req.method === 'OPTIONS') {
+            res.statusCode = 204
+            res.setHeader('Access-Control-Allow-Origin', '*')
+            res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-File-Name')
+            res.end()
+            return
+          }
+          if (req.method !== 'POST') {
+            res.statusCode = 405
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: 'POST only' }))
+            return
+          }
+          const chunks: Buffer[] = []
+          let size = 0
+          try {
+            for await (const chunk of req) {
+              const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+              size += data.length
+              if (size > 4.5 * 1024 * 1024) {
+                res.statusCode = 413
+                res.setHeader('Content-Type', 'application/json')
+                res.end(JSON.stringify({ error: 'This upload endpoint accepts PDFs up to 4.5 MB.' }))
+                return
+              }
+              chunks.push(data)
+            }
+            const pdf = Buffer.concat(chunks, size)
+            if (pdf.subarray(0, 5).toString() !== '%PDF-') {
+              res.statusCode = 400
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ error: 'The uploaded file is not a valid PDF.' }))
+              return
+            }
+            const module = await import('./server/paperFromPdf.js')
+            const filename = decodeURIComponent(String(req.headers['x-file-name'] || 'Question paper.pdf')).slice(0, 180)
+            const result = await module.extractPaperFromPdf(pdf, filename)
+            res.statusCode = result.status
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(result.json))
+          } catch (error) {
+            res.statusCode = 500
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'Could not process this PDF.' }))
+          }
+          return
+        }
+        // Separate board-paper module endpoint (dev shim only; existing blocks above/below untouched)
+        if (req.url?.startsWith('/api/board-paper')) {
+          if (req.method === 'OPTIONS') {
+            res.statusCode = 204
+            res.setHeader('Access-Control-Allow-Origin', '*')
+            res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-File-Name')
+            res.end()
+            return
+          }
+          if (req.method !== 'POST') {
+            res.statusCode = 405
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: 'POST only' }))
+            return
+          }
+          const chunks: Buffer[] = []
+          let size = 0
+          try {
+            for await (const chunk of req) {
+              const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+              size += data.length
+              if (size > 4.5 * 1024 * 1024) {
+                res.statusCode = 413
+                res.setHeader('Content-Type', 'application/json')
+                res.end(JSON.stringify({ error: 'This board-paper endpoint accepts PDFs up to 4.5 MB.' }))
+                return
+              }
+              chunks.push(data)
+            }
+            const pdf = Buffer.concat(chunks, size)
+            if (pdf.subarray(0, 5).toString() !== '%PDF-') {
+              res.statusCode = 400
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ error: 'The uploaded file is not a valid PDF.' }))
+              return
+            }
+            const module = await import('./server/boardPaperFromPdf.js')
+            const filename = decodeURIComponent(String(req.headers['x-file-name'] || 'Board question paper.pdf')).slice(0, 180)
+            const result = await module.extractBoardPaperFromPdf(pdf, filename)
+            res.statusCode = result.status
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(result.json))
+          } catch (error) {
+            res.statusCode = 500
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'Could not process this PDF.' }))
+          }
+          return
+        }
         if (req.url?.startsWith('/api/teacher-material-upload')) {
           try {
             const chunks: Buffer[] = []

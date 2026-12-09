@@ -2,6 +2,9 @@ import { createRouter, createWebHistory } from "vue-router"
 
 const Home = () => import("@/pages/Home.vue")
 const Extract = () => import("@/pages/Extract.vue")
+const PaperImport = () => import("@/pages/PaperImport.vue")
+const PaperExam = () => import("@/pages/PaperExam.vue")
+const BoardPaper = () => import("@/pages/BoardPaper.vue")
 const Review = () => import("@/pages/Review.vue")
 const Test = () => import("@/pages/Test.vue")
 const Results = () => import("@/pages/Results.vue")
@@ -19,6 +22,9 @@ export const router = createRouter({
   routes: [
     { path: "/", name: "home", component: Home },
     { path: "/extract", name: "extract", component: Extract, alias: ["/ai-extractor"] },
+    { path: "/paper-import", name: "paper-import", component: PaperImport },
+    { path: "/paper-exam", name: "paper-exam", component: PaperExam },
+    { path: "/board-paper", name: "board-paper", component: BoardPaper },
     { path: "/review", name: "review", component: Review, alias: ["/review-interface"] },
     { path: "/cbt/test", redirect: "/test" },
     { path: "/cbt/interface", redirect: "/extract" },
