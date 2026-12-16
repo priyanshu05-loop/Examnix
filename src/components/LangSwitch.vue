@@ -58,7 +58,7 @@ onBeforeUnmount(() => {
       <div
         v-if="open"
         role="menu"
-        class="absolute right-0 top-full mt-2 w-52 origin-top-right rounded-xl border border-ink/[0.08] bg-white p-1.5 shadow-[0_18px_50px_-18px_rgba(35,32,58,0.35)] ring-1 ring-ink/[0.05]"
+        class="absolute right-0 top-full mt-2 w-52 origin-top-right rounded-xl border border-ink/[0.08] bg-white p-1.5 shadow-[0_18px_50px_-18px_rgba(27,30,60,0.35)] ring-1 ring-ink/[0.05]"
       >
         <button
           v-for="o in options"

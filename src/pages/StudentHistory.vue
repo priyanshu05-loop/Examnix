@@ -79,7 +79,7 @@ function dateTime(value: string): string {
         <p class="mt-3 max-w-2xl text-sm leading-relaxed text-ink/60">Enter the private access code issued by your institute to see your submitted results, XP and class leaderboard. Keep this code private; anyone with it can view this profile's history.</p>
       </header>
 
-      <form class="mt-6 flex flex-col gap-3 rounded-2xl bg-white/95 p-4 shadow-[0_14px_40px_-24px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.07] sm:flex-row sm:p-5" @submit.prevent="loadHistory">
+      <form class="mt-6 flex flex-col gap-3 rounded-2xl bg-white/95 p-4 shadow-[0_14px_40px_-24px_rgba(27,30,60,0.3)] ring-1 ring-ink/[0.07] sm:flex-row sm:p-5" @submit.prevent="loadHistory">
         <label class="sr-only" for="student-access-code">Student access code</label>
         <input id="student-access-code" v-model.trim="accessCode" required maxlength="100" autocomplete="off" placeholder="EX-…" class="min-h-[46px] flex-1 rounded-lg border border-ink/15 bg-paper px-3 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-pen/40" />
         <button :disabled="busy || !accessCode" class="min-h-[46px] rounded-lg bg-pen px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-pen/90 disabled:opacity-50 sm:shrink-0">{{ busy ? "Loading…" : "View my results" }}</button>

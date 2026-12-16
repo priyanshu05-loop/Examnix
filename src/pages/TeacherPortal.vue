@@ -457,7 +457,7 @@ onMounted(() => {
               <label class="text-sm font-bold">Tags (comma separated)<input v-model.trim="form.tags" class="mt-1 min-h-11 w-full rounded-lg border border-ink/15 bg-paper px-3 text-sm" placeholder="revision, exam prep" /></label>
               <label class="text-sm font-bold">Publication date (optional)<input v-model="form.scheduledAt" type="datetime-local" class="mt-1 min-h-11 w-full rounded-lg border border-ink/15 bg-paper px-3 text-sm" /></label>
             </div>
-            <label class="mt-3 flex min-h-11 items-center gap-2 text-sm font-semibold"><input v-model="form.allowDownload" type="checkbox" class="h-4 w-4 accent-[#2F5FE0]" /> Allow students to download this PDF</label>
+            <label class="mt-3 flex min-h-11 items-center gap-2 text-sm font-semibold"><input v-model="form.allowDownload" type="checkbox" class="h-4 w-4 accent-[#3D5BD9]" /> Allow students to download this PDF</label>
             <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-stretch">
               <label for="teacher-pdf-upload" class="flex min-h-28 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-ink/20 bg-paper/50 p-4 text-center hover:border-pen/50" @dragover.prevent @drop="handleFileDrop">
                 <span class="max-w-full truncate text-sm font-bold">{{ uploadFile?.name || "Choose or drop a PDF file" }}</span><span class="mt-1 text-xs text-ink/50">{{ uploadFile ? formatBytes(uploadFile.size) : "PDF only ? maximum 4.5 MB" }}</span>

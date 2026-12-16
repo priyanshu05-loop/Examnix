@@ -84,11 +84,11 @@ onMounted(async () => {
     try {
       const confetti = (await import("canvas-confetti")).default
       // Burst from center
-      confetti({ particleCount: 80, spread: 60, origin: { y: 0.5, x: 0.5 }, colors: ["#2F5FE0", "#FFD84D", "#1FA45C", "#FF9EC0"] })
+      confetti({ particleCount: 80, spread: 60, origin: { y: 0.5, x: 0.5 }, colors: ["#3D5BD9", "#F6A81C", "#0F9488", "#F2726B"] })
       // Side bursts
       setTimeout(() => {
-        confetti({ particleCount: 40, angle: 60, spread: 55, origin: { x: 0 }, colors: ["#2F5FE0", "#FFD84D"] })
-        confetti({ particleCount: 40, angle: 120, spread: 55, origin: { x: 1 }, colors: ["#1FA45C", "#FF9EC0"] })
+        confetti({ particleCount: 40, angle: 60, spread: 55, origin: { x: 0 }, colors: ["#3D5BD9", "#F6A81C"] })
+        confetti({ particleCount: 40, angle: 120, spread: 55, origin: { x: 1 }, colors: ["#0F9488", "#F2726B"] })
       }, 300)
     } catch {}
   }
@@ -134,8 +134,8 @@ const analytics = computed(() => {
   const pct = result.value.serverScore?.percentage ?? (maxMarks ? Math.round((s.score / maxMarks) * 100) : 0)
   const accuracy = result.value.serverScore?.accuracy ?? (attempted ? Math.round((s.correct / attempted) * 100) : 0)
   const segs = [
-    { key: "correct", n: s.correct, color: "#1FA45C" },
-    { key: "wrong", n: s.wrong, color: "#F26D6D" },
+    { key: "correct", n: s.correct, color: "#0F9488" },
+    { key: "wrong", n: s.wrong, color: "#E5534B" },
     { key: "skipped", n: s.unattempted, color: "#C9C6D8" },
   ].filter((x) => x.n > 0)
   const C = 2 * Math.PI * 54
@@ -301,7 +301,7 @@ function printWindow(title: string, bodyHTML: string, filename: string) {
   // Same robust pattern as Review.vue — self-printing window, never blank
   const w = window.open('', '_blank')
   if (w) {
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"><style>body{margin:0;padding:20px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#23203a;background:#fff} @media print{body{padding:0} @page{margin:12mm} .no-print{display:none}} img{max-width:100%} .katex{font-size:1em}</style></head><body>${bodyHTML}<script>setTimeout(()=>{focus();print()}, 500)<\/script></body></html>`)
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"><style>body{margin:0;padding:20px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#1B1E3C;background:#fff} @media print{body{padding:0} @page{margin:12mm} .no-print{display:none}} img{max-width:100%} .katex{font-size:1em}</style></head><body>${bodyHTML}<script>setTimeout(()=>{focus();print()}, 500)<\/script></body></html>`)
     w.document.close()
     return true
   }
@@ -346,7 +346,7 @@ function exportPdf() {
   if (printWindow(title, html, fname)) return
   const div = document.createElement('div')
   div.innerHTML = html
-  div.style.cssText = 'font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#23203a;background:#fff;padding:18px 20px;width:100%;box-sizing:border-box;font-size:13px;line-height:1.55;'
+  div.style.cssText = 'font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#1B1E3C;background:#fff;padding:18px 20px;width:100%;box-sizing:border-box;font-size:13px;line-height:1.55;'
   saveWithHtml2pdf(div, fname).catch(() => alert('PDF failed — please allow popups and use Ctrl+P → Save as PDF.'))
 }
 
@@ -377,24 +377,24 @@ function buildRevisionHTML(q: import("@/types").UniversalQuestion): string {
     `<li style="margin:3px 0;">${renderLatex(item)}</li>`
   ).join('')
   const optionAnalysis = revision.optionAnalysis.map((item) =>
-    `<div style="margin-top:5px;padding:5px 7px;border-radius:6px;background:#fff;"><b style="color:${item.correct ? '#1FA45C' : '#F26D6D'};">${item.correct ? 'Correct' : 'Incorrect'}:</b> ${renderLatex(item.option)} — ${renderLatex(item.explanation)}</div>`
+    `<div style="margin-top:5px;padding:5px 7px;border-radius:6px;background:#fff;"><b style="color:${item.correct ? '#0F9488' : '#E5534B'};">${item.correct ? 'Correct' : 'Incorrect'}:</b> ${renderLatex(item.option)} — ${renderLatex(item.explanation)}</div>`
   ).join('')
   const practice = revision.practiceQuestion.question
-    ? `<div style="margin-top:8px;border-top:1px solid #23203a12;padding-top:8px;"><b>Practice question</b><div style="margin-top:3px;">${renderLatex(revision.practiceQuestion.question)}</div>${(revision.practiceQuestion.options || []).map((option) => `<div style="margin-top:3px;">${renderLatex(option)}</div>`).join('')}<div style="margin-top:5px;color:#1FA45C;"><b>Answer:</b> ${renderLatex(revision.practiceQuestion.answer)}</div><div style="margin-top:3px;color:#23203a70;">${renderLatex(revision.practiceQuestion.explanation)}</div></div>`
+    ? `<div style="margin-top:8px;border-top:1px solid #1B1E3C12;padding-top:8px;"><b>Practice question</b><div style="margin-top:3px;">${renderLatex(revision.practiceQuestion.question)}</div>${(revision.practiceQuestion.options || []).map((option) => `<div style="margin-top:3px;">${renderLatex(option)}</div>`).join('')}<div style="margin-top:5px;color:#0F9488;"><b>Answer:</b> ${renderLatex(revision.practiceQuestion.answer)}</div><div style="margin-top:3px;color:#1B1E3C70;">${renderLatex(revision.practiceQuestion.explanation)}</div></div>`
     : ''
   return `
-    <div style="margin:8px 0 0 18px;padding:9px 10px;border:1px solid #2F5FE030;border-radius:8px;background:#2F5FE008;">
-      <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#2F5FE0;">Examnix Mentor · ${esc(revision.mistakeCategory.replace('_', ' '))}</div>
+    <div style="margin:8px 0 0 18px;padding:9px 10px;border:1px solid #3D5BD930;border-radius:8px;background:#3D5BD908;">
+      <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#3D5BD9;">Examnix Mentor · ${esc(revision.mistakeCategory.replace('_', ' '))}</div>
       <div style="margin-top:5px;font-weight:700;">${renderLatex(revision.understanding)}</div>
-      <div style="margin-top:4px;color:#23203a99;">${renderLatex(revision.conceptExplanation)}</div>
-      ${revision.formula ? `<div style="margin-top:7px;text-align:center;padding:6px;background:#FBF8F1;border-radius:6px;">${renderLatex(revision.formula)}</div>` : ''}
-      ${steps ? `<ol style="margin:7px 0 0;padding-left:20px;color:#23203a99;">${steps}</ol>` : ''}
-      ${revision.wrongAnswerAnalysis ? `<div style="margin-top:7px;padding:6px 8px;border-radius:6px;background:#F26D6D0c;color:#23203a99;">${renderLatex(revision.wrongAnswerAnalysis)}</div>` : ''}
+      <div style="margin-top:4px;color:#1B1E3C99;">${renderLatex(revision.conceptExplanation)}</div>
+      ${revision.formula ? `<div style="margin-top:7px;text-align:center;padding:6px;background:#F7F8FC;border-radius:6px;">${renderLatex(revision.formula)}</div>` : ''}
+      ${steps ? `<ol style="margin:7px 0 0;padding-left:20px;color:#1B1E3C99;">${steps}</ol>` : ''}
+      ${revision.wrongAnswerAnalysis ? `<div style="margin-top:7px;padding:6px 8px;border-radius:6px;background:#E5534B0c;color:#1B1E3C99;">${renderLatex(revision.wrongAnswerAnalysis)}</div>` : ''}
       ${optionAnalysis ? `<div style="margin-top:7px;"><b>Option analysis</b>${optionAnalysis}</div>` : ''}
       ${revision.answerKeyNote ? `<div style="margin-top:7px;color:#8a5b00;"><b>Answer-key note:</b> ${renderLatex(revision.answerKeyNote)}</div>` : ''}
-      ${revision.shortcut ? `<div style="margin-top:7px;padding:6px 8px;border-radius:6px;background:#FFD84D40;"><b>Exam shortcut:</b> ${renderLatex(revision.shortcut)}</div>` : ''}
+      ${revision.shortcut ? `<div style="margin-top:7px;padding:6px 8px;border-radius:6px;background:#F6A81C40;"><b>Exam shortcut:</b> ${renderLatex(revision.shortcut)}</div>` : ''}
       ${practice}
-      ${takeaways ? `<ul style="margin:7px 0 0;padding-left:20px;color:#23203a99;"><b>Revision takeaways</b>${takeaways}</ul>` : ''}
+      ${takeaways ? `<ul style="margin:7px 0 0;padding-left:20px;color:#1B1E3C99;"><b>Revision takeaways</b>${takeaways}</ul>` : ''}
     </div>
   `
 }
@@ -405,11 +405,11 @@ function buildMistakesHTML(): string {
   if (!mistakes.length) return ''
   const title = esc(result.value.paper.meta.title)
   let html = `
-    <div style="font-family: ui-sans-serif, system-ui, -apple-system; color:#23203a; max-width:760px; margin:0 auto; padding:18px 14px;">
-      <div style="text-align:center; border-bottom:2.5px solid #23203a; padding-bottom:12px; margin-bottom:16px;">
-        <div style="font-size:22px; font-weight:900; letter-spacing:-0.02em;">Examnix <span style="color:#2F5FE0;">PDF2CBT</span> — Mistakes Review</div>
-        <div style="font-size:11px; color:#23203a70; margin-top:4px;">${title} · ${mistakes.length} wrong out of ${result.value.paper.questions.length} · ${new Date(result.value.createdAt).toLocaleString()}</div>
-        <div style="display:inline-block; margin-top:8px; font-size:10px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#F26D6D; background:#F26D6D12; border:1px solid #F26D6D30; padding:3px 10px; border-radius:999px;">Only wrong — with options</div>
+    <div style="font-family: ui-sans-serif, system-ui, -apple-system; color:#1B1E3C; max-width:760px; margin:0 auto; padding:18px 14px;">
+      <div style="text-align:center; border-bottom:2.5px solid #1B1E3C; padding-bottom:12px; margin-bottom:16px;">
+        <div style="font-size:22px; font-weight:900; letter-spacing:-0.02em;">Examnix <span style="color:#3D5BD9;">PDF2CBT</span> — Mistakes Review</div>
+        <div style="font-size:11px; color:#1B1E3C70; margin-top:4px;">${title} · ${mistakes.length} wrong out of ${result.value.paper.questions.length} · ${new Date(result.value.createdAt).toLocaleString()}</div>
+        <div style="display:inline-block; margin-top:8px; font-size:10px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#E5534B; background:#E5534B12; border:1px solid #E5534B30; padding:3px 10px; border-radius:999px;">Only wrong — with options</div>
       </div>
   `
   mistakes.forEach((q, qi) => {
@@ -428,46 +428,46 @@ function buildMistakesHTML(): string {
       const isYourWrong = isMsq ? (yourSet.has(oiStr) && !correctSet.has(oiStr)) : (yourIdx === oiStr)
       const isCorrect = isMsq ? correctSet.has(oiStr) : (correctIdx === oiStr)
       const isYourCorrect = isMsq ? (yourSet.has(oiStr) && correctSet.has(oiStr)) : false
-      let bg = 'background:#fff;border-color:#23203a12;'
+      let bg = 'background:#fff;border-color:#1B1E3C12;'
       let badge = ''
-      if (isCorrect || isYourCorrect) { bg = 'background:#1FA45C0f;border-color:#1FA45C55;'; badge = '<span style="margin-left:6px; font-size:10px; font-weight:800; color:#1FA45C;">✓ Correct</span>' }
-      if (isYourWrong) { bg = 'background:#F26D6D0f;border-color:#F26D6D55;'; badge = '<span style="margin-left:6px; font-size:10px; font-weight:800; color:#F26D6D;">✗ Your pick</span>' }
-      return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 10px;margin:4px 0 0 18px;border:1px solid #23203a12;border-radius:8px;${bg}"><span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:700;min-width:18px;color:${isCorrect || isYourCorrect ? '#1FA45C' : isYourWrong ? '#F26D6D' : '#23203a55'}">${letter}.</span><span style="flex:1;min-width:0;word-break:break-word;font-size:13px;">${renderLatex(o || '')}${badge}</span></div>`
+      if (isCorrect || isYourCorrect) { bg = 'background:#0F94880f;border-color:#0F948855;'; badge = '<span style="margin-left:6px; font-size:10px; font-weight:800; color:#0F9488;">✓ Correct</span>' }
+      if (isYourWrong) { bg = 'background:#E5534B0f;border-color:#E5534B55;'; badge = '<span style="margin-left:6px; font-size:10px; font-weight:800; color:#E5534B;">✗ Your pick</span>' }
+      return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 10px;margin:4px 0 0 18px;border:1px solid #1B1E3C12;border-radius:8px;${bg}"><span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:700;min-width:18px;color:${isCorrect || isYourCorrect ? '#0F9488' : isYourWrong ? '#E5534B' : '#1B1E3C55'}">${letter}.</span><span style="flex:1;min-width:0;word-break:break-word;font-size:13px;">${renderLatex(o || '')}${badge}</span></div>`
     }).join('') : ''
     const diagHTML = ((q as unknown as { diagrams?: string[] }).diagrams || []).map(d =>
-      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #23203a14;border-radius:8px;display:block;" /></div>`
+      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
     ).join('')
-    const yourLine = `<div style="margin:7px 0 0 18px; padding:7px 10px; border-radius:8px; background:#F26D6D0c; border:1px solid #F26D6D22; font-size:12px;"><span style="font-weight:700; color:#F26D6D;">You:</span> ${renderLatex(your)} <span style="color:#F26D6D;">✗</span></div>`
-    const correctLine = `<div style="margin:4px 0 0 18px; padding:7px 10px; border-radius:8px; background:#1FA45C0c; border:1px solid #1FA45C22; font-size:12px;"><span style="font-weight:700; color:#1FA45C;">Correct:</span> ${renderLatex(correct)} <span style="color:#1FA45C;">✓</span></div>`
+    const yourLine = `<div style="margin:7px 0 0 18px; padding:7px 10px; border-radius:8px; background:#E5534B0c; border:1px solid #E5534B22; font-size:12px;"><span style="font-weight:700; color:#E5534B;">You:</span> ${renderLatex(your)} <span style="color:#E5534B;">✗</span></div>`
+    const correctLine = `<div style="margin:4px 0 0 18px; padding:7px 10px; border-radius:8px; background:#0F94880c; border:1px solid #0F948822; font-size:12px;"><span style="font-weight:700; color:#0F9488;">Correct:</span> ${renderLatex(correct)} <span style="color:#0F9488;">✓</span></div>`
     const revisionHTML = buildRevisionHTML(q)
     html += `
-      <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid #23203a10; border-radius:10px; background:${qi%2===0 ? '#FBF8F1' : '#fff'};">
+      <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid #1B1E3C10; border-radius:10px; background:${qi%2===0 ? '#F7F8FC' : '#fff'};">
         <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#23203a;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
+          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
           <span style="flex:1;min-width:0;font-size:13px;line-height:1.5;word-break:break-word;">${renderLatex(q.text)}</span>
-          <span style="font-size:10px;color:#23203a55;white-space:nowrap;margin-left:6px;">[${q.type.toUpperCase()}]</span>
+          <span style="font-size:10px;color:#1B1E3C55;white-space:nowrap;margin-left:6px;">[${q.type.toUpperCase()}]</span>
         </div>
         ${diagHTML}
         ${optsHTML}
         ${yourLine}
         ${correctLine}
         ${revisionHTML}
-        <div style="font-size:10px;color:#23203a55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · '+esc(q.topic):''} · ${q.marks} marks${q.negativeMarks ? ' · −'+q.negativeMarks:''}</div>
+        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · '+esc(q.topic):''} · ${q.marks} marks${q.negativeMarks ? ' · −'+q.negativeMarks:''}</div>
       </div>
     `
     if ((qi+1)%6===0 && qi!==mistakes.length-1) {
-      html += `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px dashed #2F5FE030; border-radius:8px;">Examnix PDF2CBT · Assessment Report</div>`
+      html += `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD90d; border:1px dashed #3D5BD930; border-radius:8px;">Examnix PDF2CBT · Assessment Report</div>`
     }
   })
   html += `
-      <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px solid #2F5FE030; border-radius:10px;">Examnix PDF2CBT · Assessment Report</div>
-      <div style="page-break-before:always; min-height:88vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:36px 28px; margin-top:12px; border:3px solid #2F5FE0; border-radius:18px; background:#FBF8F1;">
-        <div style="font-size:13px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#23203a60;">This PDF was made using</div>
-        <div style="font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#F26D6D; background:#F26D6D12; border:1px solid #F26D6D30; padding:4px 12px; border-radius:999px; margin-top:8px;">Mistakes Review</div>
-        <div style="font-size:13px; font-weight:800; color:#23203a; margin-top:6px;">of</div>
-        <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#2F5FE0; margin-top:4px; line-height:1.1;">Examnix PDF2CBT</div>
-        <div style="width:48px; height:3px; background:#2F5FE0; border-radius:999px; margin:18px auto;"></div>
-        <p style="font-size:13px; line-height:1.65; color:#23203a; max-width:560px; margin:0 auto;">Examnix helps educators turn question papers into interactive assessments and gives learners clear performance insights to guide their next steps.</p>
+      <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD90d; border:1px solid #3D5BD930; border-radius:10px;">Examnix PDF2CBT · Assessment Report</div>
+      <div style="page-break-before:always; min-height:88vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:36px 28px; margin-top:12px; border:3px solid #3D5BD9; border-radius:18px; background:#F7F8FC;">
+        <div style="font-size:13px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#1B1E3C60;">This PDF was made using</div>
+        <div style="font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#E5534B; background:#E5534B12; border:1px solid #E5534B30; padding:4px 12px; border-radius:999px; margin-top:8px;">Mistakes Review</div>
+        <div style="font-size:13px; font-weight:800; color:#1B1E3C; margin-top:6px;">of</div>
+        <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#3D5BD9; margin-top:4px; line-height:1.1;">Examnix PDF2CBT</div>
+        <div style="width:48px; height:3px; background:#3D5BD9; border-radius:999px; margin:18px auto;"></div>
+        <p style="font-size:13px; line-height:1.65; color:#1B1E3C; max-width:560px; margin:0 auto;">Examnix helps educators turn question papers into interactive assessments and gives learners clear performance insights to guide their next steps.</p>
       </div>
     </div>
   `
@@ -480,11 +480,11 @@ function buildFullReportHTML(): string {
   const title = esc(result.value.paper.meta.title)
   const when = new Date(result.value.createdAt).toLocaleString()
   let html = `
-    <div style="font-family: ui-sans-serif, system-ui, -apple-system; color:#23203a; max-width:760px; margin:0 auto; padding:18px 14px;">
-      <div style="text-align:center; border-bottom:2.5px solid #23203a; padding-bottom:12px; margin-bottom:16px;">
-        <div style="font-size:22px; font-weight:900; letter-spacing:-0.02em;">Examnix <span style="color:#2F5FE0;">PDF2CBT</span> — Result Report</div>
+    <div style="font-family: ui-sans-serif, system-ui, -apple-system; color:#1B1E3C; max-width:760px; margin:0 auto; padding:18px 14px;">
+      <div style="text-align:center; border-bottom:2.5px solid #1B1E3C; padding-bottom:12px; margin-bottom:16px;">
+        <div style="font-size:22px; font-weight:900; letter-spacing:-0.02em;">Examnix <span style="color:#3D5BD9;">PDF2CBT</span> — Result Report</div>
         <div style="font-size:13px; font-weight:700; margin-top:6px;">${title}</div>
-        <div style="font-size:11px; color:#23203a70; margin-top:4px;">${when} · Score ${s.score} · ${s.correct}/${s.total} correct · ${s.wrong} wrong · ${s.unattempted} skipped</div>
+        <div style="font-size:11px; color:#1B1E3C70; margin-top:4px;">${when} · Score ${s.score} · ${s.correct}/${s.total} correct · ${s.wrong} wrong · ${s.unattempted} skipped</div>
       </div>
   `
   result.value.paper.questions.forEach((q, qi) => {
@@ -498,60 +498,60 @@ function buildFullReportHTML(): string {
     const correctSet: Set<string> = isMsq ? new Set((q.answers || []).map(String)) : new Set()
     const yourIdx = !isMsq && q.options && /^\d+$/.test(String(yourRaw ?? '')) ? String(Number(yourRaw) - 1) : null
     const correctIdx = !isMsq && q.options && /^\d+$/.test(String(q.answer ?? '')) ? String(Number(q.answer) - 1) : null
-    const border = v === 'c' ? '#1FA45C45' : v === 'w' ? '#F26D6D55' : '#23203a12'
+    const border = v === 'c' ? '#0F948845' : v === 'w' ? '#E5534B55' : '#1B1E3C12'
     const badge = v === 'c'
-      ? '<span style="font-size:10px;font-weight:800;color:#fff;background:#1FA45C;padding:2px 8px;border-radius:999px;white-space:nowrap;">✓ CORRECT</span>'
+      ? '<span style="font-size:10px;font-weight:800;color:#fff;background:#0F9488;padding:2px 8px;border-radius:999px;white-space:nowrap;">✓ CORRECT</span>'
       : v === 'w'
-        ? '<span style="font-size:10px;font-weight:800;color:#fff;background:#F26D6D;padding:2px 8px;border-radius:999px;white-space:nowrap;">✗ WRONG</span>'
-        : '<span style="font-size:10px;font-weight:800;color:#23203a70;background:#23203a12;padding:2px 8px;border-radius:999px;white-space:nowrap;">— SKIPPED</span>'
+        ? '<span style="font-size:10px;font-weight:800;color:#fff;background:#E5534B;padding:2px 8px;border-radius:999px;white-space:nowrap;">✗ WRONG</span>'
+        : '<span style="font-size:10px;font-weight:800;color:#1B1E3C70;background:#1B1E3C12;padding:2px 8px;border-radius:999px;white-space:nowrap;">— SKIPPED</span>'
     const optsHTML = opts.length ? opts.map((o, oi) => {
       const letter = String.fromCharCode(65 + oi)
       const oiStr = String(oi)
       const isYour = isMsq ? yourSet.has(oiStr) : yourIdx === oiStr
       const isCorr = isMsq ? correctSet.has(oiStr) : correctIdx === oiStr
-      let bg = 'background:#fff;border-color:#23203a12;'
+      let bg = 'background:#fff;border-color:#1B1E3C12;'
       let tag = ''
-      if (isCorr) { bg = 'background:#1FA45C0f;border-color:#1FA45C55;'; tag = '<span style="margin-left:6px;font-size:10px;font-weight:800;color:#1FA45C;">✓ Correct</span>' }
-      if (isYour && !isCorr) { bg = 'background:#F26D6D0f;border-color:#F26D6D55;'; tag = '<span style="margin-left:6px;font-size:10px;font-weight:800;color:#F26D6D;">✗ Your pick</span>' }
-      if (isYour && isCorr) { tag = '<span style="margin-left:6px;font-size:10px;font-weight:800;color:#1FA45C;">✓ Your pick · Correct</span>' }
-      const lc = isCorr ? '#1FA45C' : (isYour ? '#F26D6D' : '#23203a55')
-      return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 10px;margin:4px 0 0 18px;border:1px solid #23203a12;border-radius:8px;${bg}"><span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:700;min-width:18px;color:${lc}">${letter}.</span><span style="flex:1;min-width:0;word-break:break-word;font-size:13px;">${renderLatex(o || '')}${tag}</span></div>`
+      if (isCorr) { bg = 'background:#0F94880f;border-color:#0F948855;'; tag = '<span style="margin-left:6px;font-size:10px;font-weight:800;color:#0F9488;">✓ Correct</span>' }
+      if (isYour && !isCorr) { bg = 'background:#E5534B0f;border-color:#E5534B55;'; tag = '<span style="margin-left:6px;font-size:10px;font-weight:800;color:#E5534B;">✗ Your pick</span>' }
+      if (isYour && isCorr) { tag = '<span style="margin-left:6px;font-size:10px;font-weight:800;color:#0F9488;">✓ Your pick · Correct</span>' }
+      const lc = isCorr ? '#0F9488' : (isYour ? '#E5534B' : '#1B1E3C55')
+      return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 10px;margin:4px 0 0 18px;border:1px solid #1B1E3C12;border-radius:8px;${bg}"><span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:700;min-width:18px;color:${lc}">${letter}.</span><span style="flex:1;min-width:0;word-break:break-word;font-size:13px;">${renderLatex(o || '')}${tag}</span></div>`
     }).join('') : ''
     const diagHTML = ((q as unknown as { diagrams?: string[] }).diagrams || []).map(d =>
-      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #23203a14;border-radius:8px;display:block;" /></div>`
+      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
     ).join('')
-    const youBg = v === 'c' ? 'background:#1FA45C0c;border:1px solid #1FA45C22;' : v === 'w' ? 'background:#F26D6D0c;border:1px solid #F26D6D22;' : 'background:#23203a08;border:1px solid #23203a12;'
-    const youColor = v === 'c' ? '#1FA45C' : v === 'w' ? '#F26D6D' : '#23203a60'
+    const youBg = v === 'c' ? 'background:#0F94880c;border:1px solid #0F948822;' : v === 'w' ? 'background:#E5534B0c;border:1px solid #E5534B22;' : 'background:#1B1E3C08;border:1px solid #1B1E3C12;'
+    const youColor = v === 'c' ? '#0F9488' : v === 'w' ? '#E5534B' : '#1B1E3C60'
     const youIcon = v === 'c' ? '✓' : v === 'w' ? '✗' : '–'
     const revisionHTML = buildRevisionHTML(q)
     html += `
-      <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid ${border}; border-radius:10px; background:${qi % 2 === 0 ? '#FBF8F1' : '#fff'};">
+      <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid ${border}; border-radius:10px; background:${qi % 2 === 0 ? '#F7F8FC' : '#fff'};">
         <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#23203a;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
+          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
           <span style="flex:1;min-width:0;font-size:13px;line-height:1.5;word-break:break-word;">${renderLatex(q.text)}</span>
           ${badge}
         </div>
         ${diagHTML}
         ${optsHTML}
         <div style="margin:7px 0 0 18px; padding:7px 10px; border-radius:8px; ${youBg} font-size:12px;"><span style="font-weight:700; color:${youColor};">You:</span> ${renderLatex(your)} <span style="color:${youColor};">${youIcon}</span></div>
-        <div style="margin:4px 0 0 18px; padding:7px 10px; border-radius:8px; background:#1FA45C0c; border:1px solid #1FA45C22; font-size:12px;"><span style="font-weight:700; color:#1FA45C;">Correct:</span> ${renderLatex(correct)} <span style="color:#1FA45C;">✓</span></div>
+        <div style="margin:4px 0 0 18px; padding:7px 10px; border-radius:8px; background:#0F94880c; border:1px solid #0F948822; font-size:12px;"><span style="font-weight:700; color:#0F9488;">Correct:</span> ${renderLatex(correct)} <span style="color:#0F9488;">✓</span></div>
         ${revisionHTML}
-        <div style="font-size:10px;color:#23203a55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${q.marks} marks${q.negativeMarks ? ' · −' + q.negativeMarks : ''}</div>
+        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${q.marks} marks${q.negativeMarks ? ' · −' + q.negativeMarks : ''}</div>
       </div>
     `
     if ((qi + 1) % 6 === 0 && qi !== result.value!.paper.questions.length - 1) {
-      html += `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px dashed #2F5FE030; border-radius:8px;">Examnix PDF2CBT · Assessment Report</div>`
+      html += `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD90d; border:1px dashed #3D5BD930; border-radius:8px;">Examnix PDF2CBT · Assessment Report</div>`
     }
   })
   html += `
-      <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px solid #2F5FE030; border-radius:10px;">Examnix PDF2CBT · Assessment Report</div>
-      <div style="page-break-before:always; min-height:88vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:36px 28px; margin-top:12px; border:3px solid #2F5FE0; border-radius:18px; background:#FBF8F1;">
-        <div style="font-size:13px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#23203a60;">This PDF was made using</div>
-        <div style="font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE012; border:1px solid #2F5FE030; padding:4px 12px; border-radius:999px; margin-top:8px;">Result Report</div>
-        <div style="font-size:13px; font-weight:800; color:#23203a; margin-top:6px;">of</div>
-        <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#2F5FE0; margin-top:4px; line-height:1.1;">Examnix PDF2CBT</div>
-        <div style="width:48px; height:3px; background:#2F5FE0; border-radius:999px; margin:18px auto;"></div>
-        <p style="font-size:13px; line-height:1.65; color:#23203a; max-width:560px; margin:0 auto;">Examnix helps educators turn question papers into interactive assessments and gives learners clear performance insights to guide their next steps.</p>
+      <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD90d; border:1px solid #3D5BD930; border-radius:10px;">Examnix PDF2CBT · Assessment Report</div>
+      <div style="page-break-before:always; min-height:88vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:36px 28px; margin-top:12px; border:3px solid #3D5BD9; border-radius:18px; background:#F7F8FC;">
+        <div style="font-size:13px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#1B1E3C60;">This PDF was made using</div>
+        <div style="font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD912; border:1px solid #3D5BD930; padding:4px 12px; border-radius:999px; margin-top:8px;">Result Report</div>
+        <div style="font-size:13px; font-weight:800; color:#1B1E3C; margin-top:6px;">of</div>
+        <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#3D5BD9; margin-top:4px; line-height:1.1;">Examnix PDF2CBT</div>
+        <div style="width:48px; height:3px; background:#3D5BD9; border-radius:999px; margin:18px auto;"></div>
+        <p style="font-size:13px; line-height:1.65; color:#1B1E3C; max-width:560px; margin:0 auto;">Examnix helps educators turn question papers into interactive assessments and gives learners clear performance insights to guide their next steps.</p>
       </div>
     </div>
   `
@@ -568,7 +568,7 @@ async function exportMistakes() {
   if (printWindow(title, html, fname)) return
   const div = document.createElement('div')
   div.innerHTML = html
-  div.style.cssText = 'font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#23203a;background:#fff;padding:18px 20px;width:100%;box-sizing:border-box;font-size:13px;line-height:1.55;'
+  div.style.cssText = 'font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#1B1E3C;background:#fff;padding:18px 20px;width:100%;box-sizing:border-box;font-size:13px;line-height:1.55;'
   try { await saveWithHtml2pdf(div, fname) } catch { alert('PDF failed — please allow popups and use Ctrl+P → Save as PDF.') }
 }
 
@@ -627,7 +627,7 @@ const grade = computed(() => {
         </div>
       </div>
 
-      <div v-if="!result" class="mt-8 relative rounded-lg bg-white p-10 text-center shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06]">
+      <div v-if="!result" class="mt-8 relative rounded-lg bg-white p-10 text-center shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06]">
         <div class="tape" aria-hidden="true"></div>
         <img src="/images/notebook/empty-result.webp" alt="" class="w-40 mx-auto mb-4" loading="lazy" />
         <p class="font-display font-bold text-xl">{{ t('results.empty.title') }}</p>
@@ -638,19 +638,19 @@ const grade = computed(() => {
       <template v-else-if="stats">
         <!-- stat cards -->
         <div class="mt-6 grid grid-cols-2 gap-3 sm:mt-8 lg:gap-4 md:grid-cols-4">
-          <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
+          <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.25)] overflow-hidden">
             <div class="text-3xl lg:text-4xl font-extrabold font-display tabular-nums break-words">{{ scoreDisplay }}</div>
             <div class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45 mt-1.5 break-words">{{ t('results.score') }}</div>
           </div>
-          <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
+          <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.25)] overflow-hidden">
             <div class="text-3xl lg:text-4xl font-extrabold font-display tabular-nums text-correct break-words">{{ stats.correct }}</div>
             <div class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45 mt-1.5 break-words">{{ t('results.correct') }} / {{ stats.total }}</div>
           </div>
-          <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
+          <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.25)] overflow-hidden">
             <div class="text-3xl lg:text-4xl font-extrabold font-display tabular-nums text-redmargin break-words">{{ stats.wrong }}</div>
             <div class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45 mt-1.5 break-words">{{ t('results.wrong') }}</div>
           </div>
-          <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
+          <div class="stat-card rounded-2xl bg-white p-4 lg:p-6 text-center ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.25)] overflow-hidden">
             <div class="text-3xl lg:text-4xl font-extrabold font-display tabular-nums text-ink/40 break-words">{{ stats.unattempted }}</div>
             <div class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45 mt-1.5 break-words">{{ t('results.skipped') }}</div>
           </div>
@@ -658,7 +658,7 @@ const grade = computed(() => {
 
         <!-- analytics row: donut + marks -->
         <div v-if="analytics" class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-[auto_1fr]">
-          <div class="stat-card rounded-2xl bg-white p-4 lg:p-5 flex flex-col sm:flex-row items-center gap-4 lg:gap-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
+          <div class="stat-card rounded-2xl bg-white p-4 lg:p-5 flex flex-col sm:flex-row items-center gap-4 lg:gap-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.25)] overflow-hidden">
             <svg viewBox="0 0 128 128" class="w-32 h-32 lg:w-36 lg:h-36 -rotate-0 shrink-0">
               <circle cx="64" cy="64" r="54" fill="none" stroke="#EFEDE6" stroke-width="16" />
               <circle v-for="(a, ai) in analytics.arcs" :key="ai" cx="64" cy="64" r="54" fill="none" :stroke="a.color" stroke-width="16" stroke-linecap="butt" :stroke-dasharray="a.dasharray" :stroke-dashoffset="a.offset" class="donut-seg" />
@@ -671,7 +671,7 @@ const grade = computed(() => {
               <div class="flex items-center gap-2"><span class="w-3 h-3 rounded bg-ink/20 shrink-0"></span> {{ t('results.skipped') }} · {{ stats.unattempted }}</div>
             </div>
           </div>
-          <div class="stat-card rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] grid grid-cols-3 gap-2 lg:gap-3 content-center overflow-hidden">
+          <div class="stat-card rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.25)] grid grid-cols-3 gap-2 lg:gap-3 content-center overflow-hidden">
             <div class="min-w-0"><div class="font-mono text-[10px] uppercase tracking-wider text-ink/45 break-words">{{ t('results.score') }}</div><div class="text-lg lg:text-xl font-extrabold font-display tabular-nums break-words">{{ stats.score }}<span class="text-ink/40 text-sm">/{{ analytics.maxMarks }}</span></div></div>
             <div class="min-w-0"><div class="font-mono text-[10px] uppercase tracking-wider text-ink/45 break-words">{{ t('results.acc') }}</div><div class="text-lg lg:text-xl font-extrabold font-display tabular-nums text-correct break-words">{{ analytics.accuracy }}%</div></div>
             <div class="min-w-0"><div class="font-mono text-[10px] uppercase tracking-wider text-ink/45 break-words">{{ t('results.attemptedLbl') }}</div><div class="text-lg lg:text-xl font-extrabold font-display tabular-nums break-words">{{ analytics.attempted }}<span class="text-ink/40 text-sm">/{{ stats.total }}</span></div></div>
@@ -686,7 +686,7 @@ const grade = computed(() => {
         </div>
 
         <!-- subject bars -->
-        <div class="mt-6 relative rounded-lg bg-white p-4 lg:p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden">
+        <div class="mt-6 relative rounded-lg bg-white p-4 lg:p-6 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] overflow-hidden">
           <div class="pointer-events-none absolute inset-y-0 left-9 w-px bg-redmargin/25 hidden sm:block"></div>
           <div class="pl-0 sm:pl-6">
             <div class="font-display font-bold tracking-tight break-words">{{ t('results.breakdown') }}</div>
@@ -705,7 +705,7 @@ const grade = computed(() => {
         </div>
 
         <!-- per-type performance -->
-        <div v-if="analytics && Object.keys(analytics.byType).length > 1" class="stat-card mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
+        <div v-if="analytics && Object.keys(analytics.byType).length > 1" class="stat-card mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.25)] overflow-hidden">
           <div class="font-display font-bold tracking-tight text-sm break-words">{{ t('results.byType') }}</div>
           <div class="mt-3 grid gap-2.5">
             <div v-for="(v, k) in analytics.byType" :key="k" class="flex items-center gap-2 lg:gap-3 min-w-0">
@@ -719,7 +719,7 @@ const grade = computed(() => {
         </div>
 
         <!-- 12. time analytics -->
-        <div v-if="!isSharedExamResult && timeAnalytics" class="mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.25)] overflow-hidden">
+        <div v-if="!isSharedExamResult && timeAnalytics" class="mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.25)] overflow-hidden">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="font-display font-bold tracking-tight text-sm">Time analytics</div>
             <div class="font-mono text-[11px] text-ink/45">avg {{ timeAnalytics.fmt(timeAnalytics.avg) }} · total {{ timeAnalytics.fmt(timeAnalytics.totalSec) }}</div>
@@ -738,7 +738,7 @@ const grade = computed(() => {
         </div>
 
         <!-- inline 10s feedback — free-tier: posts to /api/feedback, or saves locally -->
-        <div v-if="!isSharedExamResult" class="no-print mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.15)]">
+        <div v-if="!isSharedExamResult" class="no-print mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.15)]">
           <div v-if="inlineSent" class="text-center py-2">
             <div class="text-xl">🙏</div><div class="font-bold text-sm mt-1">Thanks — we read every reply!</div><div class="text-xs text-ink/50">Open-source, no data sold. Your note is saved locally + forwarded if webhook set.</div>
           </div>
@@ -759,7 +759,7 @@ const grade = computed(() => {
         </div>
 
         <!-- detailed -->
-        <div class="mt-6 rounded-lg bg-white p-4 lg:p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden">
+        <div class="mt-6 rounded-lg bg-white p-4 lg:p-6 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] overflow-hidden">
           <div class="font-display font-bold tracking-tight break-words">{{ t('results.detail') }}</div>
           <div class="mt-4 grid gap-2.5">
             <div v-for="q in result.paper.questions" :key="q.id" class="verdict-row rounded-xl border px-3 py-2.5 lg:px-3.5 min-w-0 overflow-hidden" :class="verdictOf(q) === 'c' ? 'bg-correct/[0.05] border-correct/30' : verdictOf(q) === 'w' ? 'bg-redmargin/[0.04] border-redmargin/30' : 'bg-paper border-ink/10'">
@@ -857,9 +857,9 @@ const grade = computed(() => {
   height: 66px;
   transform: translateX(-50%) rotate(-1.8deg);
   background: url('/images/notebook/tape-washi.webp') center/contain no-repeat;
-  filter: drop-shadow(0 4px 10px rgba(35,32,58,0.12));
+  filter: drop-shadow(0 4px 10px rgba(27,30,60,0.12));
 }
 .grade {
-  box-shadow: 0 8px 24px -10px rgba(242, 109, 109, 0.5);
+  box-shadow: 0 8px 24px -10px rgba(229,83,75, 0.5);
 }
 </style>

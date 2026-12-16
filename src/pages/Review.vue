@@ -7,9 +7,8 @@ import { getDB } from "@/lib/db"
 import { platformApiUrl } from "@/lib/platformApi"
 import DiagramCropper from "@/components/review/DiagramCropper.vue"
 import MathText from "@/components/MathText.vue"
-import PaperMathText from "@/components/PaperMathText.vue"
-import { normalizePaperMath } from "@/lib/paperMath"
 import { renderMath } from "@/lib/math"
+import { questionNeedsCheck } from "@/lib/parse"
 
 /** is this option index the correct one for q? (mcq: 1-based answer, msq: 0-indexed answers[]) */
 function isCorrect(q: UniversalQuestion, oi: number): boolean {
@@ -57,7 +56,7 @@ const publishBatch = ref("")
 const publishMaxAttempts = ref(1)
 const publishStartsAt = ref("")
 const publishEndsAt = ref("")
-const centralPublishingAvailable = computed(() => paper.value?.source !== "pdf-upload" && publishMemberships.value.some((membership) =>
+const centralPublishingAvailable = computed(() => publishMemberships.value.some((membership) =>
   ["OWNER", "ADMIN", "CONDUCTOR"].includes(membership.role),
 ))
 const isLocalAddress = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)
@@ -216,7 +215,7 @@ async function generateStudentLink() {
     const result = await response.json() as { id?: unknown; error?: unknown }
     if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : `Could not create student link (${response.status}).`)
     if (typeof result.id !== "string") throw new Error("The share service returned an invalid link ID.")
-    const url = new URL(snapshot.source === "pdf-upload" ? "/paper-exam" : "/give-exam", window.location.origin)
+    const url = new URL("/give-exam", window.location.origin)
     url.searchParams.set("paper", result.id)
     shareUrl.value = url.href
   } catch (error) {
@@ -344,7 +343,9 @@ const TYPE_OPTIONS = computed<{ value: QuestionType; label: string }[]>(() => [
 ])
 const typeFilter = ref("all")
 const diagramsOnly = ref(false)
+const needsCheckOnly = ref(false)
 const searchQuery = ref("")
+const needsCheckCount = computed(() => paper.value?.questions.filter(questionNeedsCheck).length ?? 0)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 
 const filteredQuestions = computed<{ i: number; q: UniversalQuestion }[]>(() => {
@@ -358,6 +359,7 @@ const filteredQuestions = computed<{ i: number; q: UniversalQuestion }[]>(() => 
         else if (q.type !== typeFilter.value) return false
       }
       if (diagramsOnly.value && !(q.hasDiagram || (q.diagrams?.length ?? 0) > 0)) return false
+      if (needsCheckOnly.value && !questionNeedsCheck(q)) return false
       if (sq) {
         const hay = `${q.number} ${q.text} ${q.subject || ""} ${q.topic || ""} ${(q.options||[]).join(" ")}`.toLowerCase()
         if (!hay.includes(sq)) return false
@@ -396,7 +398,7 @@ async function exportPDF() {
     // Try window.print first — 100% reliable, no html2canvas blank
     const w = window.open('', '_blank')
     if (w) {
-      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(paper.value.meta.title || 'paper')} — ${exportFormat.value}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"><style>body{margin:0;padding:20px;font-family:system-ui,Segoe UI,sans-serif;color:#23203a;background:#fff} @media print{body{padding:0} @page{margin:12mm} .no-print{display:none}} img{max-width:100%}</style></head><body>${el.innerHTML}<script>setTimeout(()=>{focus();print()}, 400)<\/script></body></html>`)
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(paper.value.meta.title || 'paper')} — ${exportFormat.value}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"><style>body{margin:0;padding:20px;font-family:system-ui,Segoe UI,sans-serif;color:#1B1E3C;background:#fff} @media print{body{padding:0} @page{margin:12mm} .no-print{display:none}} img{max-width:100%}</style></head><body>${el.innerHTML}<script>setTimeout(()=>{focus();print()}, 400)<\/script></body></html>`)
       w.document.close()
       exportBusy.value = false
       showExportDialog.value = false
@@ -454,17 +456,17 @@ function buildExportHTML() {
 
   const div = document.createElement('div')
   // 210mm container — html2pdf clones computed styles, so width + padding reliable
-  div.style.cssText = 'font-family: system-ui, -apple-system, Segoe UI, sans-serif; color:#23203a; background:#fff; padding:18px 20px; width:100%; box-sizing:border-box; font-size:13px; line-height:1.55;'
+  div.style.cssText = 'font-family: system-ui, -apple-system, Segoe UI, sans-serif; color:#1B1E3C; background:#fff; padding:18px 20px; width:100%; box-sizing:border-box; font-size:13px; line-height:1.55;'
 
   let html = `
-    <div style="text-align:center; margin-bottom:20px; border-bottom:2px solid #23203a18; padding-bottom:14px;">
+    <div style="text-align:center; margin-bottom:20px; border-bottom:2px solid #1B1E3C18; padding-bottom:14px;">
       <div style="font-size:20px; font-weight:800; letter-spacing:-0.03em; line-height:1.2;">${esc(p.meta.title)}</div>
-      <div style="font-size:10.5px; color:#23203a70; margin-top:6px; text-transform:uppercase; letter-spacing:0.14em;">
+      <div style="font-size:10.5px; color:#1B1E3C70; margin-top:6px; text-transform:uppercase; letter-spacing:0.14em;">
         ${esc(p.meta.exam || 'Question Paper')} · ${p.meta.durationMinutes} min · ${p.questions.length} questions${p.meta.totalMarks ? ' · ' + p.meta.totalMarks + ' marks' : ''}
       </div>
-      ${isStudent ? '<div style="display:inline-block;margin-top:8px;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#1FA45C;background:#1FA45C12;border:1px solid #1FA45C30;padding:3px 8px;border-radius:999px;">Student Copy — Answers Highlighted</div>' : ''}
-      ${isTeacher ? '<div style="display:inline-block;margin-top:8px;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#2F5FE0;background:#2F5FE012;border:1px solid #2F5FE030;padding:3px 8px;border-radius:999px;">Teacher Copy — Answer Key at End</div>' : ''}
-      ${mode === 'blank' ? '<div style="display:inline-block;margin-top:8px;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#23203a60;background:#23203a08;border:1px solid #23203a15;padding:3px 8px;border-radius:999px;">Blank Paper — No Answers</div>' : ''}
+      ${isStudent ? '<div style="display:inline-block;margin-top:8px;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0F9488;background:#0F948812;border:1px solid #0F948830;padding:3px 8px;border-radius:999px;">Student Copy — Answers Highlighted</div>' : ''}
+      ${isTeacher ? '<div style="display:inline-block;margin-top:8px;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#3D5BD9;background:#3D5BD912;border:1px solid #3D5BD930;padding:3px 8px;border-radius:999px;">Teacher Copy — Answer Key at End</div>' : ''}
+      ${mode === 'blank' ? '<div style="display:inline-block;margin-top:8px;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#1B1E3C60;background:#1B1E3C08;border:1px solid #1B1E3C15;padding:3px 8px;border-radius:999px;">Blank Paper — No Answers</div>' : ''}
     </div>
   `
 
@@ -497,9 +499,9 @@ function buildExportHTML() {
       const isAns = isMSQ
         ? (q.answers || []).includes(String(oi))
         : isMCQ ? String(oi + 1) === String(q.answer ?? '').trim() : false
-      const tick = showTick && isAns ? ' <span style="color:#1FA45C;font-weight:800;">✓</span>' : ''
-      const rowBg = showTick && isAns ? 'background:#1FA45C0f;border-color:#1FA45C45;' : 'background:#fff;border-color:#23203a12;'
-      return `<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 10px;margin:4px 0 0 18px;border:1px solid #23203a12;border-radius:8px;${rowBg}">${`<span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:700;min-width:18px;color:${showTick && isAns ? '#1FA45C' : '#23203a55'}">${letter}.</span>`}<span style="flex:1;min-width:0;word-break:break-word;">${renderLatex(o || '')}${tick}</span></div>`
+      const tick = showTick && isAns ? ' <span style="color:#0F9488;font-weight:800;">✓</span>' : ''
+      const rowBg = showTick && isAns ? 'background:#0F94880f;border-color:#0F948845;' : 'background:#fff;border-color:#1B1E3C12;'
+      return `<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 10px;margin:4px 0 0 18px;border:1px solid #1B1E3C12;border-radius:8px;${rowBg}">${`<span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:700;min-width:18px;color:${showTick && isAns ? '#0F9488' : '#1B1E3C55'}">${letter}.</span>`}<span style="flex:1;min-width:0;word-break:break-word;">${renderLatex(o || '')}${tick}</span></div>`
     }).join('') : ''
 
     // Student already has tick — no separate Answer line (as requested)
@@ -507,58 +509,58 @@ function buildExportHTML() {
     // NAT/fill hint when blank/teacher (no inline answer)
     let blankLine = ''
     if (!showInlineAnswer && !hasOpts && (q.type === 'nat' || q.type === 'fill-blank')) {
-      blankLine = `<div style="margin:8px 0 0 18px;border-bottom:1px dashed #23203a30;height:18px;"></div>`
+      blankLine = `<div style="margin:8px 0 0 18px;border-bottom:1px dashed #1B1E3C30;height:18px;"></div>`
     }
 
     const diagHTML = (q.diagrams || []).map(d =>
-      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #23203a14;border-radius:8px;display:block;" /></div>`
+      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
     ).join('')
 
     // passage / match rendering: keep full text; options handled above
     html += `
-      <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid #23203a10; border-radius:10px; background:${qi % 2 === 0 ? '#FBF8F1' : '#fff'};">
+      <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid #1B1E3C10; border-radius:10px; background:${qi % 2 === 0 ? '#F7F8FC' : '#fff'};">
         <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#23203a;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
+          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
           <span style="flex:1;min-width:0;font-size:13px;line-height:1.5;word-break:break-word;">${renderLatex(q.text)}</span>
-          <span style="font-size:10px;color:#23203a55;white-space:nowrap;margin-left:6px;">[${q.type.toUpperCase()}]</span>
+          <span style="font-size:10px;color:#1B1E3C55;white-space:nowrap;margin-left:6px;">[${q.type.toUpperCase()}]</span>
         </div>
         ${diagHTML}
         ${optsHTML}
         ${answerLine}
         ${blankLine}
-        <div style="font-size:10px;color:#23203a55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${q.marks} mark${q.marks !== 1 ? 's' : ''}${q.negativeMarks ? ' · −' + q.negativeMarks : ''}${q.pageNo ? ' · p.' + q.pageNo : ''}</div>
+        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${q.marks} mark${q.marks !== 1 ? 's' : ''}${q.negativeMarks ? ' · −' + q.negativeMarks : ''}${q.pageNo ? ' · p.' + q.pageNo : ''}</div>
       </div>
-      ${(qi+1) % 10 === 0 && qi !== p.questions.length - 1 ? `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px dashed #2F5FE030; border-radius:8px;">Examnix PDF2CBT · Question Paper</div>` : ''}
+      ${(qi+1) % 10 === 0 && qi !== p.questions.length - 1 ? `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD90d; border:1px dashed #3D5BD930; border-radius:8px;">Examnix PDF2CBT · Question Paper</div>` : ''}
     `
   })
 
   if (answersAtEnd) {
     html += `
-      <div style="page-break-before:always; margin-top:18px; padding-top:14px; border-top:2.5px solid #23203a18;">
+      <div style="page-break-before:always; margin-top:18px; padding-top:14px; border-top:2.5px solid #1B1E3C18;">
         <div style="font-size:15px; font-weight:800; letter-spacing:-0.02em; margin-bottom:10px;">Answer Key — Teacher Copy</div>
         <div style="columns:2; column-gap:18px;">
     `
     p.questions.forEach(q => {
-      html += `<div style="break-inside:avoid; padding:4px 0; font-size:11.5px; border-bottom:1px dashed #23203a10; display:flex; gap:8px;"><span style="font-family:ui-monospace,monospace;font-weight:700;min-width:36px;">Q${q.number}.</span><b style="flex:1; word-break:break-word;">${ansMap[q.id]}</b></div>`
+      html += `<div style="break-inside:avoid; padding:4px 0; font-size:11.5px; border-bottom:1px dashed #1B1E3C10; display:flex; gap:8px;"><span style="font-family:ui-monospace,monospace;font-weight:700;min-width:36px;">Q${q.number}.</span><b style="flex:1; word-break:break-word;">${ansMap[q.id]}</b></div>`
     })
     html += `</div></div>`
   }
 
   // prominent footer at bottom of last content page
   html += `
-    <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE00d; border:1px solid #2F5FE030; border-radius:10px;">
+    <div style="text-align:center; margin-top:22px; padding:10px; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD90d; border:1px solid #3D5BD930; border-radius:10px;">
       Examnix PDF2CBT · Question Paper
     </div>
   `
   // whole page branding at end — as requested: This pdf was made using Review Mode...
   html += `
-    <div style="page-break-before:always; min-height:88vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:36px 28px; margin-top:12px; border:3px solid #2F5FE0; border-radius:18px; background:#FBF8F1;">
-      <div style="font-size:13px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#23203a60;">This PDF was made using</div>
-      <div style="font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#2F5FE0; background:#2F5FE012; border:1px solid #2F5FE030; padding:4px 12px; border-radius:999px; margin-top:8px;">Review Mode</div>
-      <div style="font-size:13px; font-weight:800; color:#23203a; margin-top:6px;">of</div>
-      <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#2F5FE0; margin-top:4px; line-height:1.1;">Examnix PDF2CBT</div>
-      <div style="width:48px; height:3px; background:#2F5FE0; border-radius:999px; margin:18px auto;"></div>
-      <p style="font-size:13px; line-height:1.65; color:#23203a; max-width:560px; margin:0 auto;">
+    <div style="page-break-before:always; min-height:88vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:36px 28px; margin-top:12px; border:3px solid #3D5BD9; border-radius:18px; background:#F7F8FC;">
+      <div style="font-size:13px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#1B1E3C60;">This PDF was made using</div>
+      <div style="font-size:13px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD912; border:1px solid #3D5BD930; padding:4px 12px; border-radius:999px; margin-top:8px;">Review Mode</div>
+      <div style="font-size:13px; font-weight:800; color:#1B1E3C; margin-top:6px;">of</div>
+      <div style="font-size:32px; font-weight:900; letter-spacing:-0.02em; color:#3D5BD9; margin-top:4px; line-height:1.1;">Examnix PDF2CBT</div>
+      <div style="width:48px; height:3px; background:#3D5BD9; border-radius:999px; margin:18px auto;"></div>
+      <p style="font-size:13px; line-height:1.65; color:#1B1E3C; max-width:560px; margin:0 auto;">
         Examnix helps educators turn question papers into interactive assessments and gives learners clear performance insights to guide their next steps.
       </p>
     </div>
@@ -570,7 +572,7 @@ function buildExportHTML() {
 
 function renderLatex(text: string): string {
   const source = text || ""
-  return renderMath(paper.value?.source === "pdf-upload" ? normalizePaperMath(source) : source)
+  return renderMath(source)
 }
 
 function esc(s: string) {
@@ -587,7 +589,7 @@ function esc(s: string) {
     <!-- ═══ No paper yet ═══ -->
     <div v-if="!paper" class="max-w-5xl mx-auto px-5 pt-28 pb-16">
       <button class="min-h-[40px] px-3 py-2 rounded-lg text-sm font-medium text-ink/50 hover:text-ink transition-colors" @click="router.push('/extract')">{{ t('review.backExtract') }}</button>
-      <div class="mt-8 relative rounded-lg bg-white p-10 text-center shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06]">
+      <div class="mt-8 relative rounded-lg bg-white p-10 text-center shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06]">
         <div class="tape" aria-hidden="true"></div>
         <img src="/images/notebook/empty-extract.webp" alt="" class="w-40 mx-auto mb-4" loading="lazy" />
         <p class="font-display font-bold text-xl">{{ t('review.empty.title') }}</p>
@@ -600,7 +602,7 @@ function esc(s: string) {
     <template v-else>
       <div class="max-w-[1700px] mx-auto px-5 pt-24 pb-24 lg:pb-4">
         <!-- sticky toolbar -->
-        <div class="sticky top-[88px] z-30 flex flex-wrap items-center justify-between gap-2 lg:gap-3 rounded-xl bg-white px-3 lg:px-4 py-2.5 shadow-[0_14px_40px_-22px_rgba(35,32,58,0.35)] ring-1 ring-ink/[0.06]">
+        <div class="sticky top-[88px] z-30 flex flex-wrap items-center justify-between gap-2 lg:gap-3 rounded-xl bg-white px-3 lg:px-4 py-2.5 shadow-[0_14px_40px_-22px_rgba(27,30,60,0.35)] ring-1 ring-ink/[0.06]">
           <div class="flex items-center gap-2 lg:gap-3 min-w-0 flex-1">
             <button class="min-h-[40px] px-2 lg:px-0 text-sm font-medium text-ink/50 hover:text-ink transition-colors shrink-0" @click="router.push('/extract')">{{ t('review.back') }}</button>
             <span class="h-5 w-px bg-ink/10 shrink-0 hidden sm:block"></span>
@@ -609,9 +611,8 @@ function esc(s: string) {
           </div>
           <div class="flex items-center gap-2 lg:gap-2.5 flex-wrap">
             <span v-if="dirtyCount" class="font-mono text-[11px] font-bold px-2.5 py-1 rounded-full bg-hlyellow/60 text-ink break-words">{{ dirtyCount }} {{ t('review.edited') }}</span>
-            <button v-if="paper?.source === 'pdf-upload'" class="min-h-[40px] px-3.5 lg:px-4 py-2 rounded-xl border-2 border-ink/12 text-xs font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors" @click="router.push('/paper-exam')">Preview timed paper</button>
             <button :class="['min-h-[40px] px-3 lg:px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors', showRendered ? 'border-pen/40 bg-pen/[0.06] text-pen' : 'border-ink/12 text-ink/60 hover:text-ink']" @click="showRendered = !showRendered">{{ showRendered ? "◉ " + t('review.toggleRendered') : "◌ " + t('review.toggleRaw') }}</button>
-            <button :disabled="shareBusy" class="min-h-[40px] px-4 lg:px-5 py-2 rounded-xl bg-pen text-white text-sm font-bold transition-transform hover:-translate-y-0.5 break-words disabled:opacity-50" @click="createStudentLink">{{ shareBusy ? t('review.share.creating') : paper?.source === 'pdf-upload' ? 'Create timed paper link' : t('review.saveStart') }}</button>
+            <button :disabled="shareBusy" class="min-h-[40px] px-4 lg:px-5 py-2 rounded-xl bg-pen text-white text-sm font-bold transition-transform hover:-translate-y-0.5 break-words disabled:opacity-50" @click="createStudentLink">{{ shareBusy ? t('review.share.creating') : t('review.saveStart') }}</button>
             <button class="min-h-[40px] px-3.5 lg:px-4 py-2 rounded-xl border-2 border-ink/12 text-xs font-bold text-ink/70 hover:border-pen hover:text-pen transition-colors break-words" @click="showExportDialog = true">⤓ {{ t('review.export') }}</button>
             <button :class="['min-h-[40px] hidden lg:inline-flex items-center px-3.5 py-2 rounded-xl border-2 text-xs font-bold transition-colors', showPanel ? 'border-pen/40 bg-pen/[0.06] text-pen' : 'border-ink/12 text-ink/60 hover:text-ink']" @click="showPanel = !showPanel">{{ t('review.validation') }}</button>
           </div>
@@ -620,7 +621,7 @@ function esc(s: string) {
         <!-- zones -->
         <div class="mt-3 flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-11.5rem)] min-h-[420px]">
           <!-- a) LEFT SIDEBAR — desktop only -->
-          <aside class="rev-zone hidden lg:flex w-72 shrink-0 flex-col rounded-xl bg-white shadow-[0_14px_40px_-22px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.06] overflow-hidden">
+          <aside class="rev-zone hidden lg:flex w-72 shrink-0 flex-col rounded-xl bg-white shadow-[0_14px_40px_-22px_rgba(27,30,60,0.3)] ring-1 ring-ink/[0.06] overflow-hidden">
             <div class="p-3 border-b border-ink/[0.08] space-y-2.5">
               <div class="relative">
                 <input ref="searchInputRef" v-model="searchQuery" placeholder="Search (Ctrl+K / /)…" class="w-full border border-ink/12 rounded-lg pl-8 pr-7 py-2 text-sm bg-paper focus:outline-none focus:ring-2 focus:ring-pen/40 placeholder:text-ink/30" />
@@ -632,6 +633,9 @@ function esc(s: string) {
               </select>
               <label class="flex items-center gap-2 text-xs font-medium text-ink/65 cursor-pointer select-none min-h-[40px]">
                 <input type="checkbox" v-model="diagramsOnly" class="accent-pen" /> {{ t('review.diagramsOnly') }}
+              </label>
+              <label v-if="needsCheckCount" class="flex items-center gap-2 text-xs font-medium text-redmargin cursor-pointer select-none min-h-[40px]">
+                <input type="checkbox" v-model="needsCheckOnly" class="accent-pen" /> {{ t('review.needsCheckOnly') }} ({{ needsCheckCount }})
               </label>
               <div v-if="searchQuery" class="font-mono text-[10px] text-ink/45">{{ filteredQuestions.length }} match{{ filteredQuestions.length===1?'':'es' }} · Esc to clear</div>
             </div>
@@ -654,6 +658,7 @@ function esc(s: string) {
                     <span class="font-mono text-[11px] font-bold bg-paper border border-ink/10 rounded px-1.5 py-0.5">Q{{ item.number }}</span>
                     <span class="font-mono text-[9px] uppercase tracking-wider bg-ink/[0.06] text-ink/60 rounded px-1.5 py-0.5 break-words">{{ item.type }}</span>
                     <span v-if="item.pageNo" class="font-mono text-[10px] bg-hlyellow/60 text-ink rounded px-1.5 py-0.5">p.{{ item.pageNo }}</span>
+                    <span v-if="questionNeedsCheck(item)" class="font-mono text-[10px] font-bold bg-redmargin/10 text-redmargin rounded px-1.5 py-0.5">{{ t('review.needsCheck') }}</span>
                     <span v-if="item.diagrams?.length || item.hasDiagram" class="ml-auto w-1.5 h-1.5 rounded-full bg-hlgreen shrink-0" aria-hidden="true"></span>
                   </div>
                   <p class="mt-1.5 text-xs leading-snug text-ink/75 line-clamp-2 break-words">{{ item.text || '—' }}</p>
@@ -666,7 +671,7 @@ function esc(s: string) {
           </aside>
 
           <!-- b) CENTER EDITOR -->
-          <main class="rev-zone relative flex-1 min-w-0 overflow-visible lg:overflow-y-auto rounded-xl bg-white p-4 lg:p-6 shadow-[0_14px_40px_-22px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.06] break-words">
+          <main class="rev-zone relative flex-1 min-w-0 overflow-visible lg:overflow-y-auto rounded-xl bg-white p-4 lg:p-6 shadow-[0_14px_40px_-22px_rgba(27,30,60,0.3)] ring-1 ring-ink/[0.06] break-words">
             <template v-if="q">
               <div class="sticky -top-4 -mx-4 -mt-4 lg:-top-6 lg:-mx-6 lg:-mt-6 px-4 lg:px-6 py-3.5 bg-white/95 backdrop-blur border-b border-ink/[0.08] flex items-center justify-between gap-2 lg:gap-3 z-10 rounded-t-xl">
                 <div class="font-mono text-[10px] lg:text-[11px] tracking-wider text-ink/50 uppercase truncate min-w-0 break-words">Q{{ q.number }} · {{ q.type }} · {{ q.subject || t('review.noSubject') }}<span v-if="q.pageNo" class="ml-2 bg-hlyellow/60 text-ink px-1.5 py-0.5 rounded normal-case">p.{{ q.pageNo }}</span></div>
@@ -679,8 +684,7 @@ function esc(s: string) {
               <input v-model="paper!.meta.title" class="mt-4 w-full min-w-0 border border-ink/12 rounded-lg px-3.5 py-2.5 font-semibold text-[15px] bg-paper focus:outline-none focus:ring-2 focus:ring-pen/40 break-words" :placeholder="t('review.phTitle')" />
 
               <div v-if="showRendered" class="mt-3 w-full border border-ink/12 rounded-xl p-3.5 text-[15px] leading-relaxed bg-white min-h-[104px] cursor-text break-words overflow-hidden" :title="t('review.titleClickEdit')" @click="showRendered = false">
-                <PaperMathText v-if="paper?.source === 'pdf-upload'" :text="q.text || ''" />
-                <MathText v-else :text="q.text || ''" />
+                <MathText :text="q.text || ''" />
               </div>
               <textarea v-else v-model="q.text" rows="4" class="mt-3 w-full min-w-0 border border-ink/12 rounded-xl p-3 text-[15px] bg-paper focus:outline-none focus:ring-2 focus:ring-pen/40 font-mono text-[13px] break-words" :placeholder="t('review.phQuestion')" @input="markDirty()"></textarea>
 
@@ -716,7 +720,7 @@ function esc(s: string) {
                   <div v-for="(opt, oi) in q.options" :key="oi" :class="['rounded-xl border transition-colors min-w-0 overflow-hidden', isCorrect(q, oi) ? 'border-correct/60 bg-correct/[0.06]' : 'border-ink/10 bg-paper hover:border-ink/25']">
                     <div class="flex items-center gap-2 px-2.5 py-2 min-h-[40px]">
                       <span :class="['font-mono text-xs w-5 shrink-0', isCorrect(q, oi) ? 'text-green-700 font-bold' : 'text-ink/45']">{{ String.fromCharCode(65+oi) }}.</span>
-                      <span v-if="showRendered" class="flex-1 min-w-0 text-sm text-ink cursor-text break-words break-all [&_.katex]:text-[0.98em]" :title="t('review.clickToEdit') + opt" @click="showRendered = false"><PaperMathText v-if="paper?.source === 'pdf-upload'" :text="opt" /><MathText v-else :text="opt" /></span>
+                      <span v-if="showRendered" class="flex-1 min-w-0 text-sm text-ink cursor-text break-words break-all [&_.katex]:text-[0.98em]" :title="t('review.clickToEdit') + opt" @click="showRendered = false"><MathText :text="opt" /></span>
                       <input v-else :value="opt" @input="q.options![oi] = ($event.target as HTMLInputElement).value; markDirty()" class="flex-1 min-w-0 bg-transparent text-sm text-ink focus:outline-none break-words" :placeholder="t('review.phOption')" />
                       <span v-if="isCorrect(q, oi)" class="shrink-0 px-1.5 py-0.5 rounded-full bg-correct text-white font-mono text-[8px] font-bold">✓</span>
                     </div>
@@ -755,7 +759,7 @@ function esc(s: string) {
             <span :class="['w-6 h-6 rounded-full grid place-items-center text-[10px] font-bold', errCount ? 'bg-redmargin/15 text-redmargin' : 'bg-correct/15 text-green-700']">{{ errCount || warnCount || "✓" }}</span>
           </button>
           <transition enter-active-class="transition-all duration-300 ease-out" enter-from-class="opacity-0 -mr-80" leave-active-class="transition-all duration-200 ease-in" leave-to-class="opacity-0 -mr-80">
-            <aside v-show="showPanel" class="rev-zone hidden lg:flex w-80 shrink-0 flex-col rounded-xl bg-white shadow-[0_14px_40px_-22px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.06] overflow-hidden">
+            <aside v-show="showPanel" class="rev-zone hidden lg:flex w-80 shrink-0 flex-col rounded-xl bg-white shadow-[0_14px_40px_-22px_rgba(27,30,60,0.3)] ring-1 ring-ink/[0.06] overflow-hidden">
             <div class="px-4 py-3 border-b border-ink/[0.08] bg-paper/60 flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="font-mono text-[11px] uppercase tracking-[0.25em] text-ink/50 break-words">{{ t('review.valHeader') }}</div>
@@ -822,6 +826,9 @@ function esc(s: string) {
                 <label class="flex items-center gap-2 text-xs font-medium text-ink/65 cursor-pointer select-none min-h-[40px]">
                   <input type="checkbox" v-model="diagramsOnly" class="accent-pen" /> {{ t('review.diagramsOnly') }}
                 </label>
+                <label v-if="needsCheckCount" class="flex items-center gap-2 text-xs font-medium text-redmargin cursor-pointer select-none min-h-[40px]">
+                  <input type="checkbox" v-model="needsCheckOnly" class="accent-pen" /> {{ t('review.needsCheckOnly') }} ({{ needsCheckCount }})
+                </label>
               </div>
               <div class="flex-1 overflow-y-auto p-2 space-y-1.5">
                 <button
@@ -837,6 +844,7 @@ function esc(s: string) {
                       <span class="font-mono text-[11px] font-bold bg-paper border border-ink/10 rounded px-1.5 py-0.5">Q{{ item.number }}</span>
                       <span class="font-mono text-[9px] uppercase tracking-wider bg-ink/[0.06] text-ink/60 rounded px-1.5 py-0.5 break-words">{{ item.type }}</span>
                       <span v-if="item.pageNo" class="font-mono text-[10px] bg-hlyellow/60 text-ink rounded px-1.5 py-0.5">p.{{ item.pageNo }}</span>
+                      <span v-if="questionNeedsCheck(item)" class="font-mono text-[10px] font-bold bg-redmargin/10 text-redmargin rounded px-1.5 py-0.5">{{ t('review.needsCheck') }}</span>
                     </div>
                     <p class="mt-1.5 text-xs leading-snug text-ink/75 line-clamp-2 break-words">{{ item.text || '—' }}</p>
                   </div>
@@ -895,7 +903,7 @@ function esc(s: string) {
       <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150 ease-in" leave-to-class="opacity-0">
         <div v-if="showShareDialog" class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto overscroll-contain p-3 sm:items-center sm:p-5">
           <div class="absolute inset-0 bg-ink/40 backdrop-blur-sm" @click="showShareDialog = false"></div>
-          <div class="share-dialog-panel relative z-10 my-auto flex w-full max-w-xl min-w-0 flex-col overflow-hidden rounded-2xl bg-white p-4 shadow-[0_30px_80px_-20px_rgba(35,32,58,0.45)] ring-1 ring-ink/[0.08] sm:p-6" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
+          <div class="share-dialog-panel relative z-10 my-auto flex w-full max-w-xl min-w-0 flex-col overflow-hidden rounded-2xl bg-white p-4 shadow-[0_30px_80px_-20px_rgba(27,30,60,0.45)] ring-1 ring-ink/[0.08] sm:p-6" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
             <div class="share-dialog-content min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4">
               <div>
                 <h2 id="share-dialog-title" class="font-display text-xl font-extrabold tracking-tight text-ink">{{ t('review.share.title') }}</h2>
@@ -910,7 +918,7 @@ function esc(s: string) {
                   <span><strong>Publish as an institute exam</strong><span class="mt-0.5 block text-xs text-ink/55">Store the exam and every submitted result centrally. Students need their institute-issued access code.</span></span>
                 </label>
               </div>
-              <p v-else-if="paper?.source !== 'pdf-upload'" class="text-xs leading-relaxed text-ink/55">
+              <p v-else class="text-xs leading-relaxed text-ink/55">
                 Need centralized history, student records, or role-based access?
                 <RouterLink to="/platform/sign-in" class="font-bold text-pen underline">Sign in to an institute</RouterLink>.
               </p>
@@ -995,7 +1003,7 @@ function esc(s: string) {
       <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150 ease-in" leave-to-class="opacity-0">
         <div v-if="showExportDialog" class="fixed inset-0 z-[100] flex items-center justify-center p-5">
           <div class="absolute inset-0 bg-ink/40 backdrop-blur-sm" @click="showExportDialog = false"></div>
-          <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-[0_30px_80px_-20px_rgba(35,32,58,0.45)] ring-1 ring-ink/[0.08] p-6 space-y-5">
+          <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-[0_30px_80px_-20px_rgba(27,30,60,0.45)] ring-1 ring-ink/[0.08] p-6 space-y-5">
             <div>
               <h2 class="font-display font-extrabold text-xl tracking-tight text-ink">{{ t('export.title') }}</h2>
               <p class="mt-1 text-sm text-ink/55">{{ t('export.sub') }}</p>
@@ -1072,7 +1080,7 @@ function esc(s: string) {
   height: 66px;
   transform: translateX(-50%) rotate(-1.8deg);
   background: url('/images/notebook/tape-washi.webp') center/contain no-repeat;
-  filter: drop-shadow(0 4px 10px rgba(35,32,58,0.12));
+  filter: drop-shadow(0 4px 10px rgba(27,30,60,0.12));
 }
 @media (max-width: 390px) {
   .tape { width: 200px; height: 50px; top: -20px; }

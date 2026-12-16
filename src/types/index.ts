@@ -65,7 +65,7 @@ export interface UniversalPaper {
   questions: UniversalQuestion[]
   // flags for pipeline
   answerKeyFound?: boolean
-  source?: string // "pdf-upload", "manual"
+  source?: string // e.g. "manual"
 }
 
 // Extract cache — what Gemini returns (in-memory)

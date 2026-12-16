@@ -4,13 +4,13 @@
     <!-- Ink trail canvas — whole page, pencil texture -->
     <canvas ref="inkCanvas" class="ink-canvas" aria-hidden="true"></canvas>
     <div class="pointer-events-none fixed inset-0 z-[90]">
-      <Crosshair :container-ref="reportCardRef" fixed color="#F26D6D" />
+      <Crosshair :container-ref="reportCardRef" fixed color="#E5534B" />
     </div>
 
     <!-- ═══════════ NAV ═══════════ -->
     <header ref="navEl" class="fixed top-0 inset-x-0 z-50 -translate-y-20 opacity-0">
       <nav class="mx-auto max-w-6xl px-5">
-        <div class="nb-nav-shell mt-4 flex items-center justify-between gap-2 rounded-2xl border border-ink/[0.08] bg-white/85 pl-4 lg:pl-5 pr-2.5 py-2.5 shadow-[0_2px_20px_-8px_rgba(35,32,58,0.15)] backdrop-blur-md">
+        <div class="nb-nav-shell mt-4 flex items-center justify-between gap-2 rounded-2xl border border-ink/[0.08] bg-white/85 pl-4 lg:pl-5 pr-2.5 py-2.5 shadow-[0_2px_20px_-8px_rgba(27,30,60,0.15)] backdrop-blur-md">
           <RouterLink to="/" class="flex items-center gap-2 shrink-0">
             <img src="/images/Examnix-logo.png" alt="" aria-hidden="true" class="h-9 w-9 shrink-0 rounded-lg object-cover" />
             <span class="font-display font-bold text-lg lg:text-xl tracking-tight text-ink">Examnix</span>
@@ -21,7 +21,6 @@
             <a href="#features" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.features') }}</a>
             <a href="#faq" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.faq') }}</a>
             <RouterLink to="/about" class="hover:text-ink transition-colors">{{ t('nav.about') }}</RouterLink>
-            <RouterLink to="/board-paper" class="font-bold text-pen hover:text-ink transition-colors">Board Paper</RouterLink>
           </div>
           <div class="flex items-center gap-1.5 lg:gap-2 shrink-0">
             <a href="https://github.com/priyanshu05-loop?tab=repositories" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-ink/10 bg-white px-3 py-2.5 text-sm font-semibold text-ink/70 hover:text-ink hover:border-ink/20 hover:bg-paper transition-colors min-h-[40px]" aria-label="GitHub — open source" title="Open source on GitHub">
@@ -71,30 +70,21 @@
             </p>
 
             <div ref="heroCtas" class="hero-ctas opacity-0 mt-9 flex flex-wrap items-center gap-3 lg:gap-4">
-              <RouterLink to="/platform/sign-in" class="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-pen px-6 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(47,95,224,0.7)] transition-transform hover:-translate-y-0.5">
+              <RouterLink to="/platform/sign-in" class="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-pen px-6 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(61,91,217,0.7)] transition-transform hover:-translate-y-0.5">
                 {{ t('hero.cta1') }} <ArrowRight class="h-4 w-4" />
               </RouterLink>
               <RouterLink to="/extract" class="inline-flex min-h-12 items-center rounded-2xl border-2 border-ink/12 bg-white px-5 py-3 text-sm font-bold text-ink/75 transition-colors hover:border-ink/30">
                 {{ t('hero.cta2') }}
               </RouterLink>
-              <RouterLink to="/board-paper" class="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-ink px-6 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(35,32,58,0.6)] transition-transform hover:-translate-y-0.5">
-                Board Paper — Scrollable <ArrowRight class="h-4 w-4" />
-              </RouterLink>
-              <p class="w-full max-w-xl rounded-2xl border border-ink/10 bg-white/80 px-4 py-3 text-[13px] leading-relaxed text-ink/65">
-                <strong class="text-ink">Board paper kaise banaye?</strong>
-                Upar wale <strong class="text-pen">"Board Paper — Scrollable"</strong> button par click karo →
-                <strong>1.</strong> PDF upload karo → <strong>2.</strong> Review me question badlo / diagram crop karo →
-                <strong>3.</strong> "Scrollable Paper dekho" tab me printed board paper jaisa paper milega (CBT/MCQ nahi).
-              </p>
               <span ref="note1" class="font-hand text-lg lg:text-xl text-ink/55 -rotate-3 opacity-0 inline-block break-words">{{ t('hero.note') }}</span>
             </div>
           </div>
 
           <!-- Interactive mini exam sheet -->
           <div class="relative min-w-0">
-            <img src="/images/notebook/hero-stack.webp" alt="" fetchpriority="high" decoding="async" class="hidden lg:block absolute -top-10 -right-8 w-52 pointer-events-none select-none z-20" style="filter: drop-shadow(0 16px 32px rgba(35,32,58,0.15));" ref="heroFloat" />
-            <img src="/images/notebook/floating-notebook-pdf.webp" alt="" loading="lazy" decoding="async" class="hidden lg:block absolute -bottom-8 -left-6 w-32 pointer-events-none select-none opacity-90 rotate-3 z-20" style="filter: drop-shadow(0 10px 20px rgba(35,32,58,0.12));" />
-            <div ref="examSheet" class="exam-sheet relative mx-auto max-w-md rotate-[0.8deg] lg:rotate-[1.2deg] rounded-xl bg-white shadow-[0_24px_60px_-24px_rgba(35,32,58,0.35)] ring-1 ring-ink/[0.07] overflow-hidden">
+            <img src="/images/notebook/hero-stack.webp" alt="" fetchpriority="high" decoding="async" class="hidden lg:block absolute -top-10 -right-8 w-52 pointer-events-none select-none z-20" style="filter: drop-shadow(0 16px 32px rgba(27,30,60,0.15));" ref="heroFloat" />
+            <img src="/images/notebook/floating-notebook-pdf.webp" alt="" loading="lazy" decoding="async" class="hidden lg:block absolute -bottom-8 -left-6 w-32 pointer-events-none select-none opacity-90 rotate-3 z-20" style="filter: drop-shadow(0 10px 20px rgba(27,30,60,0.12));" />
+            <div ref="examSheet" class="exam-sheet relative mx-auto max-w-md rotate-[0.8deg] lg:rotate-[1.2deg] rounded-xl bg-white shadow-[0_24px_60px_-24px_rgba(27,30,60,0.35)] ring-1 ring-ink/[0.07] overflow-hidden">
               <!-- sheet margin -->
               <div class="pointer-events-none absolute inset-y-0 left-8 lg:left-11 w-px bg-redmargin/40"></div>
               <div class="px-4 lg:px-6 pl-10 lg:pl-16 pt-6 pb-7">
@@ -133,12 +123,12 @@
             </div>
 
             <!-- floating doodle stickers -->
-            <div ref="stk1" class="absolute -top-7 -left-3 md:-left-9 opacity-0"><svg width="54" height="54" viewBox="0 0 54 54" fill="none"><path d="M27 4l5.5 15.5L49 21l-13 10.5L40.5 48 27 38.5 13.5 48 18 31.5 5 21l16.5-1.5z" fill="#FFD84D" stroke="#23203A" stroke-width="2.5" stroke-linejoin="round" transform="rotate(-12 27 27)"/></svg></div>
+            <div ref="stk1" class="absolute -top-7 -left-3 md:-left-9 opacity-0"><svg width="54" height="54" viewBox="0 0 54 54" fill="none"><path d="M27 4l5.5 15.5L49 21l-13 10.5L40.5 48 27 38.5 13.5 48 18 31.5 5 21l16.5-1.5z" fill="#F6A81C" stroke="#1B1E3C" stroke-width="2.5" stroke-linejoin="round" transform="rotate(-12 27 27)"/></svg></div>
             <div ref="stk2" class="absolute top-1/3 -right-3 md:-right-8 opacity-0">
               <div class="grid h-16 w-16 rotate-6 place-items-center rounded-full border-[2.5px] border-redmargin font-hand text-2xl font-bold text-redmargin bg-white/80">A+</div>
             </div>
             <div ref="stk3" class="absolute -bottom-6 left-8 opacity-0">
-              <img src="/images/notebook/doodle-arrow.webp" alt="" loading="lazy" decoding="async" class="w-20 pointer-events-none select-none" style="filter: drop-shadow(0 4px 10px rgba(35,32,58,0.08));" />
+              <img src="/images/notebook/doodle-arrow.webp" alt="" loading="lazy" decoding="async" class="w-20 pointer-events-none select-none" style="filter: drop-shadow(0 4px 10px rgba(27,30,60,0.08));" />
             </div>
             <span ref="note2" class="absolute -bottom-9 right-2 font-hand text-xl text-pen rotate-2 opacity-0">↑ ready for your next cohort</span>
           </div>
@@ -153,19 +143,19 @@
             <p class="mt-4 text-sm leading-relaxed text-ink/60">These fictional placeholders show how institute feedback could appear. They are not real customer testimonials; replace them with verified feedback before publishing.</p>
           </div>
           <div class="mt-9 grid gap-5 md:grid-cols-3">
-            <article class="relative rounded-xl bg-white p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.22)] ring-1 ring-ink/[0.06]">
+            <article class="relative rounded-xl bg-white p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.22)] ring-1 ring-ink/[0.06]">
               <div class="tape" aria-hidden="true"></div>
               <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-pen">Illustrative sample</p>
               <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"We can prepare an assessment, publish it for a class, and review submissions from one workspace."</blockquote>
               <p class="mt-5 border-t border-dashed border-ink/10 pt-3 text-xs font-semibold text-ink/55">Sample institute administrator</p>
             </article>
-            <article class="relative rounded-xl bg-hlyellow/45 p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.22)]">
+            <article class="relative rounded-xl bg-hlyellow/45 p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.22)]">
               <div class="tape" aria-hidden="true"></div>
               <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-ink/65">Illustrative sample</p>
               <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"Students join with an institute link and access code, while our team keeps track of each exam."</blockquote>
               <p class="mt-5 border-t border-dashed border-ink/15 pt-3 text-xs font-semibold text-ink/60">Sample exam coordinator</p>
             </article>
-            <article class="relative rounded-xl bg-hlgreen/55 p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.22)]">
+            <article class="relative rounded-xl bg-hlgreen/55 p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.22)]">
               <div class="tape" aria-hidden="true"></div>
               <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-ink/65">Illustrative sample</p>
               <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"Student histories and subject reports give our academic team a useful view after each assessment."</blockquote>
@@ -181,7 +171,7 @@
           <div v-for="n in 2" :key="'mq' + n" class="flex shrink-0 items-center">
             <template v-for="(item, i) in marqueeItems" :key="'mqi' + n + i">
               <span class="font-display text-xl md:text-3xl font-bold tracking-tight text-ink/85 px-7">{{ item }}</span>
-              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" :fill="i % 2 ? '#FF9EC0' : '#FFD84D'" stroke="#23203A" stroke-width="1"><path d="M8 1l2 4.6L15 6l-3.6 3.2L12.5 14 8 11.4 3.5 14l1.1-4.8L1 6l5-.4z"/></svg>
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" :fill="i % 2 ? '#F2726B' : '#F6A81C'" stroke="#1B1E3C" stroke-width="1"><path d="M8 1l2 4.6L15 6l-3.6 3.2L12.5 14 8 11.4 3.5 14l1.1-4.8L1 6l5-.4z"/></svg>
             </template>
           </div>
         </div>
@@ -198,7 +188,7 @@
           </div>
 
           <div class="mt-10 lg:mt-14 grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7 md:gap-6">
-            <div v-for="(s, i) in steps" :key="'step' + i" data-sticker-trigger class="tape-card group relative rounded-lg bg-white p-6 lg:p-7 pt-9 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] transition-transform duration-300 hover:-translate-y-1.5 overflow-hidden" :style="{ transform: `rotate(${s.tilt}deg)` }">
+            <div v-for="(s, i) in steps" :key="'step' + i" data-sticker-trigger class="tape-card group relative rounded-lg bg-white p-6 lg:p-7 pt-9 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] transition-transform duration-300 hover:-translate-y-1.5 overflow-hidden" :style="{ transform: `rotate(${s.tilt}deg)` }">
               <div class="tape" aria-hidden="true"></div>
               <div class="flex items-start justify-between">
                 <span class="font-display text-5xl font-extrabold text-ink/10 group-hover:text-hlyellow transition-colors">{{ s.roman }}</span>
@@ -213,8 +203,8 @@
       </section>
 
       <!-- ═══════════ FEATURES · STICKY NOTES ═══════════ -->
-      <section id="features" class="relative bg-[#F4EFE3] border-y-2 border-ink/[0.07] py-16 lg:py-24 md:py-32">
-        <img src="/images/notebook/sticker-pack.webp" alt="" loading="lazy" decoding="async" class="hidden lg:block absolute -top-6 right-6 w-56 pointer-events-none select-none opacity-90 rotate-2" style="filter: drop-shadow(0 12px 24px rgba(35,32,58,0.12));" />
+      <section id="features" class="relative bg-[#EEF1F8] border-y-2 border-ink/[0.07] py-16 lg:py-24 md:py-32">
+        <img src="/images/notebook/sticker-pack.webp" alt="" loading="lazy" decoding="async" class="hidden lg:block absolute -top-6 right-6 w-56 pointer-events-none select-none opacity-90 rotate-2" style="filter: drop-shadow(0 12px 24px rgba(27,30,60,0.12));" />
         <div class="mx-auto max-w-6xl px-5 relative">
           <div class="flex flex-wrap items-end justify-between gap-6">
             <div class="max-w-xl">
@@ -229,7 +219,7 @@
               v-for="(f, i) in features"
               :key="'feat' + i"
               data-sticker-trigger
-              class="sticky-note relative rounded-[4px] p-6 pt-8 shadow-[0_16px_36px_-16px_rgba(35,32,58,0.35)] transition-all duration-300 hover:!rotate-0 hover:-translate-y-2 hover:shadow-[0_24px_48px_-16px_rgba(35,32,58,0.4)]"
+              class="sticky-note relative rounded-[4px] p-6 pt-8 shadow-[0_16px_36px_-16px_rgba(27,30,60,0.35)] transition-all duration-300 hover:!rotate-0 hover:-translate-y-2 hover:shadow-[0_24px_48px_-16px_rgba(27,30,60,0.4)]"
               :class="f.cls"
               :style="{ transform: `rotate(${f.tilt}deg)` }"
             >
@@ -284,7 +274,7 @@
       <!-- ═══════════ REPORT CARD ═══════════ -->
       <section class="paper relative py-16 lg:py-24 md:py-32">
         <div class="mx-auto max-w-3xl px-5">
-          <div ref="reportCardRef" class="relative overflow-hidden rounded-2xl bg-white p-4 lg:p-8 md:p-12 shadow-[0_30px_70px_-30px_rgba(35,32,58,0.35)] ring-1 ring-ink/[0.07] rotate-[-0.4deg] lg:rotate-[-0.6deg]">
+          <div ref="reportCardRef" class="relative overflow-hidden rounded-2xl bg-white p-4 lg:p-8 md:p-12 shadow-[0_30px_70px_-30px_rgba(27,30,60,0.35)] ring-1 ring-ink/[0.07] rotate-[-0.4deg] lg:rotate-[-0.6deg]">
             <div class="flex items-center justify-between border-b-2 border-ink/10 pb-5">
               <div>
                 <div class="font-mono text-[10px] uppercase tracking-[0.3em] text-ink/45">{{ t('report.term') }}</div>
@@ -530,10 +520,10 @@ function inkLoop (now) {
   // pencil texture: slightly grainy, uniform, no per-segment dots
   inkCtx.lineCap = 'round'
   inkCtx.lineJoin = 'round'
-  inkCtx.strokeStyle = 'rgba(35,32,58,0.42)'
+  inkCtx.strokeStyle = 'rgba(27,30,60,0.42)'
   inkCtx.lineWidth = 1.55
   inkCtx.shadowBlur = 0.6
-  inkCtx.shadowColor = 'rgba(35,32,58,0.12)'
+  inkCtx.shadowColor = 'rgba(27,30,60,0.12)'
   inkCtx.beginPath()
   inkCtx.moveTo(inkPts[0].x, inkPts[0].y)
   for (let i = 1; i < inkPts.length - 1; i++) {
@@ -760,7 +750,7 @@ function onKeyEasterEgg(e) {
     const logo = document.querySelector('.nb-root .font-display')
     if (logo) {
       logo.classList.add('text-pen')
-      logo.style.textShadow = '0 0 12px rgba(47,95,224,0.6)'
+      logo.style.textShadow = '0 0 12px rgba(61,91,217,0.6)'
       setTimeout(() => {
         logo.classList.remove('text-pen')
         logo.style.textShadow = ''
@@ -772,7 +762,7 @@ function onKeyEasterEgg(e) {
 async function triggerEasterConfetti() {
   try {
     const confetti = (await import('canvas-confetti')).default
-    confetti({ particleCount: 100, spread: 70, origin: { y: 0.1 }, colors: ['#2F5FE0', '#FFD84D', '#1FA45C', '#FF9EC0', '#7c3aed'] })
+    confetti({ particleCount: 100, spread: 70, origin: { y: 0.1 }, colors: ['#3D5BD9', '#F6A81C', '#0F9488', '#F2726B', '#7c3aed'] })
   } catch {}
 }
 onMounted(() => { window.addEventListener('keydown', onKeyEasterEgg) })
@@ -798,24 +788,24 @@ useHead({
 
 <style scoped>
 .nb-root {
-  background: #FBF8F1;
-  color: #23203A;
+  background: #F7F8FC;
+  color: #1B1E3C;
   min-height: 100vh;
   overflow-x: clip;
 }
 
 /* ruled paper with red margin */
 .paper {
-  background-color: #FBF8F1;
+  background-color: #F7F8FC;
   background-image:
-    linear-gradient(90deg, transparent 0, transparent 52px, rgba(242,109,109,0.22) 52px, rgba(242,109,109,0.22) 53.5px, transparent 53.5px),
-    repeating-linear-gradient(to bottom, transparent 0, transparent 35px, rgba(35,32,58,0.055) 35px, rgba(35,32,58,0.055) 36px);
+    linear-gradient(90deg, transparent 0, transparent 52px, rgba(229,83,75,0.22) 52px, rgba(229,83,75,0.22) 53.5px, transparent 53.5px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 35px, rgba(27,30,60,0.055) 35px, rgba(27,30,60,0.055) 36px);
 }
 
 @media (max-width: 640px) {
   .paper {
     background-image:
-      repeating-linear-gradient(to bottom, transparent 0, transparent 35px, rgba(35,32,58,0.055) 35px, rgba(35,32,58,0.055) 36px);
+      repeating-linear-gradient(to bottom, transparent 0, transparent 35px, rgba(27,30,60,0.055) 35px, rgba(27,30,60,0.055) 36px);
   }
 }
 
@@ -842,7 +832,7 @@ useHead({
   max-width: 92%;
   transform: translateX(-50%) rotate(-1.8deg);
   background: url('/images/notebook/tape-washi.webp') center/contain no-repeat;
-  filter: drop-shadow(0 4px 10px rgba(35,32,58,0.12));
+  filter: drop-shadow(0 4px 10px rgba(27,30,60,0.12));
 }
 
 @media (max-width: 390px) {
@@ -880,7 +870,7 @@ useHead({
 /* sponsor heart — notebook sticker beat */
 .sponsor-heart {
   animation: heartBeat 1.45s ease-in-out infinite;
-  filter: drop-shadow(0 2px 6px rgba(242,109,109,0.35));
+  filter: drop-shadow(0 2px 6px rgba(229,83,75,0.35));
   transform-origin: center;
 }
 @keyframes heartBeat {

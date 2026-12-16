@@ -356,7 +356,7 @@ onMounted(loadCurrentStudent)
         <button v-if="signedIn" class="min-h-10 rounded-xl border border-ink/15 bg-white px-4 py-2 text-sm font-bold text-ink/65 hover:border-ink/30" @click="logout">Sign out</button>
       </header>
 
-      <form v-if="!signedIn" class="mx-auto mt-8 max-w-xl rounded-2xl bg-white p-5 shadow-[0_14px_40px_-24px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.07] sm:p-7" @submit.prevent="verifyCode">
+      <form v-if="!signedIn" class="mx-auto mt-8 max-w-xl rounded-2xl bg-white p-5 shadow-[0_14px_40px_-24px_rgba(27,30,60,0.3)] ring-1 ring-ink/[0.07] sm:p-7" @submit.prevent="verifyCode">
         <div class="grid h-12 w-12 place-items-center rounded-2xl bg-pen/10 text-2xl" aria-hidden="true">✦</div>
         <h2 class="mt-4 font-display text-2xl font-bold">Welcome back</h2>
         <p class="mt-2 text-sm leading-relaxed text-ink/55">Enter your Student Access Code to open your private dashboard. You’ll stay signed in securely on this device.</p>

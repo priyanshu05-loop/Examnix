@@ -141,7 +141,7 @@ function saveCrop() {
 
 <template>
   <div class="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm flex items-center justify-center p-3 md:p-6" @click.self="emit('close')">
-    <div class="bg-white rounded-2xl w-full max-w-[1100px] max-h-[94vh] flex flex-col overflow-hidden shadow-[0_30px_80px_-30px_rgba(35,32,58,0.5)] ring-1 ring-ink/10">
+    <div class="bg-white rounded-2xl w-full max-w-[1100px] max-h-[94vh] flex flex-col overflow-hidden shadow-[0_30px_80px_-30px_rgba(27,30,60,0.5)] ring-1 ring-ink/10">
 
       <!-- Header -->
       <div class="shrink-0 border-b border-ink/10 px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -235,14 +235,14 @@ function saveCrop() {
 <style scoped>
 /* stencil — pen-blue selection + dark surround that shrinks as you crop (auto-zoom) */
 :deep(.vue-rectangle-stencil) {
-  border: 2px solid rgba(47, 95, 224, 0.85);
-  box-shadow: 0 0 0 9999px rgba(35, 32, 58, 0.5);
+  border: 2px solid rgba(61,91,217, 0.85);
+  box-shadow: 0 0 0 9999px rgba(27,30,60, 0.5);
 }
 :deep(.vue-handler-wrapper) {
   width: 10px;
   height: 10px;
   background: white;
-  border: 2px solid #2f5fe0;
+  border: 2px solid #3D5BD9;
   border-radius: 2px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
@@ -254,6 +254,6 @@ function saveCrop() {
 }
 :deep(.vue-line-wrapper),
 :deep(.vue-simple-line) {
-  border-color: rgba(47, 95, 224, 0.5);
+  border-color: rgba(61,91,217, 0.5);
 }
 </style>

@@ -774,7 +774,7 @@ watch(timeLeft, (val) => {
     </div>
   </div>
   <div v-else-if="isSharedExam && !examStarted" class="paper-page min-h-dvh flex items-start justify-center px-4 py-6 text-ink sm:px-5 sm:py-10">
-    <form class="relative my-auto w-full max-w-lg overflow-hidden rounded-2xl bg-white/95 p-4 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] sm:p-6 md:p-8" @submit.prevent="startSharedExam">
+    <form class="relative my-auto w-full max-w-lg overflow-hidden rounded-2xl bg-white/95 p-4 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] sm:p-6 md:p-8" @submit.prevent="startSharedExam">
       <span class="paper-sticker absolute right-6 top-5 text-2xl" aria-hidden="true">✏️</span>
       <div class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">{{ t('test.student.eyebrow') }}</div>
       <h1 class="mt-2 break-words font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{{ paper.meta.title }}</h1>
@@ -810,7 +810,7 @@ watch(timeLeft, (val) => {
         </template>
       </div>
       <p class="mt-4 rounded-lg bg-hlyellow/20 px-3 py-2.5 text-xs leading-relaxed text-ink/70">{{ t('test.student.privacy') }}</p>
-      <button type="submit" class="mt-5 min-h-[46px] w-full rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(47,95,224,0.7)] transition-transform hover:-translate-y-0.5 hover:bg-pen/90">{{ t('test.student.start') }} →</button>
+      <button type="submit" class="mt-5 min-h-[46px] w-full rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(61,91,217,0.7)] transition-transform hover:-translate-y-0.5 hover:bg-pen/90">{{ t('test.student.start') }} →</button>
       <RouterLink v-if="centralExamToken" to="/student/history" class="mt-4 block text-center text-sm font-semibold text-pen underline">Already submitted an exam? View your results</RouterLink>
     </form>
   </div>

@@ -42,7 +42,7 @@ async function submit() {
 <template>
   <div class="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 pointer-events-none">
     <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0 translate-y-2 scale-95" leave-active-class="transition duration-150 ease-in" leave-to-class="opacity-0 translate-y-2 scale-95">
-      <div v-if="open" class="pointer-events-auto w-[92vw] max-w-[360px] rounded-2xl bg-white shadow-[0_24px_60px_-18px_rgba(35,32,58,0.35)] ring-1 ring-ink/[0.08] p-4 max-h-[82vh] overflow-y-auto">
+      <div v-if="open" class="pointer-events-auto w-[92vw] max-w-[360px] rounded-2xl bg-white shadow-[0_24px_60px_-18px_rgba(27,30,60,0.35)] ring-1 ring-ink/[0.08] p-4 max-h-[82vh] overflow-y-auto">
         <div class="flex items-center justify-between gap-2">
           <div class="font-display font-extrabold tracking-tight">Quick feedback <span class="font-hand font-normal text-ink/50">— 10s</span></div>
           <button @click="open=false" class="w-8 h-8 grid place-items-center rounded-full hover:bg-ink/5 text-ink/40">✕</button>
@@ -84,7 +84,7 @@ async function submit() {
         </template>
       </div>
     </Transition>
-    <button @click="open=!open" class="pointer-events-auto w-14 h-14 rounded-full bg-ink text-white shadow-[0_12px_30px_-10px_rgba(35,32,58,0.45)] grid place-items-center hover:scale-105 transition-transform" aria-label="Feedback">
+    <button @click="open=!open" class="pointer-events-auto w-14 h-14 rounded-full bg-ink text-white shadow-[0_12px_30px_-10px_rgba(27,30,60,0.45)] grid place-items-center hover:scale-105 transition-transform" aria-label="Feedback">
       <span v-if="!open" class="text-xl">💬</span><span v-else>✕</span>
     </button>
   </div>

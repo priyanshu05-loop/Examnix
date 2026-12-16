@@ -1,8 +1,11 @@
 // Universal content normalize
 // Generic, no JEE lock. Rules: math preserve, options single-line, no blank runs.
 
+import { restoreMangledLatex } from "./latexCommands"
+
 export function normalizeText(s: string): string {
   if (!s) return s
+  s = restoreMangledLatex(s)
   // token math blocks to preserve
   const math: string[] = []
   const placeholder = (i: number) => `__MATH_${i}__`
@@ -33,7 +36,7 @@ export function normalizeText(s: string): string {
 export function normalizeOptions(opts: string[] | null): string[] | null {
   if (!opts) return opts
   // options strictly single-line
-  return opts.map((o) => o.replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim())
+  return opts.map((o) => restoreMangledLatex(o).replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim())
 }
 
 // passage-aware: keep single \n for assertion-reason / match-list — we don't strip intentionally

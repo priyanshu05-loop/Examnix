@@ -73,7 +73,7 @@ async function verifyCode() {
   <div class="paper-page min-h-screen pb-16 pt-28 text-ink">
     <AppNav />
     <main class="mx-auto max-w-lg px-5">
-      <section class="relative overflow-hidden rounded-2xl bg-white/95 p-6 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] sm:p-8">
+      <section class="relative overflow-hidden rounded-2xl bg-white/95 p-6 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] sm:p-8">
         <span class="paper-sticker absolute right-6 top-5 text-2xl" aria-hidden="true">✉️</span>
         <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix · Institute workspace</p>
         <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ invitationToken ? "Accept your invitation" : mode === "signup" ? "Create your institute" : "Institute team sign in" }}</h1>

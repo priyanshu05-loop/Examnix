@@ -3,6 +3,7 @@ import AppNav from '@/components/AppNav.vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue"
 import { useRouter } from "vue-router"
 import { parsePastedJSON, fetchAndParse } from "@/lib/parse"
+import type { UniversalPaper } from "@/types"
 import { getDB } from "@/lib/db"
 import {
   loadProviders,
@@ -18,6 +19,7 @@ import { extractPdfPages } from "@/lib/pdf"
 import { needsOcr, ocrPdf } from "@/lib/ocr"
 import { runAgentExtract, type AgentProgress, type AgentJobState } from "@/lib/agentExtract"
 import PipelineFlow, { type PipeStage } from "@/components/PipelineFlow.vue"
+import CleanPdfPanel from "@/components/CleanPdfPanel.vue"
 import jsonSvg from "@/assets/json-reference.svg"
 import pdfSvg from "@/assets/pdf.svg"
 import doneUploadSvg from "@/assets/done-upload.svg"
@@ -75,6 +77,8 @@ const pasteText = ref("")
 const pasteUrl = ref("")
 const error = ref<string | null>(null)
 const issuesText = ref<string | null>(null)
+/** Parsed paper that still has validation errors — user may fix it in Review. */
+const pendingPaper = ref<UniversalPaper | null>(null)
 const parsing = ref(false)
 
 const uploadPct = ref<number | null>(null)
@@ -128,18 +132,27 @@ async function handlePasteParse() {
   parsing.value = true
   try {
     const r = parsePastedJSON(pasteText.value)
+    pendingPaper.value = null
     if (!r.ok) {
       error.value = r.error || t("extract.err.parseFailed")
       if (r.issues) issuesText.value = r.issues.map((x) => `[${x.severity}] ${x.qId ?? ""} ${x.field}: ${x.message}`).join("\n")
+      // JSON was readable — only some questions are broken. Let the user fix them in Review.
+      if (r.paper) pendingPaper.value = r.paper
       return
     }
-    localStorage.setItem("rpdf2cbt-review", JSON.stringify(r.paper))
-    await getDB().papers.put({ id: "review", paper: r.paper!, updatedAt: Date.now() })
     issuesText.value = r.issues?.length ? r.issues.map((x) => `[${x.severity}] ${x.field}: ${x.message}`).join("\n") : null
-    router.push("/review")
+    await openInReview(r.paper!)
   } finally {
     parsing.value = false
   }
+}
+
+async function openInReview(source: UniversalPaper) {
+  // plain copy: a Vue reactive proxy cannot be stored in IndexedDB
+  const paper = JSON.parse(JSON.stringify(source)) as UniversalPaper
+  localStorage.setItem("rpdf2cbt-review", JSON.stringify(paper))
+  await getDB().papers.put({ id: "review", paper, updatedAt: Date.now() })
+  router.push("/review")
 }
 
 async function handleUrlFetch() {
@@ -595,13 +608,13 @@ void (async () => {
         <!-- Step I — GEM -->
         <!-- Flow tabs -->
         <div class="sticky top-24 z-30 flex gap-2 px-1 overflow-x-auto">
-          <button @click="activeTab='gem'" :class="['min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-bold transition-all shrink-0', activeTab==='gem' ? 'bg-pen text-white shadow-[0_10px_25px_-12px_rgba(47,95,224,0.6)]' : 'bg-white border border-ink/12 text-ink/60 hover:text-ink']">{{ t('extract.tab.gem') }}</button>
-          <button @click="activeTab='agent'" :class="['min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-bold transition-all shrink-0', activeTab==='agent' ? 'bg-pen text-white shadow-[0_10px_25px_-12px_rgba(47,95,224,0.6)]' : 'bg-white border border-ink/12 text-ink/60 hover:text-ink']">{{ t('extract.tab.agent') }}</button>
+          <button @click="activeTab='gem'" :class="['min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-bold transition-all shrink-0', activeTab==='gem' ? 'bg-pen text-white shadow-[0_10px_25px_-12px_rgba(61,91,217,0.6)]' : 'bg-white border border-ink/12 text-ink/60 hover:text-ink']">{{ t('extract.tab.gem') }}</button>
+          <button @click="activeTab='agent'" :class="['min-h-[40px] px-5 py-2.5 rounded-xl text-sm font-bold transition-all shrink-0', activeTab==='agent' ? 'bg-pen text-white shadow-[0_10px_25px_-12px_rgba(61,91,217,0.6)]' : 'bg-white border border-ink/12 text-ink/60 hover:text-ink']">{{ t('extract.tab.agent') }}</button>
         </div>
 
         <!-- ═══ TAB 1 · GEM — paste JSON ═══ -->
         <div v-show="activeTab==='gem'" class="grid gap-6 tab-gem">
-          <div class="tape-card relative rounded-lg bg-white p-4 lg:p-7 pt-9 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] spotlight-card overflow-hidden" style="transform: rotate(-0.3deg)" @mousemove="handleSpotlight">
+          <div class="tape-card relative rounded-lg bg-white p-4 lg:p-7 pt-9 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] spotlight-card overflow-hidden" style="transform: rotate(-0.3deg)" @mousemove="handleSpotlight">
             <div class="tape" aria-hidden="true"></div>
             <div class="flex items-center gap-2.5 mb-2 min-w-0">
               <span class="w-9 h-9 rounded-xl bg-pen/10 grid place-items-center shrink-0"><Sparkles class="w-4.5 h-4.5 text-pen" /></span>
@@ -655,6 +668,7 @@ void (async () => {
                 <span v-else-if="pdfFile && uploadDone" class="font-mono text-[10px] text-correct">✓ {{ (pdfFile.size / 1024 / 1024).toFixed(2) }} MB</span>
               </label>
             </div>
+            <CleanPdfPanel v-if="pdfFile" :file="pdfFile" />
             <div class="mt-4 flex flex-wrap gap-3">
               <button :disabled="parsing" class="min-h-[44px] px-6 py-3 rounded-xl bg-pen text-white text-sm font-bold disabled:opacity-50 transition-transform hover:-translate-y-0.5" @click="handlePasteParse">{{ parsing ? t('extract.gem.parsing') : t('extract.gem.parseBtn') }} <ArrowRight v-if="!parsing" class="w-4 h-4 inline ml-1" /></button>
               <button class="min-h-[44px] px-5 py-3 rounded-xl border-2 border-ink/12 text-sm font-semibold text-ink/70 hover:border-ink/30 hover:text-ink transition-colors" @click="pasteText=''">{{ t('extract.gem.clear') }}</button>
@@ -665,6 +679,10 @@ void (async () => {
             </div>
             <div v-if="error" class="mt-4 p-4 bg-redmargin/[0.07] border border-redmargin/30 rounded-2xl text-sm text-redmargin font-medium whitespace-pre-wrap break-words break-all overflow-hidden">{{ error }}</div>
             <div v-if="issuesText" class="mt-2 p-4 bg-hlyellow/40 border border-hlyellow rounded-2xl text-xs text-ink/75 whitespace-pre-wrap break-words break-all overflow-hidden">{{ issuesText }}</div>
+            <div v-if="pendingPaper" class="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-pen/20 bg-pen/[0.04] px-4 py-3">
+              <p class="flex-1 min-w-[200px] text-xs leading-relaxed text-ink/70">{{ t('extract.gem.fixInReviewHint') }}</p>
+              <button type="button" class="min-h-[42px] shrink-0 rounded-xl bg-pen px-5 text-sm font-bold text-white transition-transform hover:-translate-y-0.5" @click="openInReview(pendingPaper!)">{{ t('extract.gem.fixInReview') }} <ArrowRight class="ml-1 inline h-4 w-4" /></button>
+            </div>
           </div>
         </div>
 
@@ -675,7 +693,7 @@ void (async () => {
               <Settings class="w-3.5 h-3.5" /> {{ t('extract.agent.settingsBtn') }}
             </button>
           </div>
-          <div class="rounded-lg bg-white p-4 lg:p-7 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] spotlight-card overflow-hidden" @mousemove="handleSpotlight">
+          <div class="rounded-lg bg-white p-4 lg:p-7 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] spotlight-card overflow-hidden" @mousemove="handleSpotlight">
             <div class="flex items-center gap-2.5 mb-2 min-w-0">
               <span class="w-9 h-9 rounded-xl bg-hlgreen grid place-items-center shrink-0"><UploadCloud class="w-4.5 h-4.5 text-ink" /></span>
               <span class="font-mono text-[11px] font-bold tracking-[0.25em] text-ink/60 break-words">{{ t('extract.agent.stepLabel') }}</span>
@@ -703,7 +721,7 @@ void (async () => {
           </div>
 
         <!-- AI Agent tab — page-chunked extraction -->
-        <div v-show="activeTab==='agent'" class="rounded-lg bg-white p-4 lg:p-7 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] spotlight-card overflow-hidden" @mousemove="handleSpotlight">
+        <div v-show="activeTab==='agent'" class="rounded-lg bg-white p-4 lg:p-7 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] spotlight-card overflow-hidden" @mousemove="handleSpotlight">
           <div class="space-y-4">
             <!-- Provider + model pick -->
             <div class="flex items-center justify-between gap-2 lg:gap-3 rounded-xl bg-paper border border-ink/10 px-3 lg:px-4 py-2.5 min-h-[40px]">
@@ -736,7 +754,7 @@ void (async () => {
                   <div>
                     <div class="font-mono text-[10px] font-bold tracking-[0.25em] text-ink/45 mb-2">{{ t('extract.settings.preconfigured') }}</div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div v-for="p in providerList.filter(x => x.isPreset)" :key="p.id" :class="['relative rounded-2xl border-2 p-3 transition-all overflow-hidden min-w-0', !presetReady(p) ? 'border-ink/10 opacity-50 grayscale cursor-not-allowed' : healthStatus[p.id] && !healthStatus[p.id].ok ? 'border-amber-300 opacity-90' : activeProviderId===p.id ? 'border-pen bg-pen/[0.04] shadow-[0_10px_25px_-14px_rgba(47,95,224,0.5)]' : 'border-ink/10 hover:border-ink/30']">
+                      <div v-for="p in providerList.filter(x => x.isPreset)" :key="p.id" :class="['relative rounded-2xl border-2 p-3 transition-all overflow-hidden min-w-0', !presetReady(p) ? 'border-ink/10 opacity-50 grayscale cursor-not-allowed' : healthStatus[p.id] && !healthStatus[p.id].ok ? 'border-amber-300 opacity-90' : activeProviderId===p.id ? 'border-pen bg-pen/[0.04] shadow-[0_10px_25px_-14px_rgba(61,91,217,0.5)]' : 'border-ink/10 hover:border-ink/30']">
                         <div v-if="!presetReady(p)" class="absolute inset-0 z-10 grid place-items-center">
                           <span class="rotate-[-12deg] border-[3px] border-redmargin text-redmargin font-mono font-extrabold tracking-widest text-[10px] uppercase px-3 py-1 rounded-md bg-white/70">{{ t('extract.settings.envNotAvailable') }}</span>
                         </div>
@@ -764,7 +782,7 @@ void (async () => {
                       <div class="font-mono text-[10px] font-bold tracking-[0.25em] text-ink/45">{{ t('extract.settings.localTitle') }}</div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div v-for="p in providerList.filter(x => !x.isPreset)" :key="p.id" :class="['rounded-2xl border-2 p-3 transition-all min-w-0', activeProviderId===p.id ? 'border-pen bg-pen/[0.04] shadow-[0_10px_25px_-14px_rgba(47,95,224,0.5)]' : 'border-ink/10 hover:border-ink/30']">
+                      <div v-for="p in providerList.filter(x => !x.isPreset)" :key="p.id" :class="['rounded-2xl border-2 p-3 transition-all min-w-0', activeProviderId===p.id ? 'border-pen bg-pen/[0.04] shadow-[0_10px_25px_-14px_rgba(61,91,217,0.5)]' : 'border-ink/10 hover:border-ink/30']">
                         <div class="w-full flex items-center justify-between gap-2">
                           <button class="flex items-center gap-1.5 min-w-0" @click="selectProvider(p.id)">
                             <span class="text-sm font-extrabold font-display text-ink truncate">{{ p.name }}</span>
@@ -882,7 +900,7 @@ void (async () => {
         </div>
 
         <!-- Past sessions manager -->
-        <div id="past-manager" v-if="pastSessions.length || draftSession" class="mt-6 rounded-2xl bg-white p-4 lg:p-5 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.22)] ring-1 ring-ink/[0.06] overflow-hidden">
+        <div id="past-manager" v-if="pastSessions.length || draftSession" class="mt-6 rounded-2xl bg-white p-4 lg:p-5 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.22)] ring-1 ring-ink/[0.06] overflow-hidden">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div class="font-display font-bold tracking-tight text-sm break-words">{{ t('extract.past.title') }}</div>
             <div class="flex items-center gap-2">
@@ -976,7 +994,7 @@ void (async () => {
           </div>
           <p class="text-sm text-ink/55">{{ t('extract.done.note') }}</p>
           <div class="flex gap-2 justify-center pt-1">
-            <button @click="goReview" class="px-7 py-3 rounded-xl bg-pen text-white text-sm font-bold hover:-translate-y-0.5 transition-transform shadow-[0_12px_30px_-12px_rgba(47,95,224,0.7)]">{{ t('extract.done.reviewBtn') }}</button>
+            <button @click="goReview" class="px-7 py-3 rounded-xl bg-pen text-white text-sm font-bold hover:-translate-y-0.5 transition-transform shadow-[0_12px_30px_-12px_rgba(61,91,217,0.7)]">{{ t('extract.done.reviewBtn') }}</button>
             <button @click="dismissResult" class="px-5 py-3 rounded-xl border-2 border-ink/12 text-sm font-semibold text-ink/65 hover:border-ink/30 hover:text-ink transition-colors">{{ t('extract.done.stay') }}</button>
           </div>
         </div>
@@ -994,7 +1012,7 @@ void (async () => {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: radial-gradient(420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(47, 95, 224, 0.06), transparent 65%);
+  background: radial-gradient(420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(61,91,217, 0.06), transparent 65%);
   opacity: 0;
   transition: opacity 0.4s;
   pointer-events: none;
@@ -1011,14 +1029,14 @@ void (async () => {
   max-width: 92%;
   transform: translateX(-50%) rotate(-1.8deg);
   background: url('/images/notebook/tape-washi.webp') center/contain no-repeat;
-  filter: drop-shadow(0 4px 10px rgba(35,32,58,0.12));
+  filter: drop-shadow(0 4px 10px rgba(27,30,60,0.12));
 }
 @media (max-width: 390px) {
   .tape { width: 190px; height: 50px; top: -20px; }
 }
 .json-textarea.json-valid-glow {
-  box-shadow: 0 0 0 2px rgba(31, 164, 92, 0.3), 0 0 20px rgba(31, 164, 92, 0.1);
-  border-color: rgba(31, 164, 92, 0.4);
+  box-shadow: 0 0 0 2px rgba(15,148,136, 0.3), 0 0 20px rgba(15,148,136, 0.1);
+  border-color: rgba(15,148,136, 0.4);
   transition: box-shadow 0.3s, border-color 0.3s;
 }
 .spotlight-card {

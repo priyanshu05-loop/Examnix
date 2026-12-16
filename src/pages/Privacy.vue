@@ -53,13 +53,13 @@ onBeforeUnmount(() => { ctx?.revert() })
       <p class="font-hand text-xl lg:text-2xl text-correct mt-2 rotate-1 break-words priv-tagline">{{ t('privacy.tagline') }}</p>
 
       <div class="mt-8 lg:mt-10 grid gap-6">
-        <section class="priv-card relative rounded-lg bg-white p-4 lg:p-7 shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] ring-1 ring-ink/[0.06] overflow-hidden" style="transform: rotate(-0.3deg)">
+        <section class="priv-card relative rounded-lg bg-white p-4 lg:p-7 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] overflow-hidden" style="transform: rotate(-0.3deg)">
           <div class="tape" aria-hidden="true"></div>
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s1.title') }}</h2>
           <p class="mt-2 text-[15px] text-ink/65 leading-relaxed break-words">{{ t('privacy.s1.body') }}</p>
         </section>
 
-        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] overflow-hidden">
+        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] overflow-hidden">
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s2.title') }}</h2>
           <ul class="mt-3 list-disc list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
             <li class="break-words"><b>{{ t('privacy.s2.l1.bold') }}</b>{{ t('privacy.s2.l1a') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">RankifyPDF2CBT</code>{{ t('privacy.s2.l1b') }}<code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">localStorage rpdf2cbt-*</code>{{ t('privacy.s2.l1c') }}</li>
@@ -68,7 +68,7 @@ onBeforeUnmount(() => { ctx?.revert() })
           </ul>
         </section>
 
-        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] overflow-hidden">
+        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] overflow-hidden">
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s3.title') }}</h2>
           <ul class="mt-3 list-disc list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
             <li class="break-words"><b>Gemini GEM</b>{{ t('privacy.s3.l1b') }}</li>
@@ -77,7 +77,7 @@ onBeforeUnmount(() => { ctx?.revert() })
           </ul>
         </section>
 
-        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] overflow-hidden">
+        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] overflow-hidden">
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s4.title') }}</h2>
           <ul class="mt-3 list-disc list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
             <li class="break-words">{{ t('privacy.s4.l1') }}</li>
@@ -86,7 +86,7 @@ onBeforeUnmount(() => { ctx?.revert() })
           </ul>
         </section>
 
-        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] overflow-hidden">
+        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] overflow-hidden">
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s5.title') }}</h2>
           <ul class="mt-3 list-disc list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
             <li class="break-words"><code class="bg-paper px-1.5 py-0.5 rounded border border-ink/10 text-[13px] break-all">X-Frame-Options: DENY</code>{{ t('privacy.s5.l1a') }}</li>
@@ -94,7 +94,7 @@ onBeforeUnmount(() => { ctx?.revert() })
           </ul>
         </section>
 
-        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] overflow-hidden">
+        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] overflow-hidden">
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">Analytics & tracking — what actually loads</h2>
           <ul class="mt-3 list-disc list-inside text-[15px] text-ink/65 space-y-1.5 leading-relaxed break-words">
             <li class="break-words"><b>Vercel Analytics</b> — anonymous pageviews, no cookies, always on. No personal data.</li>
@@ -105,7 +105,7 @@ onBeforeUnmount(() => { ctx?.revert() })
           </ul>
         </section>
 
-        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(35,32,58,0.28)] overflow-hidden">
+        <section class="priv-card rounded-lg bg-white p-4 lg:p-7 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] overflow-hidden">
           <h2 class="font-display font-bold text-lg lg:text-xl tracking-tight break-words">{{ t('privacy.s6.title') }}</h2>
           <p class="mt-2 text-[15px] text-ink/65 leading-relaxed break-words">{{ t('privacy.s6.a') }}<a href="https://github.com/namandhakad712/Rankify-PDF2CBT/issues" class="text-pen underline decoration-wavy underline-offset-2 break-all">Examnix on GitHub</a>{{ t('privacy.s6.b') }}</p>
         </section>
@@ -124,7 +124,7 @@ onBeforeUnmount(() => { ctx?.revert() })
   max-width: 92%;
   transform: translateX(-50%) rotate(-1.8deg);
   background: url('/images/notebook/tape-washi.webp') center/contain no-repeat;
-  filter: drop-shadow(0 4px 10px rgba(35,32,58,0.12));
+  filter: drop-shadow(0 4px 10px rgba(27,30,60,0.12));
 }
 @media (max-width: 390px) {
   .tape { width: 190px; height: 50px; top: -20px; }

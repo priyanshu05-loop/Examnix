@@ -23,7 +23,6 @@ Live demo: https://rankify-pdf2cbt.vercel.app/
 - Shares private individual tests and centrally managed institute exams through Vercel Blob.
 - Supports institute owners, admins, exam conductors, and read-only viewers with email verification.
 - Includes code-authenticated student and teacher portals for published results and class study materials.
-- Includes an institute-scoped Maharashtra State Board question bank and paper generator at `/question-bank`.
 - Collects student attempts centrally, grades them on the server, and maintains institute and student history.
 - Exports exam, subject, batch, institute, and student reports to Excel workbooks.
 - Works in English, Hindi, and Hinglish, with no account required.
@@ -86,7 +85,7 @@ Paste JSON produced by a Gemini GEM or any compatible assistant into `/extract`.
 }
 ```
 
-The parser accepts a full `UniversalPaper`, a minimal `{ "questions": [] }` object, or a raw question array. It also repairs some malformed JSON, strips common code fences, normalizes text, and fills default question fields.
+The parser accepts a full `UniversalPaper`, a minimal `{ "questions": [] }` object, a raw question array, or Gemini PDF JSON using `document_title`, `question_text`, `question_number`, `has_diagram`, and letter-keyed option objects. Gemini options are converted to Examnix's ordered option list, and answers stay blank when no answer key is provided. It also repairs some malformed JSON, strips common code fences, normalizes text, and fills default question fields.
 
 Extraction prompt and schema guidance:
 
@@ -215,21 +214,6 @@ Run `db:push` against the intended database before deploying. It creates/updates
 
 Centralized platform setup requires a configured MongoDB replica set, Brevo sender/API key, `AUTH_SECRET`, and Vercel Blob token. Without these services, the original local extraction and CBT workflow remains available, but centralized authentication, publishing, and result collection will not work.
 
-## Maharashtra Board Question Bank
-
-The institute-only Question Bank adds a structured SSC/HSC database, question review and approval, filters/search, manual and automatic paper assembly, and saved paper snapshots. PDF extraction calls the existing PDF.js/OCR and AI extraction helpers rather than introducing a separate extraction engine. Question-bank endpoints are served through the existing authenticated `/api/platform` dispatcher and enforce institute membership and role checks.
-
-| Page | Route |
-| --- | --- |
-| Dashboard | `/question-bank` |
-| Upload and review extracted questions | `/question-bank/upload` |
-| Browse and filter questions | `/question-bank/questions` |
-| Edit a question | `/question-bank/questions/:id` |
-| Manual or automatic generator | `/question-bank/generator` |
-| Generated paper history and print exports | `/question-bank/generated-papers` |
-
-The Prisma schema now includes board/class/subject/chapter/topic taxonomy, institute-scoped questions and source records, media records, and generated-paper question snapshots. On an existing MongoDB replica set, review the schema and apply the added collections/indexes with `pnpm db:push` against the intended database before deployment. Back up production data and never point a local development environment at production.
-
 ## Routes
 
 | Page | Route | Purpose |
@@ -244,12 +228,6 @@ The Prisma schema now includes board/class/subject/chapter/topic taxonomy, insti
 | Central exam | `/give-exam?exam=<token>` | Register and attempt an institute exam |
 | Institute sign-in | `/platform/sign-in` | Verify email or create/join an institute |
 | Institute workspace | `/institute` | Manage exam history, students, results, and exports |
-| Question Bank | `/question-bank` | Maharashtra Board question bank and paper generator |
-| Question paper upload | `/question-bank/upload` | Extract and review board-paper questions |
-| All questions | `/question-bank/questions` | Search, filter, approve, and edit questions |
-| Question editor | `/question-bank/questions/:id` | Edit question content and verification status |
-| Paper generator | `/question-bank/generator` | Build manual or automatic question papers |
-| Generated papers | `/question-bank/generated-papers` | Preview, duplicate, delete, and print saved papers |
 | Student results | `/student/history` | View submitted results with the private student code |
 | About | `/about` | Project information |
 | Privacy | `/privacy` | Storage, provider, and analytics disclosure |

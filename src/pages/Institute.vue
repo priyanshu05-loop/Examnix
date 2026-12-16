@@ -804,7 +804,7 @@ onMounted(loadSession)
           </div>
         </section>
 
-        <section class="mt-8 rounded-2xl border border-ink/[0.06] bg-white/95 p-5 shadow-[0_14px_40px_-24px_rgba(35,32,58,0.3)] ring-1 ring-ink/[0.04]">
+        <section class="mt-8 rounded-2xl border border-ink/[0.06] bg-white/95 p-5 shadow-[0_14px_40px_-24px_rgba(27,30,60,0.3)] ring-1 ring-ink/[0.04]">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-ink/45">Assessment operations</p>

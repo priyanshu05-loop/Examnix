@@ -36,7 +36,7 @@ const ocrSt = computed<St>(() => {
 
 const cls = (s: St) =>
   s === "active"
-    ? "ring-2 ring-pen shadow-[0_0_0_4px_rgba(47,95,224,0.12)] animate-pulse bg-white"
+    ? "ring-2 ring-pen shadow-[0_0_0_4px_rgba(61,91,217,0.12)] animate-pulse bg-white"
     : s === "done"
       ? "ring-1 ring-correct/40 bg-correct/[0.06]"
       : "ring-1 ring-ink/10 bg-paper opacity-60"
