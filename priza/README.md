@@ -1,0 +1,55 @@
+# Priza — Examnix AI video tutor
+
+Created by [Priyanshu](https://github.com/priyanshu05-loop) · Part of [Examnix](https://github.com/priyanshu05-loop/Examnix) · [MIT licensed](LICENSE)
+
+Priza teaches any topic in about two minutes: she talks you through it out loud while drawing on a hand-drawn whiteboard,
+answers follow-up questions, quizzes you, and lets you download every lesson as a video.
+
+- **Served inside Examnix at `/priza`** (Next.js app with `basePath: "/priza"`).
+- **AI:** Google Gemini via the Vercel AI SDK — `gemini-3.8-flash` for lessons, `gemini-3.8-flash-lite-tts` (female voice "Kore") for narration. Uses the same `GEMINI_API_KEY` as Examnix.
+- **Lifetime access:** anyone signed into Examnix (student portal, teacher or institute account) gets unlimited lessons, follow-ups, voice and video downloads. Guests get a small free allowance per day.
+- **Deep link:** `/priza?topic=<text>` starts a lesson straight away (used by "Explain with Priza" on the Examnix results page).
+
+## Run locally
+
+From the Examnix repo root:
+
+```bash
+pnpm install
+npm --prefix priza install
+cp priza/.env.example priza/.env.local   # set GEMINI_API_KEY
+pnpm dev:all                             # Examnix :5173 + Priza :3001
+```
+
+Open http://localhost:5173/priza — Vite proxies `/priza` to Priza on port 3001.
+Without `GEMINI_API_KEY` Priza runs in sample mode with a pre-written lesson.
+
+Inside `priza/`: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`.
+
+## Environment variables (`priza/.env.local`)
+
+| Variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Google Gemini API key (same as Examnix). Empty = sample mode. |
+| `EXAMNIX_ORIGIN` | Examnix site origin, used to check sign-in for lifetime access. **Required in production.** Dev default `http://localhost:5173`. |
+| `USAGE_SECRET` | Long random string that signs the guest usage cookie. |
+| `FREE_PROMPTS` / `FREE_PER_IP_DAY` | Guest prompts per day per browser / per network (default 3 in `.env.example`). |
+| `LESSON_MODEL`, `LESSON_REASONING`, `TTS_MODEL`, `TTS_VOICE` | Optional model / voice overrides. |
+| `MOCK_AI=1` | Force sample mode. |
+
+## How lifetime access works
+
+Priza is served on the same domain as Examnix, so the browser sends Examnix's `examnix_session` / `examnix_student`
+cookies with every Priza request. `src/lib/server/examnix-auth.ts` forwards only those two cookies to
+`${EXAMNIX_ORIGIN}/api/platform/me` and `/api/platform/student/me`; a 200 means the visitor is a member and every daily
+limit is skipped (a short burst rate limit still applies). Answers are cached for 5 minutes.
+
+## Deploy (Vercel)
+
+1. Create a second Vercel project from this repo with **Root Directory `priza`**.
+2. Set `GEMINI_API_KEY`, `EXAMNIX_ORIGIN` (your Examnix domain) and `USAGE_SECRET`.
+3. In the Examnix root `vercel.json`, replace `REPLACE-WITH-PRIZA-PROJECT` in the `/priza` rewrites with that project's domain.
+
+## License
+
+[MIT](LICENSE) © 2026 Priyanshu. Based on [ai-whiteboard-tutor](https://github.com/NEER4J/ai-whiteboard-tutor) by Neeraj Sharma (MIT).

@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* ./priza is a separate Next.js app with its own Tailwind build */
+@source not "../priza";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
 

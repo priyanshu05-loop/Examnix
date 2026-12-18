@@ -173,12 +173,19 @@ export default defineConfig({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,woff,woff2,webp,svg}'],
-      navigateFallbackDenylist: [/^\/examnix-compressor(?:\/|$|\?)/],
+      // /priza is the separate Priza (Next.js) app: never answer it with this SPA's index.html.
+      navigateFallbackDenylist: [/^\/examnix-compressor(?:\/|$|\?)/, /^\/priza(?:\/|$|\?)/],
       runtimeCaching: [
         { urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i, handler: 'CacheFirst', options: { cacheName: 'cdn-cache', expiration: { maxEntries: 30, maxAgeSeconds: 60*60*24*30 } } }
       ]
     }
   }), vercelApiDev()],
+  server: {
+    // Priza AI tutor (Next.js, priza/) runs on :3001 under basePath /priza.
+    proxy: {
+      '/priza': { target: process.env.PRIZA_DEV_ORIGIN || 'http://localhost:3001', changeOrigin: false, ws: true },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

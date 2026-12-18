@@ -2,7 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "trailingSlash": false,
   "cleanUrls": true,
-  "rewrites": [{ "source": "/((?!api/|examnix-compressor/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/priza", "destination": "https://REPLACE-WITH-PRIZA-PROJECT.vercel.app/priza" },
+    { "source": "/priza/:path*", "destination": "https://REPLACE-WITH-PRIZA-PROJECT.vercel.app/priza/:path*" },
+    { "source": "/((?!api/|examnix-compressor/|priza).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

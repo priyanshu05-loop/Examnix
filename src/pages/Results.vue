@@ -172,6 +172,22 @@ function verdictOf(q: import("@/types").UniversalQuestion): "c" | "w" | "s" {
   return correct ? "c" : att ? "w" : "s"
 }
 
+/** Deep link into Priza (/priza?topic=...) for a short narrated whiteboard video on this question. */
+function prizaLink(q: import("@/types").UniversalQuestion): string {
+  const plain = (q.text || "")
+    .replace(/\$\$?([^$]*)\$\$?/g, " $1 ") // keep the maths, drop the $ delimiters
+    .replace(/\\(?:text|mathrm|mathbf)\{([^}]*)\}/g, "$1")
+    .replace(/\\[a-zA-Z]+/g, " ")
+    .replace(/[{}_^*#`>|]/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim()
+  const context = [q.subject, q.topic].filter(Boolean).join(" · ")
+  const lead = context ? `${context}: ` : ""
+  const topic = `Explain how to solve this exam question — ${lead}${plain}`.slice(0, 280)
+  return `/priza?topic=${encodeURIComponent(topic)}`
+}
+
 async function generateRevision(q: import("@/types").UniversalQuestion, force = false) {
   if (!result.value || (!force && revisionCache.value[q.id]) || revisionLoading.value[q.id]) return
   revisionLoading.value = { ...revisionLoading.value, [q.id]: true }
@@ -777,6 +793,9 @@ const grade = computed(() => {
                 <button class="rounded-xl border-2 border-pen/20 px-4 py-2 text-xs font-bold text-pen hover:border-pen/50 disabled:opacity-50" :disabled="revisionLoading[q.id]" @click="generateRevision(q, !!revisionCache[q.id])">
                   {{ revisionLoading[q.id] ? 'Preparing your solution…' : revisionErrors[q.id] ? 'Try again' : revisionCache[q.id] ? 'Refresh guided solution' : 'Explain this question with Examnix Mentor' }}
                 </button>
+                <a :href="prizaLink(q)" class="ml-2 inline-flex items-center gap-1.5 rounded-xl border-2 border-brand/20 px-4 py-2 text-xs font-bold text-brand hover:border-brand/50" title="Priza explains it out loud on a whiteboard; you can download the lesson as a video">
+                  <img src="/images/priza-avatar.svg" alt="" aria-hidden="true" class="h-4 w-4 rounded-full" /> Explain with Priza (video)
+                </a>
                 <p v-if="revisionErrors[q.id]" class="mt-2 text-xs font-semibold text-redmargin">{{ revisionErrors[q.id] }}</p>
                 <div v-if="revisionCache[q.id]" class="mt-3 rounded-xl border border-pen/15 bg-white p-4 text-sm leading-relaxed">
                   <div class="flex flex-wrap items-center gap-2">

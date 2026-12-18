@@ -2,6 +2,9 @@ packages:
   - '.'
 
 allowBuilds:
-  core-js: set this to true or false
-  esbuild: set this to true or false
-  vue-demi: set this to true or false
+  '@prisma/client': true
+  '@prisma/engines': true
+  prisma: true
+  core-js: true
+  esbuild: true
+  vue-demi: true

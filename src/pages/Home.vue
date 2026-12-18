@@ -20,6 +20,7 @@
             <a href="#how" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.how') }}</a>
             <a href="#features" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.features') }}</a>
             <a href="#faq" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.faq') }}</a>
+            <a href="/priza" class="inline-flex items-center gap-1.5 hover:text-ink transition-colors"><img src="/images/priza-avatar.svg" alt="" aria-hidden="true" class="h-6 w-6 rounded-full" />{{ t('nav.priza') }}</a>
             <RouterLink to="/about" class="hover:text-ink transition-colors">{{ t('nav.about') }}</RouterLink>
           </div>
           <div class="flex items-center gap-1.5 lg:gap-2 shrink-0">
@@ -228,6 +229,28 @@
               <div class="text-ink/75" v-html="f.icon"></div>
               <h3 class="mt-4 font-display font-bold text-ink text-xl tracking-tight">{{ f.title }}</h3>
               <p class="mt-2 text-[15px] leading-relaxed text-ink/65">{{ f.desc }}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════ PRIZA AI TUTOR ═══════════ -->
+      <section id="priza" class="paper relative py-16 lg:py-24" aria-labelledby="priza-title">
+        <div class="mx-auto max-w-6xl px-5">
+          <div class="grid items-center gap-10 rounded-[28px] border-2 border-ink/[0.08] bg-white p-7 shadow-[0_24px_60px_-28px_rgba(27,30,60,0.35)] md:grid-cols-[auto_1fr] md:p-12">
+            <div class="relative mx-auto">
+              <img src="/images/priza-avatar.svg" alt="Priza, the Examnix AI tutor" width="176" height="176" loading="lazy" class="h-36 w-36 md:h-44 md:w-44" />
+              <span class="absolute -right-3 -top-2 rotate-6 rounded-full bg-hlyellow px-3 py-1 font-hand text-lg text-ink shadow">hi, I'm Priza!</span>
+            </div>
+            <div>
+              <div class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45 mb-3">{{ t('priza.kicker') }}</div>
+              <h2 id="priza-title" data-reveal class="font-display font-extrabold tracking-tight text-ink text-3xl lg:text-5xl leading-[1.08]">{{ t('priza.title') }}</h2>
+              <p class="mt-4 max-w-2xl text-[16px] leading-relaxed text-ink/65">{{ t('priza.body') }}</p>
+              <p class="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#E8F6F3] px-3 py-2 text-sm font-semibold text-[#0F9488]">∞ {{ t('priza.lifetime') }}</p>
+              <div class="mt-6 flex flex-wrap gap-3">
+                <a href="/priza" class="btn btn-primary !h-11 !px-5">{{ t('priza.cta') }} <ArrowRight class="h-4 w-4" /></a>
+                <RouterLink to="/platform/sign-in?next=/priza" class="btn btn-secondary !h-11 !px-5">{{ t('priza.signin') }}</RouterLink>
+              </div>
             </div>
           </div>
         </div>

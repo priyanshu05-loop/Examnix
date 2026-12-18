@@ -20,6 +20,9 @@ dist-ssr
 # Vite / Vercel
 .vercel
 .vite
+.next
+next-env.d.ts
+*.tsbuildinfo
 
 # Env — keep .env.example, ignore rest
 .env
@@ -45,4 +48,4 @@ temp.md
 tmp.md
 temp/
 opencode.json
-.playwright-cli
+.playwright-cli

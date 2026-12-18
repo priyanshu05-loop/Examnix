@@ -60,6 +60,12 @@ async function verifyCode() {
     })
     const result = await readApiResponse<{ error?: string }>(response)
     if (!response.ok) throw new Error(result.error || "Could not verify the code.")
+    // Came from Priza ("sign in for lifetime access")? Go back there. Only /priza paths, never an outside URL.
+    const next = typeof route.query.next === "string" ? route.query.next : ""
+    if (/^\/priza(?:[/?#]|$)/.test(next)) {
+      window.location.assign(next)
+      return
+    }
     await router.replace("/institute")
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
