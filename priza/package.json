@@ -13,6 +13,7 @@
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.146",
     "@ai-sdk/google": "^4.0.145",
+    "@ai-sdk/groq": "^4.0.99",
     "@base-ui/react": "^1.9.0",
     "@shadcn/react": "^0.3.1",
     "ai": "^7.0.173",

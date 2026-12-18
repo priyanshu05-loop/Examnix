@@ -6,9 +6,9 @@ import {
   lessonSystemPrompt,
   lessonUserPrompt,
 } from "@/lib/prompts"
-import { LESSON_FALLBACK_MODEL, LESSON_MODEL, LESSON_REASONING, clientIp, isLive } from "@/lib/server/config"
+import { clientIp, isLive, primaryLessonModel } from "@/lib/server/config"
 import { examnixMember } from "@/lib/server/examnix-auth"
-import { fallbackLessonModel, lessonModel } from "@/lib/server/models"
+import { lessonModelChain, type ChainLink } from "@/lib/server/models"
 import { FREE_PER_IP_DAY, FREE_PROMPTS, GLOBAL_DAILY_PROMPTS, isSecure, promptsUsed, readUsage, usageCookie } from "@/lib/server/quota"
 import { DAY, hashIp, incr, today } from "@/lib/server/store"
 import { rateLimit } from "@/lib/server/rate-limit"
@@ -83,9 +83,11 @@ export async function POST(req: Request) {
 
   const userText = isLesson ? lessonUserPrompt(body) : followupUserPrompt(body)
   const media = (body.attachments ?? []).filter((a) => a.kind !== "text")
-  const generate = (model: ReturnType<typeof lessonModel>) => streamText({
-    model,
-    reasoning: LESSON_REASONING,
+  const chain = lessonModelChain({ hasMedia: media.length > 0 })
+  const generate = (link: ChainLink) => streamText({
+    model: link.model,
+    ...(link.reasoning ? { reasoning: link.reasoning } : {}),
+    ...(link.providerOptions ? { providerOptions: link.providerOptions } : {}),
     system: isLesson ? lessonSystemPrompt(body.level) : followupSystemPrompt(body.level),
     ...(media.length
       ? {
@@ -115,22 +117,24 @@ export async function POST(req: Request) {
   const encoder = new TextEncoder()
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      // Try the main model, then the fallback if Gemini is overloaded before any text was sent.
-      const models = [lessonModel(), ...(LESSON_FALLBACK_MODEL !== LESSON_MODEL ? [fallbackLessonModel()] : [])]
+      // Fastest model first (Groq), then Gemini: move on whenever one fails before sending any text.
+      const started = Date.now()
       try {
-        for (let i = 0; i < models.length; i++) {
+        if (!chain.length) throw new Error("No AI provider configured")
+        for (let i = 0; i < chain.length; i++) {
           let sent = false
           try {
-            for await (const part of generate(models[i]).fullStream) {
+            for await (const part of generate(chain[i]).fullStream) {
               if (part.type === "text-delta") {
                 sent = true
                 controller.enqueue(encoder.encode(part.text))
               } else if (part.type === "error") throw part.error
             }
+            console.info(`[lesson] written by ${chain[i].id} in ${((Date.now() - started) / 1000).toFixed(1)}s`)
             break
           } catch (err) {
-            if (sent || i === models.length - 1 || !isOverloaded(err) || req.signal.aborted) throw err
-            console.warn(`[lesson] ${LESSON_MODEL} overloaded, retrying with ${LESSON_FALLBACK_MODEL}`)
+            if (sent || i === chain.length - 1 || req.signal.aborted) throw err
+            console.warn(`[lesson] ${chain[i].id} failed (${errorText(err).slice(0, 160).trim()}), trying ${chain[i + 1].id}`)
           }
         }
       } catch (err) {
@@ -148,14 +152,10 @@ export async function POST(req: Request) {
       "cache-control": "no-store",
       "x-tutor-mode": "live",
       "x-tutor-access": member ? "lifetime" : "free",
-      "x-tutor-model": LESSON_MODEL,
+      "x-tutor-model": chain[0]?.id ?? primaryLessonModel(),
       ...(setCookie ? { "set-cookie": setCookie } : {}),
     },
   })
-}
-
-function isOverloaded(err: unknown) {
-  return /high demand|overloaded|unavailable|503|502|429|rate|exhausted/i.test(errorText(err))
 }
 
 /** Message plus the last error of a retry chain, so the real cause is matched. */

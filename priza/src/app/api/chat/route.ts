@@ -3,7 +3,7 @@ import { z } from "zod"
 import { checkTopic } from "@/lib/intent"
 import { clientIp, isLive } from "@/lib/server/config"
 import { examnixMember } from "@/lib/server/examnix-auth"
-import { fallbackLessonModel, lessonModel } from "@/lib/server/models"
+import { lessonModelChain, type ChainLink } from "@/lib/server/models"
 import { DAY, hashIp, incr, today } from "@/lib/server/store"
 
 const CHAT_PER_IP_DAY = Number(process.env.CHAT_PER_IP_DAY) || 40
@@ -48,9 +48,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const ask = (model: ReturnType<typeof lessonModel>) => generateText({
-      model,
-      reasoning: "none",
+    const ask = (link: ChainLink) => generateText({
+      model: link.model,
+      ...(link.reasoning ? { reasoning: link.reasoning } : {}),
+      ...(link.providerOptions ? { providerOptions: link.providerOptions } : {}),
       system: `${SYSTEM}\nThe learner's level is ${level}.`,
       messages: [...(history ?? []).map((m) => ({ role: m.role, content: m.text })), { role: "user" as const, content: message }],
       tools: {
@@ -59,17 +60,24 @@ export async function POST(req: Request) {
           inputSchema: z.object({ topic: z.string().min(2).max(300).describe("The self-contained topic or question to teach") }),
         }),
       },
-      maxOutputTokens: 500,
+      // gpt-oss counts its (hidden) reasoning as output, so it needs more room.
+      maxOutputTokens: link.reasoning ? 500 : 2000,
       abortSignal: req.signal,
       maxRetries: 1,
     })
-    // Gemini sometimes answers 503 "high demand": fall back to a second model once.
-    const result = await ask(lessonModel()).catch((err) => {
-      const text = `${(err as Error)?.message ?? ""} ${String((err as { lastError?: Error })?.lastError?.message ?? "")}`
-      if (req.signal.aborted || !/high demand|overloaded|unavailable|503|429|exhausted/i.test(text)) throw err
-      console.warn("[chat] main model overloaded, using fallback")
-      return ask(fallbackLessonModel())
-    })
+    // Fastest first (Groq), then Gemini: try the next model whenever one fails.
+    const chain = lessonModelChain({ reasoning: "none" })
+    if (!chain.length) throw new Error("No AI provider configured")
+    let result: Awaited<ReturnType<typeof ask>> | undefined
+    for (let i = 0; i < chain.length && !result; i++) {
+      try {
+        result = await ask(chain[i])
+      } catch (err) {
+        if (i === chain.length - 1 || req.signal.aborted) throw err
+        console.warn(`[chat] ${chain[i].id} failed, trying ${chain[i + 1].id}`)
+      }
+    }
+    if (!result) throw new Error("No reply")
     const call = result.toolCalls?.find((c) => c.toolName === "create_lesson")
     const lessonTopic = call ? String((call.input as { topic?: string }).topic ?? "").trim() : ""
     const reply = result.text.trim() || (lessonTopic ? "Great pick, let me draw that out." : "Sorry, I didn't catch that. What would you like to learn?")

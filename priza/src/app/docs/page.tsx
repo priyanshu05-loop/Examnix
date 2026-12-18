@@ -36,13 +36,14 @@ const SHORTCUTS: [string, string][] = [
 const STACK: [string, string][] = [
   ["Framework", "Next.js 16 (App Router), React 19, TypeScript"],
   ["UI", "shadcn/ui on Base UI, Tailwind CSS v4, AI Elements chat components"],
-  ["AI", "Vercel AI SDK + Google Gemini: Gemini 3.8 Flash for lessons, Gemini 3.8 Flash-Lite TTS (voice \"Kore\") for Priza's voice"],
+  ["AI", "Vercel AI SDK: Groq gpt-oss-120b writes lessons (fast), Gemini 3.8 Flash as fallback and for attachments, Gemini 3.8 Flash-Lite TTS (voice \"Kore\") for Priza's voice"],
   ["Whiteboard", "SVG + rough.js for the hand-drawn look, animated by stroke-dashoffset"],
   ["Storage", "Your browser's localStorage (lesson history). Sign-in is handled by Examnix"],
 ]
 
 const ENV: [string, string][] = [
-  ["GEMINI_API_KEY", "Google Gemini API key (the same one Examnix uses). Without it the app runs in sample mode."],
+  ["GROQ_API_KEY", "Free Groq key (console.groq.com/keys). Writes lessons several times faster; Gemini is used when it is missing or busy."],
+  ["GEMINI_API_KEY", "Google Gemini API key (the same one Examnix uses): voice, photo/PDF attachments and fallback. With neither key the app runs in sample mode."],
   ["EXAMNIX_ORIGIN", "Examnix site origin used to check sign-in for lifetime access (dev default http://localhost:5173)."],
   ["LESSON_MODEL / LESSON_REASONING", "Gemini lesson model id (default gemini-3.8-flash) and thinking effort (default none)."],
   ["TTS_MODEL / TTS_VOICE", "Speech model and voice for narration."],

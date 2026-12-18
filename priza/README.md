@@ -6,7 +6,7 @@ Priza teaches any topic in about two minutes: she talks you through it out loud 
 answers follow-up questions, quizzes you, and lets you download every lesson as a video.
 
 - **Served inside Examnix at `/priza`** (Next.js app with `basePath: "/priza"`).
-- **AI:** Google Gemini via the Vercel AI SDK — `gemini-3.8-flash` for lessons, `gemini-3.8-flash-lite-tts` (female voice "Kore") for narration. Uses the same `GEMINI_API_KEY` as Examnix.
+- **AI (fastest first):** Groq `openai/gpt-oss-120b` (free tier, ~10–20 s per lesson) writes text lessons and chat replies; Google Gemini `gemini-3.8-flash` → `gemini-3.5-flash` is the automatic fallback and handles photo/PDF attachments. Narration is Gemini `gemini-3.8-flash-lite-tts` (female voice "Kore"). Gemini uses the same `GEMINI_API_KEY` as Examnix.
 - **Lifetime access:** anyone signed into Examnix (student portal, teacher or institute account) gets unlimited lessons, follow-ups, voice and video downloads. Guests get a small free allowance per day.
 - **Deep link:** `/priza?topic=<text>` starts a lesson straight away (used by "Explain with Priza" on the Examnix results page).
 
@@ -30,11 +30,12 @@ Inside `priza/`: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build
 
 | Variable | Purpose |
 | --- | --- |
-| `GEMINI_API_KEY` | Google Gemini API key (same as Examnix). Empty = sample mode. |
+| `GROQ_API_KEY` | Free key from https://console.groq.com/keys. Makes lessons several times faster. Empty = Gemini writes everything. |
+| `GEMINI_API_KEY` | Google Gemini API key (same as Examnix): voice, attachments and fallback. With neither key = sample mode. |
 | `EXAMNIX_ORIGIN` | Examnix site origin, used to check sign-in for lifetime access. **Required in production.** Dev default `http://localhost:5173`. |
 | `USAGE_SECRET` | Long random string that signs the guest usage cookie. |
 | `FREE_PROMPTS` / `FREE_PER_IP_DAY` | Guest prompts per day per browser / per network (default 3 in `.env.example`). |
-| `LESSON_MODEL`, `LESSON_REASONING`, `TTS_MODEL`, `TTS_VOICE` | Optional model / voice overrides. |
+| `GROQ_LESSON_MODEL`, `GROQ_REASONING`, `LESSON_MODEL`, `LESSON_FALLBACK_MODEL`, `LESSON_REASONING`, `TTS_MODEL`, `TTS_VOICE` | Optional model / voice overrides. |
 | `MOCK_AI=1` | Force sample mode. |
 
 ## How lifetime access works
@@ -47,7 +48,7 @@ limit is skipped (a short burst rate limit still applies). Answers are cached fo
 ## Deploy (Vercel)
 
 1. Create a second Vercel project from this repo with **Root Directory `priza`**.
-2. Set `GEMINI_API_KEY`, `EXAMNIX_ORIGIN` (your Examnix domain) and `USAGE_SECRET`.
+2. Set `GROQ_API_KEY`, `GEMINI_API_KEY`, `EXAMNIX_ORIGIN` (your Examnix domain) and `USAGE_SECRET`.
 3. In the Examnix root `vercel.json`, replace `REPLACE-WITH-PRIZA-PROJECT` in the `/priza` rewrites with that project's domain.
 
 ## License

@@ -1,6 +1,6 @@
 import { generateSpeech } from "ai"
 import { z } from "zod"
-import { TTS_VOICE, clientIp, isLive } from "@/lib/server/config"
+import { TTS_VOICE, clientIp, voiceLive } from "@/lib/server/config"
 import { examnixMember } from "@/lib/server/examnix-auth"
 import { speechModel } from "@/lib/server/models"
 import { GLOBAL_DAILY_TTS, TTS_PER_IP_DAY, isSecure, readUsage, ttsAllowance, usageCookie } from "@/lib/server/quota"
@@ -13,7 +13,7 @@ const bodySchema = z.object({ text: z.string().trim().min(1).max(1200) })
 
 /** Narration audio for one lesson segment (mp3). */
 export async function POST(req: Request) {
-  if (!isLive()) {
+  if (!voiceLive()) {
     // The client falls back to the browser's built-in speech voice.
     return Response.json({ error: "Voice generation is unavailable in sample mode." }, { status: 503 })
   }

@@ -11,16 +11,33 @@ export const LESSON_FALLBACK_MODEL = process.env.LESSON_FALLBACK_MODEL || "gemin
 const EFFORTS = ["none", "minimal", "low", "medium", "high"] as const
 const effort = process.env.LESSON_REASONING as (typeof EFFORTS)[number] | undefined
 export const LESSON_REASONING: (typeof EFFORTS)[number] = effort && EFFORTS.includes(effort) ? effort : "none"
+/**
+ * Groq (free tier, very fast) writes text-only lessons first; Gemini is the backup and handles
+ * photo/PDF attachments (gpt-oss has no image input). Set GROQ_API_KEY to enable.
+ */
+export const GROQ_LESSON_MODEL = process.env.GROQ_LESSON_MODEL || "openai/gpt-oss-120b"
+const GROQ_EFFORTS = ["none", "default", "low", "medium", "high"] as const
+const groqEffort = process.env.GROQ_REASONING as (typeof GROQ_EFFORTS)[number] | undefined
+export const GROQ_REASONING: (typeof GROQ_EFFORTS)[number] = groqEffort && GROQ_EFFORTS.includes(groqEffort) ? groqEffort : "low"
+export const hasGroq = () => Boolean(process.env.GROQ_API_KEY)
+export const hasGemini = () => Boolean(process.env.GEMINI_API_KEY)
+
 /** Gemini speech model used for Priza's narration. */
 export const TTS_MODEL = process.env.TTS_MODEL || "gemini-3.8-flash-lite-tts"
 /** Priza's voice: "Kore" is a warm female Gemini voice. */
 export const TTS_VOICE: string = process.env.TTS_VOICE || "Kore"
 
-/** Live AI is on when a Gemini key is configured. MOCK_AI=1 forces the sample mode. */
+/** Live AI is on when Gemini or Groq is configured. MOCK_AI=1 forces the sample mode. */
 export function isLive() {
   if (process.env.MOCK_AI === "1") return false
-  return Boolean(process.env.GEMINI_API_KEY)
+  return hasGemini() || hasGroq()
 }
+
+/** Voice needs Gemini (Groq has no matching voice); without it the browser voice is used. */
+export const voiceLive = () => process.env.MOCK_AI !== "1" && hasGemini()
+
+/** The model that normally writes text lessons, for status / headers. */
+export const primaryLessonModel = () => (hasGroq() ? GROQ_LESSON_MODEL : LESSON_MODEL)
 
 export function clientIp(req: Request) {
   return (

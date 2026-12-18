@@ -1,5 +1,5 @@
 import { connection } from "next/server"
-import { LESSON_MODEL, TTS_MODEL, clientIp, isLive } from "@/lib/server/config"
+import { TTS_MODEL, clientIp, isLive, primaryLessonModel, voiceLive } from "@/lib/server/config"
 import { FREE_PER_IP_DAY, GLOBAL_DAILY_PROMPTS, FREE_PROMPTS, promptsUsed, readUsage } from "@/lib/server/quota"
 import { examnixMember } from "@/lib/server/examnix-auth"
 import { hashIp, peek, sharedStoreConfigured, today } from "@/lib/server/store"
@@ -20,8 +20,8 @@ export async function GET(req: Request) {
   }
   return Response.json({
     mode: live ? "live" : "sample",
-    model: live ? LESSON_MODEL : null,
-    voice: live ? TTS_MODEL : null,
+    model: live ? primaryLessonModel() : null,
+    voice: voiceLive() ? TTS_MODEL : null,
     quota,
     // Signed into Examnix: lifetime, unlimited access (no quota applies).
     unlimited: !!member,
