@@ -49,7 +49,7 @@ limit is skipped (a short burst rate limit still applies). Answers are cached fo
 
 1. Create a second Vercel project from this repo with **Root Directory `priza`**.
 2. Set `GROQ_API_KEY`, `GEMINI_API_KEY`, `EXAMNIX_ORIGIN` (your Examnix domain) and `USAGE_SECRET`.
-3. In the Examnix root `vercel.json`, replace `REPLACE-WITH-PRIZA-PROJECT` in the `/priza` rewrites with that project's domain.
+3. The Examnix root `vercel.json` rewrites `/priza` to that project (currently `https://examnix-priza.vercel.app`); update it if the domain changes.
 
 ## License
 
