@@ -1,4 +1,5 @@
 import { Output, streamText } from "ai"
+import { z } from "zod"
 import { clipSchema, lessonRequestSchema } from "@/lib/schema"
 import {
   followupSystemPrompt,
@@ -15,6 +16,12 @@ import { rateLimit } from "@/lib/server/rate-limit"
 import { SAMPLE_FOLLOWUP, SAMPLE_LESSON } from "@/lib/server/sample"
 
 export const maxDuration = 120
+
+/** Groq streams only without a response_format, so the lesson JSON shape goes in the prompt instead. */
+const JSON_IN_PROMPT = `
+
+OUTPUT FORMAT: reply with ONLY one JSON object (no markdown, no code fences, no text before or after it) that matches this JSON Schema:
+${JSON.stringify(z.toJSONSchema(clipSchema))}`
 
 /** Separator the client uses to detect a mid-stream failure. */
 const ERROR_MARK = "\u0000ERROR:"
@@ -88,7 +95,7 @@ export async function POST(req: Request) {
     model: link.model,
     ...(link.reasoning ? { reasoning: link.reasoning } : {}),
     ...(link.providerOptions ? { providerOptions: link.providerOptions } : {}),
-    system: isLesson ? lessonSystemPrompt(body.level) : followupSystemPrompt(body.level),
+    system: (isLesson ? lessonSystemPrompt(body.level) : followupSystemPrompt(body.level)) + (link.jsonMode === "prompt" ? JSON_IN_PROMPT : ""),
     ...(media.length
       ? {
           messages: [
@@ -106,7 +113,7 @@ export async function POST(req: Request) {
           ],
         }
       : { prompt: userText }),
-    output: Output.object({ schema: clipSchema }),
+    ...(link.jsonMode === "schema" ? { output: Output.object({ schema: clipSchema }) } : {}),
     maxOutputTokens: 14000,
     abortSignal: req.signal,
     maxRetries: 1,
@@ -123,11 +130,21 @@ export async function POST(req: Request) {
         if (!chain.length) throw new Error("No AI provider configured")
         for (let i = 0; i < chain.length; i++) {
           let sent = false
+          let inJson = chain[i].jsonMode === "schema" // prompt mode: skip any text before the first "{"
           try {
             for await (const part of generate(chain[i]).fullStream) {
               if (part.type === "text-delta") {
+                let text = part.text
+                if (!inJson) {
+                  const at = text.indexOf("{")
+                  if (at < 0) continue
+                  inJson = true
+                  text = text.slice(at)
+                }
+                if (chain[i].jsonMode === "prompt") text = text.replace(/`/g, "")
+                if (!text) continue
                 sent = true
-                controller.enqueue(encoder.encode(part.text))
+                controller.enqueue(encoder.encode(text))
               } else if (part.type === "error") throw part.error
             }
             console.info(`[lesson] written by ${chain[i].id} in ${((Date.now() - started) / 1000).toFixed(1)}s`)

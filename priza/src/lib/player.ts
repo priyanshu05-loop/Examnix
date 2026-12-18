@@ -7,6 +7,21 @@ import { AiVoice, BrowserVoice, VoiceUnavailableError, type VoiceEngine } from "
 export type PlayerStatus = "idle" | "playing" | "paused" | "buffering" | "ended"
 export type VoiceKind = "ai" | "browser"
 
+const VOICE_KEY = "priza:voice"
+function savedVoice(): VoiceKind {
+  try {
+    return localStorage.getItem(VOICE_KEY) === "ai" ? "ai" : "browser"
+  } catch {
+    return "browser"
+  }
+}
+/** Remember the learner's own voice choice (not automatic fallbacks). */
+export function saveVoiceChoice(kind: VoiceKind) {
+  try {
+    localStorage.setItem(VOICE_KEY, kind)
+  } catch {}
+}
+
 export type PlayerSnapshot = {
   clipId: string | null
   status: PlayerStatus
@@ -42,7 +57,8 @@ export class Player {
   private time = 0
   private seg = 0
   private rate = 1
-  private voiceKind: VoiceKind = "ai"
+  /** Free Indian browser voice by default (instant, unlimited); "ai" is the optional Gemini HD voice. */
+  private voiceKind: VoiceKind = savedVoice()
   private ai = new AiVoice()
   private browser = new BrowserVoice()
   private token = 0

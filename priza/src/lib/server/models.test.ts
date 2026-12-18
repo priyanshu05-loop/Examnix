@@ -10,7 +10,8 @@ describe("lessonModelChain (fastest model first)", () => {
     vi.stubEnv("GEMINI_API_KEY", "g_test")
     const chain = (await load())()
     expect(chain.map((l) => l.id)).toEqual(["openai/gpt-oss-120b", "gemini-3.8-flash", "gemini-3.5-flash"])
-    expect(chain[0].providerOptions?.groq).toMatchObject({ strictJsonSchema: false, reasoningFormat: "hidden" })
+    expect(chain[0].providerOptions?.groq).toMatchObject({ reasoningFormat: "hidden" })
+    expect(chain[0].jsonMode).toBe("prompt")
     expect(chain[0].reasoning).toBeUndefined() // gpt-oss reasons via providerOptions, not the Gemini setting
   })
 

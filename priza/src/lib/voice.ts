@@ -148,16 +148,37 @@ function measure(url: string) {
   }).then((d) => d || 5)
 }
 
-/** Picks the most natural-sounding English voice the browser offers. */
-function pickVoice() {
-  const voices = typeof speechSynthesis !== "undefined" ? speechSynthesis.getVoices() : []
-  const en = voices.filter((v) => v.lang?.toLowerCase().startsWith("en"))
-  const prefs = [/natural/i, /google us english/i, /samantha/i, /aria/i, /jenny/i, /google uk english female/i, /daniel/i]
-  for (const re of prefs) {
-    const v = en.find((x) => re.test(x.name))
-    if (v) return v
-  }
-  return en.find((v) => v.default) ?? en[0] ?? null
+/**
+ * Priza's free voice: the best Indian female voice the browser offers (Edge's neural
+ * "Microsoft Neerja (Natural)" is excellent), then any Indian English / Hindi voice,
+ * then a natural English voice.
+ */
+export function pickVoice(voices: SpeechSynthesisVoice[] = typeof speechSynthesis !== "undefined" ? speechSynthesis.getVoices() : []) {
+  const lang = (v: SpeechSynthesisVoice) => (v.lang || "").toLowerCase().replace("_", "-")
+  const enIN = voices.filter((v) => lang(v) === "en-in")
+  const hiIN = voices.filter((v) => lang(v) === "hi-in")
+  const en = voices.filter((v) => lang(v).startsWith("en"))
+  const pick = (list: SpeechSynthesisVoice[], re: RegExp) => list.find((v) => re.test(v.name))
+  return (
+    pick(enIN, /neerja.*natural|natural.*neerja/i) ??
+    pick(enIN, /natural|online/i) ??
+    pick(enIN, /neerja|heera|female|google/i) ??
+    enIN[0] ??
+    pick(hiIN, /swara.*natural|natural.*swara/i) ??
+    pick(hiIN, /google|swara|kalpana/i) ??
+    hiIN[0] ??
+    pick(en, /natural/i) ??
+    pick(en, /google uk english female|samantha|aria|jenny/i) ??
+    en.find((v) => v.default) ??
+    en[0] ??
+    null
+  )
+}
+
+// Browsers load their voice list asynchronously; touching it early makes it ready by the first lesson.
+if (typeof speechSynthesis !== "undefined") {
+  speechSynthesis.getVoices()
+  speechSynthesis.addEventListener?.("voiceschanged", () => speechSynthesis.getVoices())
 }
 
 export class BrowserVoice implements VoiceEngine {
@@ -207,7 +228,10 @@ export class BrowserVoice implements VoiceEngine {
     if (tok !== this.token) return
     sentences.forEach((s, i) => {
       const u = new SpeechSynthesisUtterance(s)
-      if (voice) u.voice = voice
+      if (voice) {
+        u.voice = voice
+        u.lang = voice.lang
+      }
       u.rate = rate
       const offsetChars = base
       u.onboundary = (e) => {

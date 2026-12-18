@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import type { Player, PlayerSnapshot } from "@/lib/player"
+import { saveVoiceChoice, type Player, type PlayerSnapshot, type VoiceKind } from "@/lib/player"
 import { clamp, formatTime } from "@/lib/timeline"
 import { IconButton } from "./icon-button"
 
@@ -123,16 +123,19 @@ export function PlayerControls({ player, snap, captions, onCaptions, generating 
             <DropdownMenuContent align="end" side="top" className="w-60">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Narration voice</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={snap.voice} onValueChange={(v) => player.setVoice(v as "ai" | "browser")}>
+                <DropdownMenuRadioGroup value={snap.voice} onValueChange={(v) => {
+                  saveVoiceChoice(v as VoiceKind)
+                  player.setVoice(v as VoiceKind)
+                }}>
+                  <DropdownMenuRadioItem value="browser" className="flex-col items-start gap-0">
+                    <span>Indian voice</span>
+                    <span className="text-xs text-muted-foreground">Free, instant, unlimited (best in Edge)</span>
+                  </DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="ai" className="flex-col items-start gap-0">
                     <span className="flex items-center gap-1.5">
-                      <AudioLinesIcon className="size-3.5" /> AI voice
+                      <AudioLinesIcon className="size-3.5" /> HD voice
                     </span>
-                    <span className="text-xs text-muted-foreground">Natural, from the AI model</span>
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="browser" className="flex-col items-start gap-0">
-                    <span>Browser voice</span>
-                    <span className="text-xs text-muted-foreground">Built in, free, works offline</span>
+                    <span className="text-xs text-muted-foreground">Gemini AI voice, limited free uses per day</span>
                   </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuGroup>

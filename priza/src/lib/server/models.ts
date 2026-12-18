@@ -21,7 +21,8 @@ export const speechModel = () => gemini().speech(TTS_MODEL)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- provider options differ per provider
 type ProviderOptions = Record<string, Record<string, any>>
 type Reasoning = "none" | "minimal" | "low" | "medium" | "high"
-export type ChainLink = { id: string; model: LanguageModel; providerOptions?: ProviderOptions; reasoning?: Reasoning }
+/** "schema": provider JSON mode. "prompt": JSON asked for in the prompt, because Groq does not stream with a response_format. */
+export type ChainLink = { id: string; model: LanguageModel; providerOptions?: ProviderOptions; reasoning?: Reasoning; jsonMode: "schema" | "prompt" }
 
 /**
  * Models to try for a lesson or chat reply, fastest first. Each is tried in turn when the previous
@@ -36,12 +37,13 @@ export function lessonModelChain({ hasMedia = false, reasoning = LESSON_REASONIN
       id: GROQ_LESSON_MODEL,
       model: groq()(GROQ_LESSON_MODEL),
       // clipSchema has optional fields, which strict JSON-schema mode rejects; keep the reasoning text out of the stream.
-      providerOptions: { groq: { reasoningEffort: GROQ_REASONING, reasoningFormat: "hidden", strictJsonSchema: false } },
+      providerOptions: { groq: { reasoningEffort: GROQ_REASONING, reasoningFormat: "hidden" } },
+      jsonMode: "prompt",
     })
   }
   if (hasGemini()) {
-    chain.push({ id: LESSON_MODEL, model: gemini()(LESSON_MODEL), reasoning })
-    if (LESSON_FALLBACK_MODEL !== LESSON_MODEL) chain.push({ id: LESSON_FALLBACK_MODEL, model: gemini()(LESSON_FALLBACK_MODEL), reasoning })
+    chain.push({ id: LESSON_MODEL, model: gemini()(LESSON_MODEL), reasoning, jsonMode: "schema" })
+    if (LESSON_FALLBACK_MODEL !== LESSON_MODEL) chain.push({ id: LESSON_FALLBACK_MODEL, model: gemini()(LESSON_FALLBACK_MODEL), reasoning, jsonMode: "schema" })
   }
   return chain
 }
