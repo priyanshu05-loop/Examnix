@@ -16,9 +16,10 @@ export const LESSON_REASONING: (typeof EFFORTS)[number] = effort && EFFORTS.incl
  * photo/PDF attachments (gpt-oss has no image input). Set GROQ_API_KEY to enable.
  */
 export const GROQ_LESSON_MODEL = process.env.GROQ_LESSON_MODEL || "openai/gpt-oss-120b"
+/** "medium": full-length lessons in ~20 s. "low" is ~5 s but writes lessons shorter than the prompt asks for. */
 const GROQ_EFFORTS = ["none", "default", "low", "medium", "high"] as const
 const groqEffort = process.env.GROQ_REASONING as (typeof GROQ_EFFORTS)[number] | undefined
-export const GROQ_REASONING: (typeof GROQ_EFFORTS)[number] = groqEffort && GROQ_EFFORTS.includes(groqEffort) ? groqEffort : "low"
+export const GROQ_REASONING: (typeof GROQ_EFFORTS)[number] = groqEffort && GROQ_EFFORTS.includes(groqEffort) ? groqEffort : "medium"
 export const hasGroq = () => Boolean(process.env.GROQ_API_KEY)
 export const hasGemini = () => Boolean(process.env.GEMINI_API_KEY)
 
