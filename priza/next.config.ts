@@ -15,6 +15,8 @@ const siteUrl = (
 const nextConfig: NextConfig = {
   // Priza lives inside the Examnix site at /priza (Examnix proxies/rewrites that path here).
   basePath: BASE_PATH,
+  // Hide the floating Next.js dev badge (dev only; compile/runtime errors still show).
+  devIndicators: false,
   env: { NEXT_PUBLIC_SITE_URL: siteUrl, NEXT_PUBLIC_BASE_PATH: BASE_PATH },
   /* config options here */
   cacheComponents: true,
