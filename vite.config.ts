@@ -183,7 +183,25 @@ export default defineConfig({
   server: {
     // Priza AI tutor (Next.js, priza/) runs on :3001 under basePath /priza.
     proxy: {
-      '/priza': { target: process.env.PRIZA_DEV_ORIGIN || 'http://localhost:3001', changeOrigin: false, ws: true },
+      '/priza': {
+        target: process.env.PRIZA_DEV_ORIGIN || 'http://localhost:3001',
+        changeOrigin: false,
+        ws: true,
+        // Priza not running: explain how to start it instead of a bare 502.
+        configure(proxy) {
+          proxy.on('error', (_err, _req, res) => {
+            if (!('writeHead' in res) || res.headersSent) return
+            res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '5' })
+            res.end(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Priza is starting…</title>
+<body style="font-family:system-ui;max-width:560px;margin:15vh auto;padding:0 20px;color:#1B1E3C">
+<h1 style="color:#3D5BD9">Priza isn't running yet</h1>
+<p>The Priza AI tutor runs as its own server on port 3001. Start it from the <code>Examnix</code> folder:</p>
+<pre style="background:#F1F3FA;padding:12px;border-radius:8px">pnpm dev        # starts Examnix + Priza together
+pnpm dev:priza  # or just Priza, if Examnix is already running</pre>
+<p style="color:#666">This page refreshes every 5 seconds.</p></body>`)
+          })
+        },
+      },
     },
   },
   resolve: {
