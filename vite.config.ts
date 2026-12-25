@@ -173,8 +173,8 @@ export default defineConfig({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,woff,woff2,webp,svg}'],
-      // /priza is the separate Priza (Next.js) app: never answer it with this SPA's index.html.
-      navigateFallbackDenylist: [/^\/examnix-compressor(?:\/|$|\?)/, /^\/priza(?:\/|$|\?)/],
+      // /priza and /boarddeck are separate apps: never answer them with this SPA's index.html.
+      navigateFallbackDenylist: [/^\/examnix-compressor(?:\/|$|\?)/, /^\/priza(?:\/|$|\?)/, /^\/boarddeck(?:\/|$|\?)/],
       runtimeCaching: [
         { urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i, handler: 'CacheFirst', options: { cacheName: 'cdn-cache', expiration: { maxEntries: 30, maxAgeSeconds: 60*60*24*30 } } }
       ]
@@ -182,7 +182,26 @@ export default defineConfig({
   }), vercelApiDev()],
   server: {
     // Priza AI tutor (Next.js, priza/) runs on :3001 under basePath /priza.
+    // Examnix-Boarddeck (static site, separate repo) runs on :8000 and is served at /boarddeck.
     proxy: {
+      '/boarddeck': {
+        target: process.env.BOARDDECK_DEV_ORIGIN || 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (p: string) => p.replace(/^\/boarddeck/, '') || '/',
+        configure(proxy) {
+          proxy.on('error', (_err, _req, res) => {
+            if (!('writeHead' in res) || res.headersSent) return
+            res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '5' })
+            res.end(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Boarddeck is starting…</title>
+<body style="font-family:system-ui;max-width:560px;margin:15vh auto;padding:0 20px;color:#1B1E3C">
+<h1 style="color:#3D5BD9">Boarddeck isn't running yet</h1>
+<p>Examnix-Boarddeck is served by its own static server on port 8000. Start it from the <code>Examnix</code> folder:</p>
+<pre style="background:#F1F3FA;padding:12px;border-radius:8px">pnpm dev            # starts Examnix, Priza and Boarddeck together
+pnpm dev:boarddeck  # or just Boarddeck</pre>
+<p style="color:#666">This page refreshes every 5 seconds.</p></body>`)
+          })
+        },
+      },
       '/priza': {
         target: process.env.PRIZA_DEV_ORIGIN || 'http://localhost:3001',
         changeOrigin: false,

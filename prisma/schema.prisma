@@ -308,3 +308,12 @@ model ExamAttempt {
   @@index([examId, studentProfileId, startedAt])
   @@index([studentName, rollNumber])
 }
+
+// Examnix-Boarddeck study progress (mastery, attempts, notes, mocks) for one signed-in
+// staff user ("user:<id>") or access-code student ("student:<profileId>").
+model BoardDeckProgress {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerKey  String   @unique
+  data      Json
+  updatedAt DateTime @updatedAt
+}

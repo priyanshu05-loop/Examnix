@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue"
+import { useRoute } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
 import { platformApiUrl } from "@/lib/platformApi"
+import { refreshSession, safeNextPath } from "@/lib/useSession"
+
+const route = useRoute()
+// Came from Boarddeck (or Priza) to sign in? Send the student straight back once signed in.
+function goToNext(): boolean {
+  const next = safeNextPath(route.query.next)
+  if (next) window.location.assign(next)
+  return !!next
+}
 
 type Student = {
   id: string
@@ -117,9 +127,13 @@ async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 async function loadCurrentStudent() {
   try {
+    // Quiet probe first: signed-out visitors get the code form without a 401 in the console.
+    const session = await apiJson<{ student: { id: string } | null }>("/session")
+    if (!session.student) return
     const result = await apiJson<{ student: Student }>("/student/me")
     student.value = result.student
     signedIn.value = true
+    if (goToNext()) return
     await loadDashboard()
   } catch (reason) {
     if (!(reason instanceof Error) || !reason.message.includes("access code")) {
@@ -140,6 +154,8 @@ async function verifyCode() {
     student.value = result.student
     signedIn.value = true
     accessCode.value = ""
+    void refreshSession()
+    if (goToNext()) return
     activeTab.value = "Dashboard"
     await loadDashboard()
   } catch (reason) {
@@ -317,6 +333,7 @@ async function logout() {
     selectedResult.value = null
     accessCode.value = ""
     activeTab.value = "Dashboard"
+    void refreshSession()
   }
 }
 
@@ -379,6 +396,14 @@ onMounted(loadCurrentStudent)
           </div>
           <span class="rounded-full bg-paper px-3 py-1.5 font-mono text-xs font-bold text-ink/55">{{ student.accessCodeMasked }}</span>
         </div>
+
+        <a href="/boarddeck" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pen/[0.07] p-4 ring-1 ring-pen/20 transition-colors hover:bg-pen/[0.12] sm:p-5">
+          <div class="min-w-0">
+            <p class="font-display text-lg font-bold">Boarddeck · PYQs, chapter drills &amp; mock papers</p>
+            <p class="text-sm text-ink/60">HSC, SSC, MHT CET and NEET past papers with solutions. Your progress is saved to your account.</p>
+          </div>
+          <span class="rounded-xl bg-pen px-4 py-2 text-sm font-bold text-white">Open Boarddeck →</span>
+        </a>
 
         <nav class="mt-5 hidden flex-wrap gap-2 rounded-2xl bg-white/75 p-2 ring-1 ring-ink/[0.06] sm:flex" aria-label="Student portal sections">
           <button v-for="tab in tabs" :key="tab" class="min-h-10 rounded-xl px-4 py-2 text-sm font-bold transition-colors" :class="activeTab === tab ? 'bg-pen text-white' : 'text-ink/60 hover:bg-paper hover:text-ink'" @click="selectTab(tab)">{{ tab }}</button>

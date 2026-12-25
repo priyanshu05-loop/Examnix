@@ -3,6 +3,7 @@ import { computed, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
 import { platformApiUrl } from "@/lib/platformApi"
+import { refreshSession, safeNextPath, staffHome } from "@/lib/useSession"
 
 const route = useRoute()
 const router = useRouter()
@@ -58,15 +59,17 @@ async function verifyCode() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ challengeId: challengeId.value, code: code.value, name: name.value }),
     })
-    const result = await readApiResponse<{ error?: string }>(response)
+    const result = await readApiResponse<{ error?: string; memberships?: { role: string }[] }>(response)
     if (!response.ok) throw new Error(result.error || "Could not verify the code.")
-    // Came from Priza ("sign in for lifetime access")? Go back there. Only /priza paths, never an outside URL.
-    const next = typeof route.query.next === "string" ? route.query.next : ""
-    if (/^\/priza(?:[/?#]|$)/.test(next)) {
+    // Came from Priza or Boarddeck? Go back there. Only those same-site paths, never an outside URL.
+    const next = safeNextPath(route.query.next)
+    if (next) {
       window.location.assign(next)
       return
     }
-    await router.replace("/institute")
+    void refreshSession()
+    // Each role lands on its own page: owners/admins → Institute, teachers → Teacher Portal.
+    await router.replace(staffHome(result.memberships))
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {

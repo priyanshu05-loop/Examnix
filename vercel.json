@@ -5,7 +5,9 @@
   "rewrites": [
     { "source": "/priza", "destination": "https://examnix-priza.vercel.app/priza" },
     { "source": "/priza/:path*", "destination": "https://examnix-priza.vercel.app/priza/:path*" },
-    { "source": "/((?!api/|examnix-compressor/|priza).*)", "destination": "/index.html" }
+    { "source": "/boarddeck", "destination": "https://examnix-boarddeck.vercel.app/" },
+    { "source": "/boarddeck/:path*", "destination": "https://examnix-boarddeck.vercel.app/:path*" },
+    { "source": "/((?!api/|examnix-compressor/|priza|boarddeck).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

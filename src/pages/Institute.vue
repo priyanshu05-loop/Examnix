@@ -4,6 +4,7 @@ import ExcelJS from "exceljs"
 import { useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
 import { platformApiUrl } from "@/lib/platformApi"
+import { refreshSession } from "@/lib/useSession"
 
 type Role = "OWNER" | "ADMIN" | "CONDUCTOR" | "VIEWER"
 type InstituteMembership = {
@@ -739,6 +740,7 @@ async function exportSubjectReport() {
 
 async function signOut() {
   await fetch(platformApiUrl("/api/platform/auth/logout"), { method: "POST", credentials: "same-origin" })
+  void refreshSession()
   await router.replace("/platform/sign-in")
 }
 
@@ -765,6 +767,7 @@ onMounted(loadSession)
             <option v-for="membership in session.memberships" :key="membership.institute.id" :value="membership.institute.id">{{ membership.institute.name }} · {{ membership.role }}</option>
           </select>
           <RouterLink v-if="selectedMembership?.role === 'CONDUCTOR'" to="/teacher" class="inline-flex min-h-[40px] items-center rounded-xl bg-pen px-4 py-2 text-sm font-bold text-white">Teacher Portal</RouterLink>
+          <a v-if="session?.memberships.length" href="/boarddeck" class="inline-flex min-h-[40px] items-center rounded-xl bg-pen/10 px-4 py-2 text-sm font-bold text-pen ring-1 ring-pen/25 hover:bg-pen/15" title="PYQs, mock papers and (for owners, admins and teachers) the question paper / DPP generator">Open Boarddeck</a>
           <button class="min-h-[40px] rounded-xl border-2 border-ink/12 px-4 py-2 text-sm font-bold text-ink/70 hover:border-ink/30" @click="signOut">Sign out</button>
         </div>
       </div>

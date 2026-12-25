@@ -20,6 +20,7 @@
             <a href="#how" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.how') }}</a>
             <a href="#features" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.features') }}</a>
             <a href="#faq" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.faq') }}</a>
+            <a v-if="session.signedIn.value" href="/boarddeck" class="hover:text-ink transition-colors">Boarddeck</a>
             <a href="/priza" class="inline-flex items-center gap-1.5 hover:text-ink transition-colors"><img src="/images/priza-avatar.svg" alt="" aria-hidden="true" class="h-6 w-6 rounded-full" />{{ t('nav.priza') }}</a>
             <RouterLink to="/about" class="hover:text-ink transition-colors">{{ t('nav.about') }}</RouterLink>
           </div>
@@ -33,10 +34,10 @@
             </a>
             <LangSwitch />
             <RouterLink
-              to="/platform/sign-in"
+              :to="myPortal ? myPortal.to : '/platform/sign-in'"
               class="nb-nav-cta group relative inline-flex items-center gap-2 rounded-xl bg-pen px-4 lg:px-5 py-2.5 text-[14px] lg:text-[15px] font-semibold text-white transition-transform hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap min-h-[40px]"
             >
-              Institute portal
+              {{ myPortal ? myPortal.label : 'Institute portal' }}
               <ArrowRight class="w-4 h-4 group-hover:translate-x-0.5 transition-transform shrink-0" />
             </RouterLink>
           </div>
@@ -400,6 +401,7 @@ import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin'
 import Lenis from 'lenis'
 import { ArrowRight, ArrowUp, Plus } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
+import { useSession, portalHome } from '@/lib/useSession'
 import CircularText from '@/components/CircularText.vue'
 import LangSwitch from '@/components/LangSwitch.vue'
 import ImageTrail from '@/components/ImageTrail.vue'
@@ -419,6 +421,8 @@ const trailImages = [
 ]
 
 const openFaq = ref(-1)
+const session = useSession()
+const myPortal = computed(() => (session.loaded.value ? portalHome() : null))
 const picked1 = ref('')
 const q1opts = [
   { k: 'A', t: 'Equal to its velocity' },

@@ -49,3 +49,4 @@ tmp.md
 temp/
 opencode.json
 .playwright-cli
+.env*

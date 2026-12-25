@@ -1,20 +1,35 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Info, ShieldCheck, ArrowRight, Menu, X, GraduationCap, Presentation, Building2, BarChart3, Sparkles } from 'lucide-vue-next'
+import { Info, ShieldCheck, ArrowRight, Menu, X, GraduationCap, Presentation, Building2, BarChart3, Sparkles, BookOpenCheck } from 'lucide-vue-next'
 import gsap from 'gsap'
 import { t } from '@/lib/i18n'
 import LangSwitch from '@/components/LangSwitch.vue'
 import FeedbackFab from '@/components/FeedbackFab.vue'
+import { useSession } from '@/lib/useSession'
 
-const links = [
-  { to: '/student/portal', label: () => 'Student Portal', icon: GraduationCap },
-  { to: '/teacher', label: () => 'Teacher Portal', icon: Presentation },
-  { to: '/institute', label: () => 'Institute', icon: Building2 },
-  { to: '/student/history', label: () => 'Student results', icon: BarChart3 },
-  { to: '/about', label: () => t('nav.about'), icon: Info },
-  { to: '/privacy', label: () => t('nav.privacy'), icon: ShieldCheck }
-]
+const session = useSession()
+const studentPortal = { to: '/student/portal', label: () => 'Student Portal', icon: GraduationCap }
+const teacherPortal = { to: '/teacher', label: () => 'Teacher Portal', icon: Presentation }
+const institute = { to: '/institute', label: () => 'Institute', icon: Building2 }
+const studentResults = { to: '/student/history', label: () => 'Student results', icon: BarChart3 }
+
+// Signed-in people only see the pages their role can use; visitors see every sign-in entry point.
+const links = computed(() => {
+  const own: typeof studentPortal[] = []
+  if (session.isStaffMember.value) {
+    if (session.isInstituteAdmin.value || !session.isTeacher.value) own.push(institute)
+    if (session.isTeacher.value) own.push(teacherPortal)
+    if (session.isInstituteAdmin.value || !session.isTeacher.value) own.push(studentResults)
+  }
+  if (session.isStudent.value) own.push(studentPortal)
+  const roleLinks = own.length ? own : [studentPortal, teacherPortal, institute]
+  return [
+    ...roleLinks,
+    { to: '/about', label: () => t('nav.about'), icon: Info },
+    { to: '/privacy', label: () => t('nav.privacy'), icon: ShieldCheck },
+  ]
+})
 
 const logoGlow = ref(false)
 const menuOpen = ref(false)
@@ -82,7 +97,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
         >
           <component :is="l.icon" class="w-4 h-4" /> {{ l.label() }}
         </RouterLink>
-        <!-- Priza is a separate app mounted at /priza, so a full page link rather than RouterLink -->
+        <!-- Boarddeck (/boarddeck) and Priza (/priza) are separate apps, so full page links rather than RouterLink -->
+        <a v-if="session.signedIn.value" href="/boarddeck" class="nav-link whitespace-nowrap px-3 py-1.5 text-[0.84rem] font-semibold text-ink/60 hover:text-ink rounded-lg transition-colors inline-flex items-center gap-1.5">
+          <BookOpenCheck class="w-4 h-4" /> Boarddeck
+        </a>
         <a href="/priza" class="nav-link whitespace-nowrap px-3 py-1.5 text-[0.84rem] font-semibold text-ink/60 hover:text-ink rounded-lg transition-colors inline-flex items-center gap-1.5">
           <Sparkles class="w-4 h-4" /> {{ t('nav.priza') }}
         </a>
@@ -128,6 +146,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKeyDown) })
           <span class="grid h-8 w-8 place-items-center rounded-lg bg-paper text-brand ring-1 ring-line"><component :is="l.icon" class="h-4 w-4" /></span>
           {{ l.label() }}
         </RouterLink>
+        <a v-if="session.signedIn.value" href="/boarddeck" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper hover:text-ink">
+          <span class="grid h-8 w-8 place-items-center rounded-lg bg-paper text-brand ring-1 ring-line"><BookOpenCheck class="h-4 w-4" /></span>
+          Boarddeck
+        </a>
         <a href="/priza" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink/75 hover:bg-paper hover:text-ink">
           <span class="grid h-8 w-8 place-items-center rounded-lg bg-paper text-brand ring-1 ring-line"><Sparkles class="h-4 w-4" /></span>
           {{ t('nav.priza') }}

@@ -6,12 +6,14 @@ import { dispatchExamRequest } from "./centralExams.js"
 import { buildInstituteReport } from "./reports.js"
 import { prisma } from "./db.js"
 import { dispatchStudentPortalRequest } from "./studentPortal.js"
+import { dispatchBoardDeckRequest } from "./boarddeck.js"
 import { dispatchTeacherMaterialBinaryUpload, dispatchTeacherMaterialsRequest } from "./teacherMaterials.js"
 import { isEmailConfigured, sendTransactionalEmail } from "./email.js"
 import {
   consumeChallenge,
   createChallenge,
   createSession,
+  currentStudent,
   currentUser,
   hashOpaqueToken,
   invalidateOlderChallenges,
@@ -313,6 +315,25 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       })
       return { status: 200, headers: { "Cache-Control": "no-store" }, json: { user, memberships } }
     }
+    if (path === "/session" && method === "GET") {
+      // Who is signed in on this browser (staff and/or access-code student). Always 200 so pages can probe it quietly.
+      const [user, student] = await Promise.all([currentUser(request.headers), currentStudent(request.headers)])
+      const memberships = user
+        ? await prisma.membership.findMany({
+          where: { userId: user.id, status: "ACTIVE" },
+          select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true } } },
+          orderBy: { createdAt: "asc" },
+        })
+        : []
+      return {
+        status: 200,
+        headers: { "Cache-Control": "no-store" },
+        json: {
+          staff: user ? { user, memberships } : null,
+          student: student ? { id: student.id, name: student.name, institute: student.institute } : null,
+        },
+      }
+    }
     if (path === "/institutes" && method === "GET") {
       const user = await requireUser(request.headers)
       const memberships = await prisma.membership.findMany({
@@ -396,6 +417,9 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
         body: report.file,
       }
     }
+
+    const boardDeckResult = await dispatchBoardDeckRequest(request, path, body)
+    if (boardDeckResult) return boardDeckResult
 
     const studentPortalResult = await dispatchStudentPortalRequest(request, path, body)
     if (studentPortalResult) return studentPortalResult

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
 import { platformApiUrl } from "@/lib/platformApi"
+import { refreshSession } from "@/lib/useSession"
 
 type TeacherMembership = {
   id: string
@@ -397,6 +398,7 @@ async function deleteNote(note: Note) {
 
 async function signOut() {
   await apiJson("/auth/logout", { method: "POST" })
+  void refreshSession()
   await router.replace("/platform/sign-in")
 }
 
@@ -412,7 +414,10 @@ onMounted(() => {
     <main class="mx-auto max-w-6xl px-4 sm:px-5">
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div><p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">ExamNix · Teacher Portal</p><h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Teach. Share. Support.</h1><p class="mt-2 text-sm text-ink/55">{{ activeMembership?.institute.name || "Your assigned classes and materials" }}<span v-if="teacherName"> · {{ teacherName }}</span></p></div>
-        <button v-if="activeMembership" class="min-h-10 rounded-xl border border-ink/15 bg-white px-4 py-2 text-sm font-bold text-ink/65" @click="signOut">Sign out</button>
+        <div v-if="activeMembership" class="flex flex-wrap items-center gap-2">
+          <a href="/boarddeck" class="inline-flex min-h-[40px] items-center rounded-xl bg-pen/10 px-4 py-2 text-sm font-bold text-pen ring-1 ring-pen/25 hover:bg-pen/15" title="PYQs, mock papers and the question paper / DPP generator">Boarddeck · Paper generator</a>
+          <button class="min-h-10 rounded-xl border border-ink/15 bg-white px-4 py-2 text-sm font-bold text-ink/65" @click="signOut">Sign out</button>
+        </div>
       </header>
 
       <p v-if="loading" class="mt-6 rounded-xl bg-white p-5 text-sm text-ink/55">Loading your teacher workspace…</p>
