@@ -1,0 +1,47 @@
+import { reactive } from "vue"
+import { platformApiUrl } from "@/lib/platformApi"
+import { instituteApi } from "./api"
+
+// The institute's own details (logo, address, phone). Examnix stays the main brand; these are
+// printed small under it. Cached per institute so print buttons can use them instantly.
+
+export type InstituteBrand = {
+  name: string
+  logoUrl: string | null
+  address: string | null
+  phone: string | null
+  email: string | null
+  gstin: string | null
+}
+
+const cache = reactive(new Map<string, InstituteBrand>())
+const pending = new Map<string, Promise<InstituteBrand | null>>()
+
+/** Absolute, same-origin URL for an image the server gave as /api/platform/... (works in print windows). */
+export function absoluteApiUrl(path: string | null): string | null {
+  if (!path) return null
+  return new URL(platformApiUrl(path), window.location.origin).toString()
+}
+
+export function cachedBrand(instituteId: string): InstituteBrand | null {
+  return cache.get(instituteId) ?? null
+}
+
+export function setBrand(instituteId: string, brand: InstituteBrand) {
+  cache.set(instituteId, brand)
+}
+
+export function loadBrand(instituteId: string, force = false): Promise<InstituteBrand | null> {
+  if (!instituteId) return Promise.resolve(null)
+  if (!force && cache.has(instituteId)) return Promise.resolve(cache.get(instituteId)!)
+  if (!force && pending.has(instituteId)) return pending.get(instituteId)!
+  const request = instituteApi<{ profile: InstituteBrand }>(instituteId, "/profile")
+    .then((result) => {
+      cache.set(instituteId, result.profile)
+      return result.profile
+    })
+    .catch(() => null)
+    .finally(() => pending.delete(instituteId))
+  pending.set(instituteId, request)
+  return request
+}

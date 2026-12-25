@@ -12,6 +12,7 @@ import {
   studentSessionCookie,
 } from "./platformAuth.js"
 import type { PlatformRequest } from "./platform.js"
+import { studentAttendanceSummary } from "./attendance.js"
 
 type JsonRecord = Record<string, unknown>
 type PortalResponse = {
@@ -430,6 +431,11 @@ export async function dispatchStudentPortalRequest(
   if (path === "/student/me" && method === "GET") {
     const student = await authenticatedStudent(request.headers)
     return { status: 200, headers: { "Cache-Control": "no-store" }, json: { student: publicStudent(student) } }
+  }
+
+  if (path === "/student/attendance" && method === "GET") {
+    const student = await authenticatedStudent(request.headers)
+    return { status: 200, headers: { "Cache-Control": "no-store" }, json: await studentAttendanceSummary(student.instituteId, student.id) }
   }
 
   if (path === "/student/dashboard" && method === "GET") {

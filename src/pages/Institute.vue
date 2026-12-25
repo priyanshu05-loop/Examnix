@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import ExcelJS from "exceljs"
 import { useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
+import PlanBilling from "@/components/institute/PlanBilling.vue"
+import InstituteTabs from "@/components/institute/InstituteTabs.vue"
+import StudentsPanel from "@/components/institute/StudentsPanel.vue"
+import TeachersPanel from "@/components/institute/TeachersPanel.vue"
+import AttendancePanel from "@/components/institute/AttendancePanel.vue"
+import FeesPanel from "@/components/institute/FeesPanel.vue"
+import QuestionBankPanel from "@/components/institute/QuestionBankPanel.vue"
+import InstituteProfileCard from "@/components/institute/InstituteProfileCard.vue"
+import { CalendarCheck, GraduationCap, House, IndianRupee, Library, Users } from "lucide-vue-next"
 import { platformApiUrl } from "@/lib/platformApi"
+import { BILLING_ENABLED } from "@/config/features"
 import { refreshSession } from "@/lib/useSession"
 
 type Role = "OWNER" | "ADMIN" | "CONDUCTOR" | "VIEWER"
@@ -172,14 +182,13 @@ const inviteEmail = ref("")
 const inviteRole = ref<"CONDUCTOR" | "VIEWER" | "ADMIN">("CONDUCTOR")
 const inviteBusy = ref(false)
 const inviteMessage = ref("")
-const studentForm = ref({ name: "", standard: "", rollNumber: "", batch: "", academicYear: "", subjects: "", email: "", externalId: "" })
-const studentBusy = ref(false)
 const newStudentCode = ref("")
 const newStudentCodeMessage = ref("Student code (copy and give to student):")
 const newStudentCodeStudentId = ref("")
 const studentActionBusyId = ref("")
 const teacherAssignmentForm = ref({ teacherId: "", standard: "", subject: "", batch: "" })
 const exportBusy = ref(false)
+const planBilling = ref<InstanceType<typeof PlanBilling> | null>(null)
 const fixedSubjects = [
   { label: "All Exams", value: "all" },
   { label: "Physics", value: "__category__:physics" },
@@ -211,6 +220,67 @@ const selectedMembership = computed(() => session.value?.memberships.find((membe
 const canManageTeam = computed(() => selectedMembership.value?.role === "OWNER" || selectedMembership.value?.role === "ADMIN")
 const canManageStudents = canManageTeam
 const canPublish = computed(() => ["OWNER", "ADMIN", "CONDUCTOR"].includes(selectedMembership.value?.role || ""))
+const workspaceTabs = [
+  { id: "home", label: "Home", icon: House },
+  { id: "students", label: "Students", icon: Users },
+  { id: "attendance", label: "Attendance", icon: CalendarCheck },
+  { id: "fees", label: "Fees", icon: IndianRupee },
+  { id: "bank", label: "Question bank", short: "Q bank", icon: Library },
+  { id: "teachers", label: "Teachers", icon: GraduationCap },
+]
+const activeTab = ref("home")
+const attendancePanel = ref<InstanceType<typeof AttendancePanel> | null>(null)
+type TodayAttendance = { sheets: number; present: number; absent: number }
+const todayAttendance = ref<TodayAttendance | null>(null)
+const studentAttendance = ref<{ overall: { percent: number | null; lectures: number; absent: number } } | null>(null)
+type FeeSummary = { collected: number; pending: number; overdueCount: number; students: number }
+const feeSummary = ref<FeeSummary | null>(null)
+const studentFeeBalance = ref<{ balance: number; status: string } | null>(null)
+async function loadFeeSummary() {
+  feeSummary.value = null
+  if (!canManageTeam.value || !selectedInstituteId.value) return
+  try {
+    feeSummary.value = await apiJson<FeeSummary>(instituteUrl("/fees/summary"))
+  } catch {
+    // The card simply stays hidden if fees can't be loaded.
+  }
+}
+function changeTab(tab: string) {
+  if (activeTab.value === "attendance" && attendancePanel.value?.hasUnsavedChanges() &&
+    !window.confirm("You have unsaved attendance. Leave without saving?")) return
+  activeTab.value = tab
+}
+async function loadTodayAttendance() {
+  todayAttendance.value = null
+  if (!canManageTeam.value || !selectedInstituteId.value) return
+  try {
+    const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const result = await apiJson<{ sessions: { presentCount: number; lateCount: number; absentCount: number }[] }>(
+      instituteUrl(`/attendance/sessions?from=${today}&to=${today}`),
+    )
+    todayAttendance.value = {
+      sheets: result.sessions.length,
+      present: result.sessions.reduce((sum, item) => sum + item.presentCount + item.lateCount, 0),
+      absent: result.sessions.reduce((sum, item) => sum + item.absentCount, 0),
+    }
+  } catch {
+    // The card simply stays hidden if attendance can't be loaded.
+  }
+}
+watch(canManageTeam, (canManage) => { if (!canManage) activeTab.value = "home" })
+watch(activeTab, (tab) => {
+  window.scrollTo({ top: 0, behavior: "smooth" })
+  // People may have changed in another tab: refresh the lists Home shows.
+  if (tab === "home" && selectedInstituteId.value) {
+    void loadStudents()
+    if (canManageTeam.value) {
+      void loadTodayAttendance()
+      void loadFeeSummary()
+      void loadMembers()
+      void loadTeacherAssignments()
+    }
+  }
+})
 const activeTeachers = computed(() => members.value.filter((member) => member.role === "CONDUCTOR" && member.status === "ACTIVE"))
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -366,6 +436,8 @@ async function refreshInstitute() {
     loadLeaderboard(),
     loadTeacherAssignments(),
     loadInstituteMaterials(),
+    loadTodayAttendance(),
+    loadFeeSummary(),
   ])
 }
 
@@ -398,11 +470,21 @@ async function selectExam(exam: ExamSummary) {
 async function selectStudent(student: StudentSummary) {
   selectedExam.value = null
   selectedStudent.value = null
+  studentAttendance.value = null
+  studentFeeBalance.value = null
   loadingDetails.value = true
   error.value = ""
   try {
     const result = await apiJson<{ student: StudentHistory }>(instituteUrl(`/students/${encodeURIComponent(student.id)}`))
     selectedStudent.value = result.student
+    apiJson<typeof studentAttendance.value>(instituteUrl(`/attendance/students/${encodeURIComponent(student.id)}`))
+      .then((summary) => { if (selectedStudent.value?.id === student.id) studentAttendance.value = summary })
+      .catch(() => { /* attendance is optional here */ })
+    if (canManageTeam.value) {
+      apiJson<{ total: { balance: number; status: string }; fees: unknown[] }>(instituteUrl(`/fees/students/${encodeURIComponent(student.id)}`))
+        .then((ledger) => { if (selectedStudent.value?.id === student.id && ledger.fees.length) studentFeeBalance.value = ledger.total })
+        .catch(() => { /* fees are optional here */ })
+    }
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
@@ -442,29 +524,6 @@ async function updateMember(member: MemberSummary, changes: { role?: Role; statu
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
     await loadMembers()
-  }
-}
-
-async function createStudent() {
-  studentBusy.value = true
-  error.value = ""
-  newStudentCode.value = ""
-  try {
-    const result = await apiJson<{ student: StudentSummary; accessCode: string }>(instituteUrl("/students"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(studentForm.value),
-    })
-    newStudentCode.value = result.accessCode
-    newStudentCodeMessage.value = "Student code (copy and give to student):"
-    newStudentCodeStudentId.value = result.student.id
-    queueStudentCode(result.student.id, result.student.name, result.student.standard, result.student.rollNumber || "", result.student.batch || "", result.accessCode, result.student.accessCodeExpiresAt || "")
-    studentForm.value = { name: "", standard: "", rollNumber: "", batch: "", academicYear: "", subjects: "", email: "", externalId: "" }
-    await loadStudents()
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    studentBusy.value = false
   }
 }
 
@@ -752,7 +811,7 @@ onMounted(loadSession)
 </script>
 
 <template>
-  <div class="paper-page min-h-screen pb-16 pt-28 text-ink">
+  <div class="paper-page min-h-screen pt-28 text-ink" :class="canManageTeam ? 'pb-28 sm:pb-16' : 'pb-16'">
     <AppNav />
     <main class="mx-auto max-w-6xl px-5">
       <div class="flex flex-wrap items-start justify-between gap-4">
@@ -775,11 +834,50 @@ onMounted(loadSession)
       <p v-if="loading" class="mt-8 rounded-xl bg-white p-5 text-ink/60">Loading your institute data…</p>
       <p v-else-if="error" class="mt-6 rounded-xl border border-redmargin/30 bg-white p-4 text-sm text-redmargin" role="alert">{{ error }}</p>
       <template v-else-if="session && selectedInstituteId">
+        <InstituteTabs v-if="canManageTeam" :model-value="activeTab" :tabs="workspaceTabs" @update:model-value="changeTab" />
+        <AttendancePanel v-if="canManageTeam && activeTab === 'attendance'" ref="attendancePanel" :institute-id="selectedInstituteId" :institute-name="selectedMembership?.institute.name || ''" />
+        <StudentsPanel v-if="canManageTeam && activeTab === 'students'" :institute-id="selectedInstituteId" :institute-name="selectedMembership?.institute.name || ''" @changed="planBilling?.reload()" />
+        <FeesPanel v-if="canManageTeam && activeTab === 'fees'" :institute-id="selectedInstituteId" :institute-name="selectedMembership?.institute.name || ''" :is-owner="selectedMembership?.role === 'OWNER'" />
+        <QuestionBankPanel v-if="canManageTeam && activeTab === 'bank'" :institute-id="selectedInstituteId" :can-delete="canManageTeam" />
+        <TeachersPanel v-if="canManageTeam && activeTab === 'teachers'" :institute-id="selectedInstituteId" :institute-name="selectedMembership?.institute.name || ''" />
+        <template v-if="activeTab === 'home'">
         <section class="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <article class="rounded-xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Loaded historical exams</p><p class="mt-1 font-display text-3xl font-bold">{{ exams.length }}</p></article>
           <article class="rounded-xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Student profiles</p><p class="mt-1 font-display text-3xl font-bold">{{ students.length }}</p></article>
           <article class="col-span-2 rounded-xl bg-white p-4 ring-1 ring-ink/[0.07] sm:col-span-1"><p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Your institute role</p><p class="mt-2 font-display text-xl font-bold">{{ selectedMembership?.role }}</p></article>
         </section>
+
+        <button
+          v-if="todayAttendance"
+          class="mt-6 flex w-full items-center gap-4 rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-ink/[0.07] hover:ring-pen/40"
+          @click="changeTab('attendance')"
+        >
+          <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-hlgreen/50"><CalendarCheck class="h-6 w-6" aria-hidden="true" /></span>
+          <span class="min-w-0 flex-1">
+            <span class="block font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">Today's attendance</span>
+            <span v-if="todayAttendance.sheets" class="block font-bold">{{ todayAttendance.sheets }} lecture{{ todayAttendance.sheets === 1 ? "" : "s" }} marked · {{ todayAttendance.present }} present · <span :class="todayAttendance.absent ? 'text-redmargin' : ''">{{ todayAttendance.absent }} absent</span></span>
+            <span v-else class="block font-bold">Nothing marked yet today</span>
+          </span>
+          <span class="shrink-0 rounded-xl bg-pen px-4 py-2.5 text-sm font-bold text-white">Take attendance</span>
+        </button>
+
+        <button
+          v-if="feeSummary"
+          class="mt-3 flex w-full items-center gap-4 rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-ink/[0.07] hover:ring-pen/40"
+          @click="changeTab('fees')"
+        >
+          <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-hlyellow/60"><IndianRupee class="h-6 w-6" aria-hidden="true" /></span>
+          <span class="min-w-0 flex-1">
+            <span class="block font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">Fees this month</span>
+            <span v-if="feeSummary.students" class="block font-bold">₹{{ feeSummary.collected.toLocaleString("en-IN") }} collected · ₹{{ feeSummary.pending.toLocaleString("en-IN") }} pending<template v-if="feeSummary.overdueCount"> · <span class="text-redmargin">{{ feeSummary.overdueCount }} overdue</span></template></span>
+            <span v-else class="block font-bold">Set up fee plans to track dues</span>
+          </span>
+          <span class="shrink-0 rounded-xl bg-pen px-4 py-2.5 text-sm font-bold text-white">{{ feeSummary.students ? "Record fee" : "Set up" }}</span>
+        </button>
+
+        <InstituteProfileCard v-if="canManageTeam" :institute-id="selectedInstituteId" @renamed="refreshSession()" />
+
+        <PlanBilling v-if="BILLING_ENABLED" ref="planBilling" :institute-id="selectedInstituteId" />
 
         <section v-if="canManageTeam" class="mt-6 rounded-2xl border border-hlyellow/60 bg-white p-5 shadow-sm ring-1 ring-ink/[0.05]">
           <div class="flex flex-wrap items-start justify-between gap-3">
@@ -882,18 +980,10 @@ onMounted(loadSession)
               <button :disabled="!reportBatch || exportBusy" class="min-h-[38px] rounded-lg border border-ink/10 px-3 py-2 text-xs font-bold disabled:opacity-40" @click="downloadReport({ kind: 'batch', batch: reportBatch })">Export batch report</button>
             </div>
             <div v-if="canManageStudents" class="mt-4 rounded-xl bg-paper p-3 sm:p-4">
-              <h3 class="font-display font-bold">Add an institute student</h3>
-              <form class="mt-3 grid gap-2 sm:grid-cols-2" @submit.prevent="createStudent">
-                <input v-model.trim="studentForm.name" required maxlength="100" placeholder="Full name" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
-                <input v-model.trim="studentForm.standard" required maxlength="80" placeholder="Standard" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
-                <input v-model.trim="studentForm.rollNumber" required maxlength="80" placeholder="Roll number" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
-                <input v-model.trim="studentForm.batch" maxlength="100" placeholder="Batch (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
-                <input v-model.trim="studentForm.academicYear" maxlength="30" placeholder="Academic year (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
-                <input v-model.trim="studentForm.subjects" maxlength="3000" placeholder="Subjects, comma separated (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm sm:col-span-2" />
-                <input v-model.trim="studentForm.email" type="email" maxlength="254" placeholder="Email (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
-                <input v-model.trim="studentForm.externalId" maxlength="100" placeholder="Institute student ID (optional)" class="min-h-[40px] rounded-lg border border-ink/15 bg-white px-3 text-sm" />
-                <button :disabled="studentBusy" class="min-h-[40px] rounded-lg bg-pen px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2">{{ studentBusy ? "Saving…" : "Create student record and access code" }}</button>
-              </form>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div><h3 class="font-display font-bold">Add or import students</h3><p class="text-xs text-ink/55">Add one student with full details, or bring in your whole register from Excel.</p></div>
+                <button class="min-h-[44px] rounded-xl bg-pen px-4 text-sm font-bold text-white" @click="activeTab = 'students'">Open Students →</button>
+              </div>
               <div v-if="newStudentCode" class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-correct/20 bg-correct/5 p-3 text-sm">
                 <span>{{ newStudentCodeMessage }}</span><code class="font-mono font-bold">{{ newStudentCode }}</code><button class="font-bold text-pen underline" @click="copyStudentCode">Copy</button>
               </div>
@@ -964,6 +1054,8 @@ onMounted(loadSession)
               <div class="rounded-lg bg-paper p-3"><span class="block text-[10px] text-ink/45">Highest marks</span><b>{{ selectedStudent.highestMarks }}</b></div>
               <div class="rounded-lg bg-paper p-3"><span class="block text-[10px] text-ink/45">Latest marks</span><b>{{ selectedStudent.latestMarks ?? "—" }}</b></div>
               <div class="rounded-lg bg-paper p-3"><span class="block text-[10px] text-ink/45">Average percentage</span><b>{{ selectedStudent.averagePercentage }}%</b></div>
+              <div v-if="studentAttendance" class="rounded-lg bg-paper p-3"><span class="block text-[10px] text-ink/45">Attendance ({{ studentAttendance.overall.lectures }} lectures)</span><b :class="studentAttendance.overall.percent !== null && studentAttendance.overall.percent < 75 ? 'text-redmargin' : ''">{{ studentAttendance.overall.percent ?? "—" }}{{ studentAttendance.overall.percent !== null ? "%" : "" }}</b></div>
+              <div v-if="studentFeeBalance" class="rounded-lg bg-paper p-3"><span class="block text-[10px] text-ink/45">Fee balance</span><b :class="studentFeeBalance.status === 'OVERDUE' ? 'text-redmargin' : ''">₹{{ Math.max(0, studentFeeBalance.balance).toLocaleString("en-IN") }}{{ studentFeeBalance.status === "OVERDUE" ? " · overdue" : "" }}</b></div>
             </div>
             <h3 class="mt-5 font-display font-bold">Subject-wise performance</h3>
             <div class="mt-2 overflow-x-auto">
@@ -983,7 +1075,8 @@ onMounted(loadSession)
           </div>
           <section v-else-if="canManageTeam" class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-ink/[0.07]">
             <p class="font-mono text-[10px] uppercase tracking-wider text-ink/45">Team access</p>
-            <h2 class="font-display text-2xl font-bold">Invite teachers and team members</h2>
+            <h2 class="font-display text-2xl font-bold">Team access</h2>
+            <p class="mt-1 text-sm text-ink/55">Invite admins and viewers here. To add a <b>teacher</b> with their classes and pay, use the <button class="font-bold text-pen underline" @click="activeTab = 'teachers'">Teachers tab</button>.</p>
             <form class="mt-4 grid gap-2 sm:grid-cols-[1fr_auto_auto]" @submit.prevent="inviteMember">
               <input v-model.trim="inviteEmail" required type="email" maxlength="254" placeholder="colleague@example.com" class="min-h-[42px] rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
               <select v-model="inviteRole" class="min-h-[42px] rounded-lg border border-ink/15 bg-paper px-3 text-sm"><option value="CONDUCTOR">Teacher / Conductor</option><option value="VIEWER">Viewer</option><option v-if="selectedMembership?.role === 'OWNER'" value="ADMIN">Admin</option></select>
@@ -1048,6 +1141,7 @@ onMounted(loadSession)
             <p class="mt-2 text-sm leading-relaxed text-ink/55">Choose a student profile to view the historical results you are authorized to access.</p>
           </section>
         </section>
+        </template>
       </template>
       <p v-else-if="session" class="mt-8 rounded-xl bg-white p-5 text-ink/60">You are not a member of an institute. Ask an institute owner to invite this verified email.</p>
     </main>

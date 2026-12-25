@@ -2,9 +2,13 @@ import { createHmac, randomBytes } from "node:crypto"
 import { get, put } from "@vercel/blob"
 import { AttemptStatus, ExamStatus, MembershipRole, Prisma } from "../generated/prisma/index.js"
 import type { UniversalPaper, UniversalQuestion } from "../src/types/index.js"
+import { captureExamQuestions } from "./questionBank.js"
 import { getEnv } from "./core.js"
 import { hashOpaqueToken, requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
 import { prisma } from "./db.js"
+import { assertCanAdd } from "./plans.js"
+import { createStudentRecord } from "./people.js"
+import { setStudentFeesActive } from "./fees.js"
 import { enforceStudentCodeRateLimit, resetStudentCodeRateLimit } from "./studentPortal.js"
 import type { PlatformRequest } from "./platform.js"
 
@@ -238,6 +242,7 @@ export async function publishExam(input: {
   const endsAt = parseDate(input.body.endsAt, "End date")
   if (endsAt <= startsAt) fail(400, "The exam end date must be after its start date.")
   const paper = validatedPaper(input.body.paper)
+  await assertCanAdd(membership.instituteId, "exams")
   paper.meta.title = title
   paper.meta.durationMinutes = durationMinutes
   paper.meta.totalQuestions = paper.questions.length
@@ -279,6 +284,8 @@ export async function publishExam(input: {
     await prisma.exam.update({ where: { id: exam.id }, data: { status: ExamStatus.DRAFT } })
     fail(502, "The exam was saved as a draft, but its paper could not be published.")
   }
+  // Keep the gradable questions in the institute's own question bank (never blocks publishing).
+  await captureExamQuestions({ instituteId: membership.instituteId, examId: exam.id, paper, subject, standard: exam.standard })
   return {
     id: exam.id,
     title,
@@ -612,6 +619,23 @@ async function instituteLeaderboard(instituteId: string) {
   return rankLeaderboard(profiles, attempts)
 }
 
+/** Rank of a student among their class (and batch), by leaderboard points. Ties share a rank. */
+export async function studentClassRank(instituteId: string, profile: { id: string; standard: string; batch: string | null }) {
+  const instituteRanks = await instituteLeaderboard(instituteId)
+  let cohortRank = 0
+  let previousCohortPoints: number | null = null
+  const cohort = instituteRanks
+    .filter((entry) => entry.standard === profile.standard && (!profile.batch || entry.batch === profile.batch))
+    .map((entry, index) => {
+      if (entry.points !== previousCohortPoints) {
+        cohortRank = index + 1
+        previousCohortPoints = entry.points
+      }
+      return { ...entry, rank: cohortRank }
+    })
+  return { cohort, own: cohort.find((entry) => entry.id === profile.id) }
+}
+
 export async function dispatchExamRequest(request: PlatformRequest, path: string, body: JsonRecord) {
   const method = request.method.toUpperCase()
   const leaderboardRoute = /^\/institutes\/([a-f\d]{24})\/leaderboard$/.exec(path)
@@ -653,27 +677,8 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     const user = await requireUser(request.headers)
     const instituteId = studentCollection[1]
     await requireMembership(user.id, instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN])
-    const studentCode = `EX-${randomBytes(16).toString("hex").toUpperCase()}`
-    const accessCodeExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-    const student = await prisma.studentProfile.create({
-      data: {
-        instituteId,
-        name: requiredText(body.name, "Student name", 100),
-        standard: requiredText(body.standard, "Standard", 80),
-        batch: optionalText(body.batch, "Batch", 100),
-        rollNumber: requiredText(body.rollNumber, "Roll number", 80),
-        email: optionalText(body.email, "Email", 254)?.toLowerCase() || null,
-        externalId: optionalText(body.externalId, "Student ID", 100),
-        accessCodeHash: hashOpaqueToken(studentCode),
-        accessCodeLastFour: studentCode.slice(-4),
-        accessCodeExpiresAt,
-        accessCodeRevokedAt: null,
-        academicYear: optionalText(body.academicYear, "Academic year", 30),
-        subjects: studentSubjects(body.subjects),
-      },
-      select: { id: true, name: true, standard: true, batch: true, rollNumber: true, email: true },
-    })
-    return { student, accessCode: studentCode, accessCodeExpiresAt }
+    await assertCanAdd(instituteId, "students")
+    return await createStudentRecord(instituteId, body)
   }
 
   const studentAccessCode = /^\/institutes\/([a-f\d]{24})\/students\/([a-f\d]{24})\/access-code$/.exec(path)
@@ -761,6 +766,13 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     if (body.isActive !== undefined) {
       if (typeof body.isActive !== "boolean") fail(400, "Student status must be active or inactive.")
       data.isActive = body.isActive
+      if (body.isActive) {
+        const current = await prisma.studentProfile.findFirst({
+          where: { id: studentRecord[2], instituteId },
+          select: { isActive: true },
+        })
+        if (current && !current.isActive) await assertCanAdd(instituteId, "students")
+      }
     }
     if (body.academicYear !== undefined) data.academicYear = optionalText(body.academicYear, "Academic year", 30)
     if (body.subjects !== undefined) data.subjects = studentSubjects(body.subjects)
@@ -773,6 +785,8 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     if (data.isActive === false) {
       await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: studentRecord[2] } })
     }
+    // Stop (or restart) monthly fee billing when a student leaves (or comes back).
+    if (data.isActive !== undefined) await setStudentFeesActive(instituteId, studentRecord[2], data.isActive)
     return { ok: true }
   }
   if (studentRecord && method === "DELETE") {
@@ -1000,19 +1014,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     }
     await resetStudentCodeRateLimit(request.headers)
     const submitted = profile.attempts
-    const instituteRanks = await instituteLeaderboard(profile.instituteId)
-    let cohortRank = 0
-    let previousCohortPoints: number | null = null
-    const cohort = instituteRanks
-      .filter((entry) => entry.standard === profile.standard && (!profile.batch || entry.batch === profile.batch))
-      .map((entry, index) => {
-        if (entry.points !== previousCohortPoints) {
-          cohortRank = index + 1
-          previousCohortPoints = entry.points
-        }
-        return { ...entry, rank: cohortRank }
-      })
-    const ownRank = cohort.find((entry) => entry.id === profile.id)
+    const { cohort, own: ownRank } = await studentClassRank(profile.instituteId, profile)
     const nextHigherPoints = ownRank
       ? cohort.filter((entry) => entry.points > ownRank.points)
         .reduce((lowest, entry) => Math.min(lowest, entry.points), Number.POSITIVE_INFINITY)

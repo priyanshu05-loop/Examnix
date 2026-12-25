@@ -2,6 +2,9 @@
 import { computed, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
+import AttendancePanel from "@/components/institute/AttendancePanel.vue"
+import MyPayCard from "@/components/institute/MyPayCard.vue"
+import QuestionBankPanel from "@/components/institute/QuestionBankPanel.vue"
 import { platformApiUrl } from "@/lib/platformApi"
 import { refreshSession } from "@/lib/useSession"
 
@@ -49,7 +52,8 @@ const assignments = ref<Assignment[]>([])
 const dashboard = ref<Dashboard | null>(null)
 const notes = ref<Note[]>([])
 const notesCursor = ref<string | null>(null)
-const activeTab = ref<"Dashboard" | "Upload Notes" | "Manage Notes" | "My Classes" | "My Profile">("Dashboard")
+const activeTab = ref<"Dashboard" | "Attendance" | "Question Bank" | "Upload Notes" | "Manage Notes" | "My Classes" | "My Profile">("Dashboard")
+const attendancePanel = ref<InstanceType<typeof AttendancePanel> | null>(null)
 const loading = ref(true)
 const busy = ref(false)
 const error = ref("")
@@ -178,6 +182,8 @@ async function loadNotes(append = false) {
 }
 
 async function selectTab(tab: typeof activeTab.value) {
+  if (activeTab.value === "Attendance" && tab !== "Attendance" && attendancePanel.value?.hasUnsavedChanges() &&
+    !window.confirm("You have unsaved attendance. Leave without saving?")) return
   activeTab.value = tab
   success.value = ""
   if (tab === "Dashboard") await loadWorkspace()
@@ -413,7 +419,7 @@ onMounted(() => {
     <AppNav />
     <main class="mx-auto max-w-6xl px-4 sm:px-5">
       <header class="flex flex-wrap items-end justify-between gap-4">
-        <div><p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">ExamNix · Teacher Portal</p><h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Teach. Share. Support.</h1><p class="mt-2 text-sm text-ink/55">{{ activeMembership?.institute.name || "Your assigned classes and materials" }}<span v-if="teacherName"> · {{ teacherName }}</span></p></div>
+        <div><p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix · Teacher portal</p><h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Teach. Share. Support.</h1><p class="mt-2 text-sm text-ink/55">{{ activeMembership?.institute.name || "Your assigned classes and materials" }}<span v-if="teacherName"> · {{ teacherName }}</span></p></div>
         <div v-if="activeMembership" class="flex flex-wrap items-center gap-2">
           <a href="/boarddeck" class="inline-flex min-h-[40px] items-center rounded-xl bg-pen/10 px-4 py-2 text-sm font-bold text-pen ring-1 ring-pen/25 hover:bg-pen/15" title="PYQs, mock papers and the question paper / DPP generator">Boarddeck · Paper generator</a>
           <button class="min-h-10 rounded-xl border border-ink/15 bg-white px-4 py-2 text-sm font-bold text-ink/65" @click="signOut">Sign out</button>
@@ -426,16 +432,19 @@ onMounted(() => {
 
       <template v-if="activeMembership && !loading">
         <nav class="mt-5 hidden flex-wrap gap-2 rounded-2xl bg-white/75 p-2 ring-1 ring-ink/[0.06] sm:flex" aria-label="Teacher portal sections">
-          <button v-for="tab in ['Dashboard', 'Upload Notes', 'Manage Notes', 'My Classes', 'My Profile'] as const" :key="tab" class="min-h-10 rounded-xl px-4 py-2 text-sm font-bold" :class="activeTab === tab ? 'bg-pen text-white' : 'text-ink/60 hover:bg-paper'" @click="selectTab(tab)">{{ tab }}</button>
+          <button v-for="tab in ['Dashboard', 'Attendance', 'Question Bank', 'Upload Notes', 'Manage Notes', 'My Classes', 'My Profile'] as const" :key="tab" class="min-h-10 rounded-xl px-4 py-2 text-sm font-bold" :class="activeTab === tab ? 'bg-pen text-white' : 'text-ink/60 hover:bg-paper'" @click="selectTab(tab)">{{ tab }}</button>
         </nav>
 
-        <section v-if="activeTab === 'Dashboard'" class="mt-5">
+        <AttendancePanel v-if="activeTab === 'Attendance'" ref="attendancePanel" :institute-id="activeMembership.institute.id" :institute-name="activeMembership.institute.name" />
+        <QuestionBankPanel v-else-if="activeTab === 'Question Bank'" :institute-id="activeMembership.institute.id" :can-delete="false" />
+        <section v-else-if="activeTab === 'Dashboard'" class="mt-5">
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Total notes</p><b class="mt-1 block font-display text-3xl">{{ dashboard?.totalNotes ?? 0 }}</b></article>
             <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Published</p><b class="mt-1 block font-display text-3xl text-correct">{{ dashboard?.publishedNotes ?? 0 }}</b></article>
             <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Drafts</p><b class="mt-1 block font-display text-3xl">{{ dashboard?.draftNotes ?? 0 }}</b></article>
             <article class="rounded-2xl bg-hlyellow/25 p-4 ring-1 ring-hlyellow/45"><p class="text-xs text-ink/60">Assigned classes</p><b class="mt-1 block font-display text-3xl">{{ dashboard?.totalAssignedClasses ?? 0 }}</b></article>
           </div>
+          <MyPayCard class="mt-5" :institute-id="activeMembership.institute.id" />
           <div class="mt-5 grid gap-4 lg:grid-cols-2">
             <section class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5"><div class="flex items-center justify-between"><h2 class="font-display text-xl font-bold">Recent uploads</h2><button class="text-sm font-bold text-pen" @click="selectTab('Manage Notes')">Manage →</button></div><div v-if="dashboard?.recentUploads.length" class="mt-3 divide-y divide-ink/[0.07]"><article v-for="note in dashboard.recentUploads" :key="note.id" class="flex items-center justify-between gap-3 py-3"><span class="min-w-0"><b class="block truncate">{{ note.title }}</b><small class="text-ink/50">{{ note.subject }} · {{ dateTime(note.createdAt) }}</small></span><span class="rounded-full bg-paper px-2.5 py-1 font-mono text-[10px] font-bold">{{ note.status }}</span></article></div><p v-else class="mt-3 text-sm text-ink/50">Your uploaded materials will appear here.</p></section>
             <section class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5"><h2 class="font-display text-xl font-bold">Your assigned classes</h2><div v-if="assignments.length" class="mt-3 flex flex-wrap gap-2"><span v-for="assignment in assignments" :key="assignment.id" class="rounded-xl bg-paper px-3 py-2 text-sm font-semibold">{{ assignment.standard }} · {{ assignment.subject }}<span v-if="assignment.batch"> · {{ assignment.batch }}</span></span></div><p v-else class="mt-3 text-sm text-ink/50">Ask your institute admin to assign your classes and subjects.</p></section>
@@ -527,6 +536,6 @@ onMounted(() => {
         <section v-else-if="activeTab === 'My Profile'" class="mt-5 max-w-xl rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]"><h2 class="font-display text-2xl font-bold">My profile</h2><dl class="mt-4 divide-y divide-ink/[0.07]"><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Teacher</dt><dd class="text-right text-sm font-bold">{{ teacherName }}</dd></div><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Institute</dt><dd class="text-right text-sm font-bold">{{ activeMembership.institute.name }}</dd></div><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Assigned class/subjects</dt><dd class="text-right text-sm font-bold">{{ assignments.length }}</dd></div></dl></section>
       </template>
     </main>
-    <nav v-if="activeMembership" class="fixed inset-x-0 bottom-0 z-30 border-t border-ink/10 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur sm:hidden" aria-label="Teacher portal sections"><div class="mx-auto grid max-w-xl grid-cols-5 gap-1"><button v-for="tab in ['Dashboard', 'Upload Notes', 'Manage Notes', 'My Classes', 'My Profile'] as const" :key="tab" class="min-h-14 rounded-lg px-1 py-2 text-[10px] font-bold leading-tight" :class="activeTab === tab ? 'text-pen' : 'text-ink/45'" @click="selectTab(tab)">{{ tab === "Upload Notes" ? "Upload" : tab === "Manage Notes" ? "Manage" : tab === "My Classes" ? "Classes" : tab === "My Profile" ? "Profile" : "Home" }}</button></div></nav>
+    <nav v-if="activeMembership" class="fixed inset-x-0 bottom-0 z-30 border-t border-ink/10 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur sm:hidden" aria-label="Teacher portal sections"><div class="mx-auto grid max-w-xl grid-cols-7 gap-1"><button v-for="tab in ['Dashboard', 'Attendance', 'Question Bank', 'Upload Notes', 'Manage Notes', 'My Classes', 'My Profile'] as const" :key="tab" class="min-h-14 rounded-lg px-1 py-2 text-[10px] font-bold leading-tight" :class="activeTab === tab ? 'text-pen' : 'text-ink/45'" @click="selectTab(tab)">{{ tab === "Upload Notes" ? "Upload" : tab === "Manage Notes" ? "Manage" : tab === "My Classes" ? "Classes" : tab === "My Profile" ? "Profile" : tab === "Attendance" ? "Attend." : tab === "Question Bank" ? "Q bank" : "Home" }}</button></div></nav>
   </div>
 </template>

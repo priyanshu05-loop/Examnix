@@ -111,7 +111,7 @@ export async function currentStudent(headers: IncomingHttpHeaders) {
           accessCodeExpiresAt: true,
           accessCodeRevokedAt: true,
           isActive: true,
-          institute: { select: { id: true, name: true } },
+          institute: { select: { id: true, name: true, logoUpdatedAt: true } },
         },
       },
     },

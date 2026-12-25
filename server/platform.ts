@@ -9,6 +9,14 @@ import { dispatchStudentPortalRequest } from "./studentPortal.js"
 import { dispatchBoardDeckRequest } from "./boarddeck.js"
 import { dispatchTeacherMaterialBinaryUpload, dispatchTeacherMaterialsRequest } from "./teacherMaterials.js"
 import { isEmailConfigured, sendTransactionalEmail } from "./email.js"
+import { dispatchBillingRequest } from "./billing.js"
+import { newInstituteTrialFields } from "./plans.js"
+import { dispatchPeopleRequest, linkTeacherProfileOnJoin } from "./people.js"
+import { dispatchAttendanceRequest } from "./attendance.js"
+import { dispatchFeesRequest } from "./fees.js"
+import { dispatchParentReportRequest } from "./parentReports.js"
+import { dispatchQuestionBankRequest } from "./questionBank.js"
+import { dispatchInstituteProfileRequest } from "./instituteProfile.js"
 import {
   consumeChallenge,
   createChallenge,
@@ -187,7 +195,7 @@ async function verifyCode(body: Record<string, unknown>) {
       const createdUser = await tx.user.create({
         data: { email: challenge.email, name, emailVerifiedAt: new Date() },
       })
-      const institute = await tx.institute.create({ data: { name: instituteName, slug } })
+      const institute = await tx.institute.create({ data: { name: instituteName, slug, ...newInstituteTrialFields() } })
       await tx.membership.create({
         data: { instituteId: institute.id, userId: createdUser.id, role: MembershipRole.OWNER },
       })
@@ -212,6 +220,7 @@ async function verifyCode(body: Record<string, unknown>) {
       })
       await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } })
     })
+    await linkTeacherProfileOnJoin(invitation.instituteId, user.id, challenge.email, invitation.role)
   } else if (!user) {
     fail(401, "No account exists for this email. Create an institute account first or use an invitation.")
   }
@@ -417,6 +426,27 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
         body: report.file,
       }
     }
+
+    const billingResult = await dispatchBillingRequest(request, path, body)
+    if (billingResult) return billingResult
+
+    const peopleResult = await dispatchPeopleRequest(request, path, body, createInvitation)
+    if (peopleResult) return peopleResult
+
+    const attendanceResult = await dispatchAttendanceRequest(request, path, body)
+    if (attendanceResult) return attendanceResult
+
+    const feesResult = await dispatchFeesRequest(request, path, body)
+    if (feesResult) return feesResult
+
+    const parentReportResult = await dispatchParentReportRequest(request, path, body, invitationOrigin)
+    if (parentReportResult) return parentReportResult
+
+    const questionBankResult = await dispatchQuestionBankRequest(request, path, body)
+    if (questionBankResult) return questionBankResult
+
+    const instituteProfileResult = await dispatchInstituteProfileRequest(request, path, body)
+    if (instituteProfileResult) return instituteProfileResult
 
     const boardDeckResult = await dispatchBoardDeckRequest(request, path, body)
     if (boardDeckResult) return boardDeckResult

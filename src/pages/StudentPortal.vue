@@ -22,7 +22,7 @@ type Student = {
   subjects: string[]
   rollNumber: string | null
   accessCodeMasked: string
-  institute: { id: string; name: string }
+  institute: { id: string; name: string; logoUpdatedAt?: string | null }
 }
 type Result = {
   id: string
@@ -165,10 +165,25 @@ async function verifyCode() {
   }
 }
 
+type AttendanceTally = { present: number; absent: number; late: number; leave: number; lectures: number; percent: number | null }
+type AttendanceSummary = {
+  overall: AttendanceTally
+  bySubject: (AttendanceTally & { subject: string })[]
+  recentAbsences: { date: string; subject: string }[]
+}
+const attendance = ref<AttendanceSummary | null>(null)
+
+function shortDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })
+}
+
 async function loadDashboard() {
   if (!signedIn.value) return
   loading.value = true
   error.value = ""
+  apiJson<AttendanceSummary>("/student/attendance")
+    .then((summary) => { attendance.value = summary })
+    .catch(() => { attendance.value = null })
   try {
     dashboard.value = await apiJson("/student/dashboard")
   } catch (reason) {
@@ -391,7 +406,10 @@ onMounted(loadCurrentStudent)
             <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-hlyellow/45 font-display text-xl font-extrabold">{{ student.name.slice(0, 1).toUpperCase() }}</div>
             <div class="min-w-0">
               <p class="truncate font-display text-xl font-bold">{{ student.name }}</p>
-              <p class="truncate text-sm text-ink/55">{{ student.institute.name }} · {{ student.standard }}<span v-if="student.batch"> · {{ student.batch }}</span></p>
+              <p class="flex min-w-0 items-center gap-1.5 text-sm text-ink/55">
+                <img v-if="student.institute.logoUpdatedAt" :src="platformApiUrl(`/api/platform/public/institute-logo/${student.institute.id}?v=${new Date(student.institute.logoUpdatedAt).getTime()}`)" alt="" class="h-5 w-5 shrink-0 rounded object-contain ring-1 ring-ink/10" />
+                <span class="truncate">Examnix · for {{ student.institute.name }} · {{ student.standard }}<span v-if="student.batch"> · {{ student.batch }}</span></span>
+              </p>
             </div>
           </div>
           <span class="rounded-full bg-paper px-3 py-1.5 font-mono text-xs font-bold text-ink/55">{{ student.accessCodeMasked }}</span>
@@ -442,6 +460,23 @@ onMounted(loadCurrentStudent)
                 <p v-else class="mt-3 rounded-xl border border-dashed border-ink/15 bg-paper/60 p-5 text-center text-sm text-ink/55">No upcoming tests have been scheduled for your class.</p>
               </section>
             </div>
+            <section v-if="attendance && attendance.overall.lectures" class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5" aria-labelledby="my-attendance">
+              <div class="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 id="my-attendance" class="font-display text-xl font-bold">My attendance</h2>
+                  <p class="text-xs text-ink/50">{{ attendance.overall.lectures }} lectures · {{ attendance.overall.absent }} absent<template v-if="attendance.overall.late"> · {{ attendance.overall.late }} late</template></p>
+                </div>
+                <p class="font-display text-4xl font-extrabold tabular-nums" :class="(attendance.overall.percent ?? 100) < 75 ? 'text-redmargin' : 'text-correct'">{{ attendance.overall.percent ?? "—" }}<span class="text-lg">%</span></p>
+              </div>
+              <p v-if="(attendance.overall.percent ?? 100) < 75" class="mt-2 rounded-xl bg-redmargin/10 p-3 text-sm text-redmargin">Your attendance is below 75%. Try not to miss any more lectures.</p>
+              <div class="mt-4 space-y-2.5">
+                <div v-for="item in attendance.bySubject" :key="item.subject">
+                  <div class="flex justify-between text-sm"><span class="font-semibold">{{ item.subject }}</span><span class="tabular-nums text-ink/60">{{ item.percent ?? "—" }}%</span></div>
+                  <div class="mt-1 h-2 overflow-hidden rounded-full bg-ink/[0.07]"><div class="h-full rounded-full" :class="(item.percent ?? 100) < 75 ? 'bg-redmargin' : 'bg-correct'" :style="{ width: `${item.percent ?? 0}%` }" /></div>
+                </div>
+              </div>
+              <p v-if="attendance.recentAbsences.length" class="mt-4 text-xs text-ink/55">Recent absences: {{ attendance.recentAbsences.slice(0, 5).map((item) => `${shortDay(item.date)} (${item.subject})`).join(", ") }}</p>
+            </section>
             <section class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
               <div class="flex items-center justify-between gap-3"><h2 class="font-display text-xl font-bold">Recently uploaded notes</h2><button class="text-sm font-bold text-pen" @click="selectTab('Study Materials')">Browse notes →</button></div>
               <div v-if="dashboard.recentNotes.length" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

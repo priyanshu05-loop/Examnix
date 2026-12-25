@@ -13,6 +13,7 @@ const Institute = () => import("@/pages/Institute.vue")
 const StudentHistory = () => import("@/pages/StudentHistory.vue")
 const StudentPortal = () => import("@/pages/StudentPortal.vue")
 const TeacherPortal = () => import("@/pages/TeacherPortal.vue")
+const ParentReport = () => import("@/pages/ParentReport.vue")
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -32,6 +33,7 @@ export const router = createRouter({
     { path: "/student/history", name: "student-history", component: StudentHistory },
     { path: "/student/portal", name: "student-portal", component: StudentPortal },
     { path: "/teacher", name: "teacher-portal", component: TeacherPortal },
+    { path: "/parent/report/:token", name: "parent-report", component: ParentReport },
   ],
   scrollBehavior() {
     return { top: 0 }

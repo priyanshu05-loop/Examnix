@@ -49,6 +49,22 @@ model Institute {
   id          String       @id @default(auto()) @map("_id") @db.ObjectId
   name        String
   slug        String       @unique
+  // Examnix subscription. Optional so institutes created before billing keep working (null plan = TRIAL).
+  plan        String?
+  trialEndsAt DateTime?
+  paidUntil   DateTime?
+  razorpaySubscriptionId     String?
+  razorpaySubscriptionStatus String?
+  // Institute profile, shown small under the Examnix brand (receipts, ID cards, parent reports).
+  logoData       String?
+  logoUpdatedAt  DateTime?
+  address        String?
+  contactPhone   String?
+  contactEmail   String?
+  gstin          String?
+  subscriptionPayments SubscriptionPayment[]
+  teacherProfiles      TeacherProfile[]
+  attendanceSessions   AttendanceSession[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   memberships Membership[]
@@ -57,6 +73,20 @@ model Institute {
   exams       Exam[]
   teacherAssignments TeacherAssignment[]
   studyMaterials StudyMaterial[]
+}
+
+model SubscriptionPayment {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId       String    @db.ObjectId
+  razorpayPaymentId String    @unique
+  razorpaySubscriptionId String?
+  plan              String
+  amountPaise       Int
+  status            String
+  paidAt            DateTime  @default(now())
+  institute         Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+
+  @@index([instituteId, paidAt])
 }
 
 model User {
@@ -152,6 +182,23 @@ model StudentProfile {
   academicYear    String?
   subjects        String[]      @default([])
   rollNumber      String?
+  // Basic identity (all optional so existing records stay valid).
+  phone           String?
+  dateOfBirth     DateTime?
+  gender          String?
+  address         String?
+  schoolName      String?
+  parentName      String?
+  parentPhone     String?
+  parentEmail     String?
+  admissionDate   DateTime?
+  // Small JPEG (≈256 px) stored inline as base64; served through the platform API, never listed.
+  photoData       String?
+  photoUpdatedAt  DateTime?
+  // Remark shown on the parent report (written by the owner/admin).
+  reportRemark    String?
+  reportRemarkAt  DateTime?
+  reportRemarkBy  String?
   isActive        Boolean       @default(true)
   lastAccessedAt  DateTime?
   createdAt       DateTime      @default(now())
@@ -202,6 +249,73 @@ model TeacherAssignment {
 
   @@index([instituteId, userId])
   @@index([instituteId, standard, subject])
+}
+
+// HR details for a teacher. Created before the teacher accepts the invite (userId null until then);
+// the classes chosen at that time wait in pendingAssignments and become TeacherAssignments on joining.
+model TeacherProfile {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId        String    @db.ObjectId
+  userId             String?   @db.ObjectId
+  email              String
+  name               String
+  phone              String?
+  qualification      String?
+  subjects           String[]  @default([])
+  joiningDate        DateTime?
+  payType            String?
+  payRate            Int?
+  isActive           Boolean   @default(true)
+  pendingAssignments Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  institute          Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+
+  @@unique([instituteId, email])
+  @@index([instituteId, userId])
+}
+
+// One attendance sheet = one lecture (class + batch + subject on a day). batch "" means the whole class.
+model AttendanceSession {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId     String    @db.ObjectId
+  standard        String
+  batch           String    @default("")
+  subject         String
+  date            DateTime
+  lectureNo       Int       @default(1)
+  startTime       String?
+  durationMinutes Int?
+  takenByUserId   String    @db.ObjectId
+  takenByName     String
+  presentCount    Int       @default(0)
+  absentCount     Int       @default(0)
+  lateCount       Int       @default(0)
+  leaveCount      Int       @default(0)
+  totalCount      Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  institute       Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  records         AttendanceRecord[]
+
+  @@unique([instituteId, standard, batch, subject, date, lectureNo])
+  @@index([instituteId, date])
+  @@index([instituteId, takenByUserId, date])
+}
+
+model AttendanceRecord {
+  id               String            @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId        String            @db.ObjectId
+  instituteId      String            @db.ObjectId
+  studentProfileId String            @db.ObjectId
+  status           String
+  note             String?
+  // When the parent was sent a WhatsApp message about this mark (Absent/Late/Leave).
+  parentNotifiedAt DateTime?
+  session          AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, studentProfileId])
+  @@index([studentProfileId, instituteId])
 }
 
 model StudyMaterial {
@@ -316,4 +430,162 @@ model BoardDeckProgress {
   ownerKey  String   @unique
   data      Json
   updatedAt DateTime @updatedAt
+}
+
+// ── Fees & teacher pay (owner/admin only) ─────────────────────────────────────
+// Amounts are whole rupees.
+
+// A fee structure: either a course fee in installments, or a fixed monthly fee.
+model FeePlan {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId   String    @db.ObjectId
+  name          String
+  kind          String    // INSTALLMENTS | MONTHLY
+  standard      String?
+  batch         String?
+  // INSTALLMENTS: [{ label, dueDate: "YYYY-MM-DD", amount }]
+  installments  Json?
+  // MONTHLY: amount due on dueDay (1–28) of every month
+  monthlyAmount Int?
+  dueDay        Int?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([instituteId, isActive])
+}
+
+// A fee plan given to one student.
+model StudentFee {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String    @db.ObjectId
+  studentProfileId String    @db.ObjectId
+  feePlanId        String    @db.ObjectId
+  // INSTALLMENTS: rupees off the total (taken from the last installments). MONTHLY: rupees off every month.
+  discount         Int       @default(0)
+  // MONTHLY only: first and last month billed, "YYYY-MM".
+  startMonth       String?
+  endMonth         String?
+  lastRemindedAt   DateTime?
+  note             String?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([studentProfileId, feePlanId])
+  @@index([instituteId, isActive])
+  @@index([feePlanId])
+}
+
+// Money received from a student. Never deleted, only voided, so receipt numbers have no gaps.
+model FeePayment {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String    @db.ObjectId
+  studentFeeId     String    @db.ObjectId
+  studentProfileId String    @db.ObjectId
+  amount           Int
+  mode             String    // CASH | UPI | BANK | CHEQUE | CARD
+  reference        String?
+  receiptNo        Int
+  paidOn           DateTime
+  recordedByUserId String    @db.ObjectId
+  recordedByName   String
+  note             String?
+  voidedAt         DateTime?
+  voidReason       String?
+  createdAt        DateTime  @default(now())
+
+  @@unique([instituteId, receiptNo])
+  @@index([studentFeeId])
+  @@index([studentProfileId])
+  @@index([instituteId, paidOn])
+}
+
+// Money the institute paid a teacher for a month (several per month allowed: advance + balance).
+model TeacherPayment {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId       String    @db.ObjectId
+  teacherProfileId  String    @db.ObjectId
+  month             String    // "YYYY-MM"
+  lectures          Int?
+  hours             Float?
+  amount            Int
+  mode              String
+  reference         String?
+  paidOn            DateTime
+  note              String?
+  recordedByUserId  String    @db.ObjectId
+  recordedByName    String
+  voidedAt          DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([instituteId, month])
+  @@index([teacherProfileId])
+}
+
+// Lectures/hours a teacher taught on one day, typed by the owner/admin.
+// For that teacher + day it replaces the count from attendance sheets in teacher pay.
+model TeacherWorkLog {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId       String    @db.ObjectId
+  teacherProfileId  String    @db.ObjectId
+  date              DateTime
+  lectures          Int
+  hours             Float
+  subject           String?
+  standard          String?
+  note              String?
+  recordedByUserId  String    @db.ObjectId
+  recordedByName    String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([teacherProfileId, date])
+  @@index([instituteId, date])
+}
+
+// One live parent report link per student. The token is kept (not hashed) so the same link can be
+// resent; "make new link" replaces it and the old link stops working.
+model ParentReportLink {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String    @db.ObjectId
+  studentProfileId String    @unique @db.ObjectId
+  token            String    @unique
+  createdByName    String
+  expiresAt        DateTime
+  lastViewedAt     DateTime?
+  viewCount        Int       @default(0)
+  lastSentAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([instituteId])
+}
+
+// Question bank: scope "examnix" = the Examnix library (imported from Boarddeck);
+// otherwise scope is the instituteId and holds questions from that institute's published tests.
+model BankQuestion {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  scope         String
+  source        String
+  sourceRef     String?
+  exam          String
+  subject       String
+  chapter       String
+  year          String?
+  paperLabel    String?
+  type          String
+  text          String
+  options       String[]
+  answer        String
+  answers       String[]
+  marks         Float
+  negativeMarks Float
+  explanation   String?
+  diagrams      String[]
+  hash          String
+  createdAt     DateTime @default(now())
+
+  @@unique([scope, hash])
+  @@index([scope, exam, subject, chapter])
 }

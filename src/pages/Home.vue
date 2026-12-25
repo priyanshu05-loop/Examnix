@@ -319,6 +319,32 @@
         </div>
       </section>
 
+      <!-- ═══════════ PRICING ═══════════ -->
+      <section v-if="BILLING_ENABLED" id="pricing" class="paper relative border-t-2 border-ink/[0.07] py-16 lg:py-24" aria-labelledby="pricing-title">
+        <div class="mx-auto max-w-5xl px-5">
+          <div class="mb-10 text-center">
+            <div class="mb-3 font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45">{{ t('pricing.kicker') }}</div>
+            <h2 id="pricing-title" class="font-display text-3xl font-extrabold tracking-tight text-ink lg:text-5xl">{{ t('pricing.title') }}</h2>
+            <p class="mx-auto mt-4 max-w-2xl text-[16px] leading-relaxed text-ink/65">{{ t('pricing.body') }}</p>
+          </div>
+          <div class="grid gap-5 md:grid-cols-3">
+            <article v-for="plan in pricingPlans" :key="plan.id" class="relative flex flex-col rounded-2xl border-2 bg-white p-6 shadow-[0_20px_50px_-30px_rgba(27,30,60,0.35)]" :class="plan.id === 'PRO' ? 'border-pen' : 'border-ink/[0.08]'">
+              <span v-if="plan.id === 'PRO'" class="absolute -top-3 right-5 rounded-full bg-hlyellow px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink">{{ t('pricing.popular') }}</span>
+              <h3 class="font-display text-xl font-bold text-ink">{{ plan.name }}</h3>
+              <p class="mt-2 text-ink">
+                <span class="font-display text-4xl font-extrabold">{{ plan.pricePaise ? formatRupees(plan.pricePaise) : t('pricing.free') }}</span>
+                <span v-if="plan.pricePaise" class="text-sm text-ink/55"> {{ t('pricing.perMonth') }}</span>
+              </p>
+              <ul class="mt-4 flex-1 space-y-2 text-sm text-ink/70">
+                <li v-for="item in plan.highlights" :key="item" class="flex gap-2"><span class="font-bold text-correct" aria-hidden="true">✓</span>{{ item }}</li>
+              </ul>
+              <RouterLink to="/platform/sign-in" class="btn mt-6 !h-11 justify-center" :class="plan.id === 'PRO' ? 'btn-primary' : 'btn-secondary'">{{ plan.id === 'TRIAL' ? t('pricing.ctaTrial') : t('pricing.ctaPaid') }}</RouterLink>
+            </article>
+          </div>
+          <p class="mt-6 text-center text-sm text-ink/55">{{ t('pricing.note') }}</p>
+        </div>
+      </section>
+
       <!-- ═══════════ FAQ ═══════════ -->
       <section id="faq" class="relative bg-white border-t-2 border-ink/[0.07] py-16 lg:py-24 md:py-32">
         <div class="mx-auto max-w-3xl px-5">
@@ -391,6 +417,8 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { RouterLink } from 'vue-router'
+import { PLANS, formatRupees } from '@/config/pricing'
+import { BILLING_ENABLED } from '@/config/features'
 import { useHead } from '@vueuse/head'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -481,6 +509,7 @@ const faqs = [
 /* refs */
 const root = ref(null)
 const reportCardRef = ref(null)
+const pricingPlans = [PLANS.TRIAL, PLANS.BASIC, PLANS.PRO]
 const navEl = ref(null)
 const progressBar = ref(null)
 const inkCanvas = ref(null)
