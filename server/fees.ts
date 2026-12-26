@@ -243,7 +243,7 @@ export function reminderMessage(input: {
   parentName: string | null; studentName: string; amount: number; dueDate: string | null; instituteName: string
 }): string {
   const when = input.dueDate ? ` was due on ${prettyDate(input.dueDate)}` : " is due"
-  return `Dear ${input.parentName || "Parent"}, a fee of ${inr(input.amount)} for ${input.studentName}${when} at ${input.instituteName}. Please pay at the earliest. Please ignore this if already paid. — sent via Examnix`
+  return `Dear ${input.parentName || "Parent"}, a fee of ${inr(input.amount)} for ${input.studentName}${when} at ${input.instituteName}. Please pay at the earliest. Please ignore this if already paid.`
 }
 
 export function paySlipMessage(input: {
@@ -251,7 +251,7 @@ export function paySlipMessage(input: {
 }): string {
   const lectures = input.lectures ? ` (${input.lectures} lectures)` : ""
   const mode = PAYMENT_MODE_LABEL[input.mode as PaymentMode] || input.mode
-  return `Dear ${input.teacherName}, ${input.instituteName} has paid you ${inr(input.amount)} for ${monthLabel(input.month)}${lectures} by ${mode} on ${prettyDate(input.paidOn)}. Thank you! — sent via Examnix`
+  return `Dear ${input.teacherName}, ${input.instituteName} has paid you ${inr(input.amount)} for ${monthLabel(input.month)}${lectures} by ${mode} on ${prettyDate(input.paidOn)}. Thank you!`
 }
 
 // ── Loading ──────────────────────────────────────────────────────────────────
@@ -707,7 +707,7 @@ async function pushReminders(context: Context) {
   const { students } = await dues(context, new URLSearchParams({ status: "overdue" }))
   const rows = students.filter((row) => row.canPush)
   const { reached } = await sendPush(rows.map((row) => ({
-    to: [parentKey(row.studentId)], title: context.instituteName, body: `Fee reminder for ${row.name}. Tap to see the details.`, tag: `fees-${row.studentId}`,
+    to: [parentKey(row.studentId)], instituteId: context.instituteId, title: context.instituteName, body: `Fee reminder for ${row.name}. Tap to see the details.`, tag: `fees-${row.studentId}`,
   })))
   const studentIds = rows.filter((row) => reached.has(parentKey(row.studentId))).map((row) => row.studentId)
   if (studentIds.length) await markReminded(context, { studentIds })

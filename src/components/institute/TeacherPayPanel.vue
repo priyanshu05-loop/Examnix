@@ -141,7 +141,7 @@ async function downloadExcel() {
   if (!data.value) return
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet(`Teacher pay ${data.value.month}`)
-  sheet.addRow([`Examnix teacher pay · ${props.instituteName} · ${monthLabel(data.value.month)}`]).font = { bold: true, size: 13 }
+  sheet.addRow([`${props.instituteName} · Teacher pay · ${monthLabel(data.value.month)}`]).font = { bold: true, size: 13 }
   sheet.addRow([])
   sheet.addRow(["Teacher", "Pay type", "Rate", "Lectures", "Hours", "Suggested", "Paid", "Status", "Payments"]).font = { bold: true }
   for (const teacher of data.value.teachers) {

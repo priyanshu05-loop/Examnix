@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
 import { Bell, BellRing } from "lucide-vue-next"
+import { brand } from "@/lib/brand"
 import { pushState, turnPushOff, turnPushOn, type PushOwner, type PushState } from "@/lib/push"
 
 // One tap to get notices as a popup on this phone or computer.
+const appName = computed(() => brand.value?.appName ?? "Examnix")
 const props = defineProps<{ owner: PushOwner; about: string }>()
 
 const LATER = `examnix-push-later-${props.owner.kind}`
@@ -47,16 +49,16 @@ const turnOff = () => run(async () => { await turnPushOff(props.owner); return "
       <span class="hidden h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-pen sm:grid"><Bell class="h-5 w-5" aria-hidden="true" /></span>
       <div class="min-w-0 flex-1">
         <h2 class="font-display text-lg font-bold leading-snug">Get notices on this device</h2>
-        <p v-if="state === 'off'" class="mt-0.5 text-sm text-ink/75">{{ about }} Free, and it works even when Examnix is closed.</p>
+        <p v-if="state === 'off'" class="mt-0.5 text-sm text-ink/75">{{ about }} Free, and it works even when the app is closed.</p>
         <template v-else-if="state === 'install'">
-          <p class="mt-0.5 text-sm text-ink/75">On iPhone and iPad, add Examnix to your Home Screen first:</p>
+          <p class="mt-0.5 text-sm text-ink/75">On iPhone and iPad, add {{ appName }} to your Home Screen first:</p>
           <ol class="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-ink/75">
             <li>Open this page in Safari and tap the Share button.</li>
             <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-            <li>Open Examnix from the new icon{{ owner.kind === "parent" ? "" : ", sign in" }} and turn notifications on here.</li>
+            <li>Open {{ appName }} from the new icon{{ owner.kind === "parent" ? "" : ", sign in" }} and turn notifications on here.</li>
           </ol>
         </template>
-        <p v-else-if="state === 'blocked'" class="mt-0.5 text-sm text-ink/75">Notifications are blocked for Examnix in this browser. Tap the icon beside the web address, open Permissions or Site settings, allow Notifications, then refresh this page.</p>
+        <p v-else-if="state === 'blocked'" class="mt-0.5 text-sm text-ink/75">Notifications are blocked for {{ appName }} in this browser. Tap the icon beside the web address, open Permissions or Site settings, allow Notifications, then refresh this page.</p>
         <p v-else class="mt-0.5 text-sm text-ink/75">This browser can't show notifications. Open this page in Google Chrome instead.</p>
         <p v-if="error" class="mt-2 text-sm font-semibold text-redmargin" role="alert">{{ error }}</p>
       </div>

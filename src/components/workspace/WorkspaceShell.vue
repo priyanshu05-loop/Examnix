@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { ExternalLink, LogOut, Menu, X } from "lucide-vue-next"
 import FeedbackFab from "@/components/FeedbackFab.vue"
+import { appBrand, brand, brandLogo, clearBrand, showBrand } from "@/lib/brand"
 import type { NavGroup, NavItem } from "./types"
 
 // The frame of every portal: a sidebar on computers; a top bar, bottom bar and "More" sheet on phones.
@@ -17,6 +18,11 @@ const props = defineProps<{
   instituteId?: string
 }>()
 const emit = defineEmits<{ select: [id: string]; signOut: []; "change-institute": [id: string] }>()
+
+// The portals carry the institute's own logo, name and colour.
+watch(() => props.instituteId, (id) => void showBrand(id || ""), { immediate: true })
+const brandName = computed(() => brand.value?.name || props.place || props.portal)
+const homeId = computed(() => items.value[0]?.id || "home")
 
 const moreOpen = ref(false)
 const moreButton = ref<HTMLButtonElement | null>(null)
@@ -46,22 +52,23 @@ watch(moreOpen, (open) => {
   else moreButton.value?.focus({ preventScroll: true })
 })
 const pageTitle = document.title
-watch(title, (value) => { document.title = `${value} · Examnix` }, { immediate: true })
+watch([title, brand], () => { document.title = `${title.value} · ${brand.value?.appName ?? "Examnix"}` }, { immediate: true })
 onMounted(() => document.addEventListener("keydown", onKey))
 onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKey)
   document.body.style.overflow = ""
   document.title = pageTitle
+  clearBrand()
 })
 </script>
 
 <template>
   <div class="min-h-screen bg-paper text-ink">
     <aside class="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-line bg-white lg:flex">
-      <RouterLink to="/" class="flex h-16 shrink-0 items-center gap-2.5 px-5" aria-label="Examnix home">
-        <img src="/images/Examnix-logo.png" alt="" class="h-9 w-9 rounded-xl object-cover ring-1 ring-ink/5" />
-        <span class="font-display text-xl font-extrabold leading-none tracking-tight">Exam<span class="text-pen">nix</span></span>
-      </RouterLink>
+      <button class="flex min-h-16 shrink-0 items-center gap-2.5 px-5 py-3 text-left" @click="emit('select', homeId)">
+        <img v-if="brandLogo" :src="brandLogo" alt="" class="h-10 w-10 shrink-0 rounded-xl bg-white object-contain ring-1 ring-ink/10" />
+        <span class="line-clamp-2 min-w-0 break-words font-display text-base font-extrabold leading-tight">{{ brandName }}</span>
+      </button>
       <nav class="flex-1 overflow-y-auto px-3 pb-4" :aria-label="portal">
         <div v-for="(group, index) in groups" :key="group.label || index" :class="index ? 'mt-4' : 'mt-1'">
           <p v-if="group.label" class="px-3 pb-1 text-xs font-bold text-ink/50">{{ group.label }}</p>
@@ -79,7 +86,7 @@ onBeforeUnmount(() => {
 
     <header class="sticky top-0 z-30 border-b border-line bg-white lg:ml-60">
       <div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
-        <RouterLink to="/" class="shrink-0 lg:hidden" aria-label="Examnix home"><img src="/images/Examnix-logo.png" alt="" class="h-9 w-9 rounded-xl object-cover ring-1 ring-ink/5" /></RouterLink>
+        <button v-if="brandLogo" class="shrink-0 lg:hidden" aria-label="Home" @click="emit('select', homeId)"><img :src="brandLogo" alt="" class="h-10 w-10 rounded-xl bg-white object-contain ring-1 ring-ink/10" /></button>
         <div class="min-w-0 flex-1">
           <p class="truncate font-display text-lg font-bold leading-tight">{{ title }}</p>
           <p class="truncate text-xs text-ink/60">{{ [place, person].filter(Boolean).join(" · ") || portal }}</p>
@@ -129,7 +136,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </Transition>
-    <FeedbackFab class="max-lg:!bottom-24" />
+    <FeedbackFab v-if="!appBrand" class="max-lg:!bottom-24" />
   </div>
 </template>
 

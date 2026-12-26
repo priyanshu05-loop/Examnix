@@ -22,3 +22,11 @@ const app = createApp(App)
 app.use(router)
 app.use(createHead())
 app.mount('#app')
+
+// The institute app's opening screen (server/instituteApp.ts) stays until the first page is ready
+void router.isReady().finally(() => {
+  const splash = document.getElementById('app-splash')
+  if (!splash) return
+  splash.style.opacity = '0'
+  setTimeout(() => splash.remove(), 300)
+})

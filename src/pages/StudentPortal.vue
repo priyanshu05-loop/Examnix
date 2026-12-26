@@ -12,6 +12,8 @@ import TimetablePanel from "@/components/workspace/TimetablePanel.vue"
 import NoticesPanel from "@/components/workspace/NoticesPanel.vue"
 import { useWorkspaceTab } from "@/components/workspace/useWorkspaceTab"
 import type { NavGroup } from "@/components/workspace/types"
+import BrandHeader from "@/components/workspace/BrandHeader.vue"
+import { appBrand, belongsHere } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
 import { refreshSession, safeNextPath } from "@/lib/useSession"
 import { forgetPushOnSignOut } from "@/lib/push"
@@ -147,8 +149,8 @@ async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
 async function loadCurrentStudent() {
   try {
     // Quiet probe first: signed-out visitors get the code form without a 401 in the console.
-    const session = await apiJson<{ student: { id: string } | null }>("/session")
-    if (!session.student) return
+    const session = await apiJson<{ student: { id: string; institute: { id: string } } | null }>("/session")
+    if (!session.student || !belongsHere(session.student.institute.id)) return
     const result = await apiJson<{ student: Student }>("/student/me")
     student.value = result.student
     signedIn.value = true
@@ -170,6 +172,10 @@ async function verifyCode() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ accessCode: accessCode.value }),
     })
+    if (!belongsHere(result.student.institute.id)) {
+      await apiJson("/student/logout", { method: "POST" })
+      throw new Error(`This code is not from ${appBrand?.name}. Please check it with your institute.`)
+    }
     student.value = result.student
     signedIn.value = true
     accessCode.value = ""
@@ -402,10 +408,11 @@ onMounted(loadCurrentStudent)
 </script>
 
 <template>
-  <div v-if="!signedIn || !student" class="paper-page min-h-screen overflow-x-hidden pb-24 pt-24 text-ink sm:pt-28">
-    <AppNav />
+  <div v-if="!signedIn || !student" class="min-h-screen overflow-x-hidden pb-16 text-ink" :class="appBrand ? 'bg-paper' : 'paper-page pt-24 sm:pt-28'">
+    <BrandHeader v-if="appBrand" back />
+    <AppNav v-else />
     <main class="mx-auto max-w-6xl px-4 sm:px-5">
-      <header class="mx-auto max-w-xl">
+      <header v-if="!appBrand" class="mx-auto max-w-xl">
         <h1 class="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Student portal</h1>
         <p class="mt-2 text-sm leading-relaxed text-ink/65">Your timetable, results, attendance and notes. Sign in with the private code from your institute.</p>
       </header>
@@ -421,9 +428,10 @@ onMounted(loadCurrentStudent)
 
 
       <p v-if="error" class="mx-auto mt-5 max-w-xl rounded-xl border border-redmargin/30 bg-white p-4 text-sm text-redmargin" role="alert">{{ error }}</p>
+      <p v-if="appBrand" class="mt-8 text-center text-xs text-ink/60">Powered by Examnix</p>
     </main>
   </div>
-  <WorkspaceShell v-else :groups="groups" :active="tab" :primary="['home', 'timetable', 'results', 'notes']" portal="Student portal" :person="student.name" :place="student.institute.name" @select="go($event)" @sign-out="logout">
+  <WorkspaceShell v-else :groups="groups" :active="tab" :primary="['home', 'timetable', 'results', 'notes']" portal="Student portal" :person="student.name" :place="student.institute.name" :institute-id="student.institute.id" @select="go($event)" @sign-out="logout">
       <p v-if="error" class="mt-5 rounded-xl border border-redmargin/30 bg-white p-4 text-sm text-redmargin" role="alert">{{ error }}</p>
 
         <template v-if="tab === 'home'">

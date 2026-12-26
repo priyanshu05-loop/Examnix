@@ -10,7 +10,7 @@
   font-size: 0.95rem;
 }
 .field:focus {
-  outline: 2px solid #2F5FE0;
+  outline: 2px solid var(--color-pen);
   outline-offset: 1px;
 }
 .field-label {

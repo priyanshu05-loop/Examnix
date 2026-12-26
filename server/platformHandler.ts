@@ -3,7 +3,9 @@ import { dispatchPlatformRequest } from "./platform.js"
 
 export async function platformHandler(req: VercelRequest, res: VercelResponse) {
   const url = new URL(req.url || "/", "http://localhost")
-  const routePath = url.searchParams.get("__platformPath")
+  // An institute's own app: vercel.json sends /app/<slug>/… here, and the address may still be the original one.
+  const app = /^\/app\/([a-z0-9-]+)(?:\/|$)/.exec(url.pathname)
+  const routePath = app ? `/public/app/${app[1]}/page` : url.searchParams.get("__platformPath")
   if (!routePath || !routePath.startsWith("/") || routePath.startsWith("//") ||
       routePath.includes("\\") || routePath.split("/").some((part) => part === "." || part === "..")) {
     return res.status(400).json({ error: "A valid platform API path is required." })

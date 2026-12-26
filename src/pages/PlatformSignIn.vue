@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
+import BrandHeader from "@/components/workspace/BrandHeader.vue"
+import { appBrand, belongsHere } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
 import { refreshSession, safeNextPath, staffHome } from "@/lib/useSession"
 
@@ -17,6 +19,15 @@ const challengeId = ref("")
 const busy = ref(false)
 const error = ref("")
 const sent = ref(false)
+// Once Examnix adds institutes itself, the server says signing up is closed.
+const signupOpen = ref(false)
+onMounted(async () => {
+  if (appBrand || invitationToken.value) return
+  try {
+    const response = await fetch(platformApiUrl("/api/platform/public/signup"))
+    signupOpen.value = response.ok && (await response.json() as { open?: boolean }).open === true
+  } catch { /* stays hidden */ }
+})
 
 async function readApiResponse<T>(response: Response): Promise<T> {
   if (!response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
@@ -34,6 +45,7 @@ async function requestCode() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         email: email.value,
+        ...(appBrand ? { app: appBrand.slug } : {}),
         ...(mode.value === "signup" ? { name: name.value, instituteName: instituteName.value } : {}),
         ...(invitationToken.value ? { invitationToken: invitationToken.value } : {}),
       }),
@@ -59,7 +71,7 @@ async function verifyCode() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ challengeId: challengeId.value, code: code.value, name: name.value }),
     })
-    const result = await readApiResponse<{ error?: string; memberships?: { role: string }[] }>(response)
+    const result = await readApiResponse<{ error?: string; admin?: boolean; memberships?: { role: string; institute: { id: string } }[] }>(response)
     if (!response.ok) throw new Error(result.error || "Could not verify the code.")
     // Came from Priza or Boarddeck? Go back there. Only those same-site paths, never an outside URL.
     const next = safeNextPath(route.query.next)
@@ -69,7 +81,8 @@ async function verifyCode() {
     }
     void refreshSession()
     // Each role lands on its own page: owners/admins → Institute, teachers → Teacher Portal.
-    await router.replace(staffHome(result.memberships))
+    if (result.admin && !result.memberships?.length) return void await router.replace("/admin")
+    await router.replace(staffHome(result.memberships?.filter((item) => belongsHere(item.institute.id))))
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
@@ -79,14 +92,15 @@ async function verifyCode() {
 </script>
 
 <template>
-  <div class="paper-page min-h-screen pb-16 pt-28 text-ink">
-    <AppNav />
-    <main class="mx-auto max-w-lg px-5">
+  <div class="min-h-screen pb-16 text-ink" :class="appBrand ? 'bg-paper' : 'paper-page pt-28'">
+    <BrandHeader v-if="appBrand" back />
+    <AppNav v-else />
+    <main class="mx-auto max-w-lg px-5" :class="appBrand ? 'mt-6' : ''">
       <section class="relative overflow-hidden rounded-2xl bg-white/95 p-6 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] sm:p-8">
-        <span class="paper-sticker absolute right-6 top-5 text-2xl" aria-hidden="true">✉️</span>
-        <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix · Institute workspace</p>
-        <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ invitationToken ? "Accept your invitation" : mode === "signup" ? "Create your institute" : "Institute team sign in" }}</h1>
-        <p class="mt-2 max-w-md text-sm leading-relaxed text-ink/60">Sign in to manage institute assessments, student access and results. We’ll email you a one-time verification code.</p>
+        <span v-if="!appBrand" class="paper-sticker absolute right-6 top-5 text-2xl" aria-hidden="true">✉️</span>
+        <p v-if="!appBrand" class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix · Institute workspace</p>
+        <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ invitationToken ? "Accept your invitation" : mode === "signup" ? "Create your institute" : appBrand ? "Teacher and staff sign in" : "Institute team sign in" }}</h1>
+        <p class="mt-2 max-w-md text-sm leading-relaxed text-ink/60">{{ appBrand ? "" : "Sign in to manage institute assessments, student access and results. " }}We’ll email you a one-time verification code.</p>
 
         <div v-if="!sent" class="mt-6 grid gap-4">
           <label v-if="mode === 'signup' || invitationToken" class="grid gap-1.5 text-sm font-semibold">
@@ -104,7 +118,7 @@ async function verifyCode() {
           <p v-if="invitationToken" class="-mt-2 text-xs leading-relaxed text-ink/55">Use the same email address that received this invitation. We’ll send you a one-time verification code to finish joining.</p>
           <p v-if="error" class="rounded-lg border border-redmargin/30 bg-redmargin/[0.06] px-3 py-2.5 text-sm text-redmargin" role="alert">{{ error }}</p>
           <button :disabled="busy" class="min-h-[46px] rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white disabled:opacity-50" @click="requestCode">{{ busy ? "Sending…" : "Email me a code" }}</button>
-          <button v-if="!invitationToken" class="text-sm font-semibold text-pen underline underline-offset-4" @click="mode = mode === 'signin' ? 'signup' : 'signin'; error = ''">
+          <button v-if="signupOpen" class="text-sm font-semibold text-pen underline underline-offset-4" @click="mode = mode === 'signin' ? 'signup' : 'signin'; error = ''">
             {{ mode === "signin" ? "New institute? Create an owner account" : "Already registered? Sign in" }}
           </button>
         </div>
@@ -120,6 +134,7 @@ async function verifyCode() {
           <button type="button" class="text-sm font-semibold text-ink/55 underline underline-offset-4" @click="sent = false; code = ''; error = ''">Use a different email or request a new code</button>
         </form>
       </section>
+      <p v-if="appBrand" class="mt-8 text-center text-xs text-ink/60">Powered by Examnix</p>
     </main>
   </div>
 </template>

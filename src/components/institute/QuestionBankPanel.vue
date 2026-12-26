@@ -219,7 +219,7 @@ watch(search, () => {
         <h2 class="font-display text-2xl font-bold">Question bank</h2>
       </div>
       <div class="inline-flex rounded-xl bg-white p-1 ring-1 ring-ink/[0.08]" role="tablist" aria-label="Question source">
-        <button role="tab" :aria-selected="scope === 'examnix'" class="min-h-[40px] rounded-lg px-3 text-sm font-bold" :class="scope === 'examnix' ? 'bg-pen text-white' : 'text-ink/60'" @click="scope = 'examnix'">Examnix library</button>
+        <button role="tab" :aria-selected="scope === 'examnix'" class="min-h-[40px] rounded-lg px-3 text-sm font-bold" :class="scope === 'examnix' ? 'bg-pen text-white' : 'text-ink/60'" @click="scope = 'examnix'">Ready library</button>
         <button role="tab" :aria-selected="scope === 'mine'" class="min-h-[40px] rounded-lg px-3 text-sm font-bold" :class="scope === 'mine' ? 'bg-pen text-white' : 'text-ink/60'" @click="scope = 'mine'">My institute</button>
       </div>
     </header>
@@ -230,7 +230,7 @@ watch(search, () => {
     <div v-else-if="!exams.length" class="mt-4 rounded-2xl bg-white p-8 text-center ring-1 ring-ink/[0.07]">
       <Library class="mx-auto h-10 w-10 text-ink/25" aria-hidden="true" />
       <p v-if="scope === 'mine'" class="mt-3 font-bold">No questions of your own yet</p>
-      <p v-else class="mt-3 font-bold">The Examnix library isn't loaded yet</p>
+      <p v-else class="mt-3 font-bold">The ready library isn't loaded yet</p>
       <p class="mx-auto mt-1 max-w-sm text-sm text-ink/55">
         {{ scope === "mine" ? "MCQ, numerical and true/false questions from every test you publish are saved here automatically." : "Ask the Examnix team to run the library import." }}
       </p>

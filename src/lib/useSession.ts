@@ -3,7 +3,7 @@ import { platformApiUrl } from "@/lib/platformApi"
 
 export type StaffRole = "OWNER" | "ADMIN" | "CONDUCTOR" | "VIEWER"
 type Membership = { id: string; role: StaffRole; institute: { id: string; name: string; slug: string } }
-type StaffSession = { user: { id: string; email: string; name: string }; memberships: Membership[] }
+type StaffSession = { user: { id: string; email: string; name: string }; memberships: Membership[]; admin?: boolean }
 type StudentSession = { id: string; name: string; institute: { id: string; name: string } }
 
 const staff = ref<StaffSession | null>(null)
@@ -27,6 +27,7 @@ export function portalHome(): { to: string; label: string } | null {
   if (roles.size) return roles.has("CONDUCTOR") && !roles.has("OWNER") && !roles.has("ADMIN")
     ? { to: "/teacher", label: "Teacher portal" }
     : { to: "/institute", label: "Institute portal" }
+  if (staff.value?.admin) return { to: "/admin", label: "Institutes" }
   if (student.value) return { to: "/student/portal", label: "Student portal" }
   return null
 }
@@ -66,7 +67,7 @@ export function staffHome(memberships: { role: string }[] | undefined): string {
   return "/institute"
 }
 
-/** Only same-site paths of the sibling apps (Priza, Boarddeck) are accepted as ?next= targets. */
+/** Only the admin page and the sibling apps (Priza, Boarddeck) on this site are accepted as ?next= targets. */
 export function safeNextPath(next: unknown): string {
-  return typeof next === "string" && /^\/(?:priza|boarddeck)(?:[/?#]|$)/.test(next) ? next : ""
+  return typeof next === "string" && /^\/(?:priza|boarddeck|admin)(?:[/?#]|$)/.test(next) ? next : ""
 }

@@ -2,6 +2,8 @@ import { getEnv } from "./core.js"
 
 type TransactionalEmail = {
   to: string
+  /** Shown as the sender; the address stays the one verified with Brevo. */
+  fromName?: string
   subject: string
   text: string
 }
@@ -32,7 +34,7 @@ export async function sendTransactionalEmail(email: TransactionalEmail): Promise
       method: "POST",
       headers: { "api-key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
-        sender: senderDetails(from),
+        sender: { ...senderDetails(from), ...(email.fromName ? { name: email.fromName.replace(/[\r\n<>"]/g, " ").slice(0, 70) } : {}) },
         to: [{ email: email.to }],
         subject: email.subject,
         textContent: email.text,

@@ -48,6 +48,10 @@
 
   --radius: 0.625rem;
 
+  /* src/lib/brand.ts replaces these with the institute's colour */
+  --pen: #3D5BD9;
+  --pen-tint: #D6DEFF;
+
   --background: #F7F8FC;
 
   --foreground: #1B1E3C;
@@ -475,7 +479,7 @@ body {
   /* Examnix brand palette — sampled from the logo */
   --color-ink: #1B1E3C;        /* navy  ("Exam") */
   --color-navy: #1B1E3C;
-  --color-pen: #3D5BD9;        /* royal blue ("nix") — primary */
+  --color-pen: var(--pen);        /* royal blue ("nix") — primary */
   --color-brand: #3D5BD9;
   --color-brand-dark: #2F49B8;
   --color-teal: #1FA79F;
@@ -490,7 +494,7 @@ body {
   --color-hlyellow: #FFE3A3;   /* gold tint */
   --color-hlpink: #FFD2CE;     /* coral tint */
   --color-hlgreen: #B5EDE6;    /* teal tint */
-  --color-hlblue: #D6DEFF;     /* blue tint */
+  --color-hlblue: var(--pen-tint);     /* blue tint */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -724,7 +728,7 @@ body {
 }
 
 :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 6px; }
-::selection { background: #D6DEFF; color: #1B1E3C; }
+::selection { background: var(--pen-tint); color: #1B1E3C; }
 
 @media (prefers-reduced-motion: reduce) {
   .btn, .card-hover { transition: none; }

@@ -4,7 +4,7 @@ import { AttemptStatus, ExamStatus, MembershipRole, Prisma } from "../generated/
 import type { UniversalPaper, UniversalQuestion } from "../src/types/index.js"
 import { captureExamQuestions } from "./questionBank.js"
 import { getEnv } from "./core.js"
-import { hashOpaqueToken, requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
+import { hashOpaqueToken, requireMembership, requireRunning, requireUser, type PlatformUser } from "./platformAuth.js"
 import { requireTeacherPermission } from "./teacherPermissions.js"
 import { forgetPushOwners, parentKey, studentKey } from "./push.js"
 import { prisma } from "./db.js"
@@ -351,6 +351,8 @@ export async function startAttempt(token: string, bodyValue: unknown, headers: P
     if (existing.attemptSecretHash !== hashOpaqueToken(secret) || existing.studentProfileId !== profile.id) fail(409, "This attempt request key is already in use.")
     return { attemptId: existing.id, attemptSecret: secret, deadlineAt: existing.deadlineAt, paper: publicExam.paper }
   }
+  // A paused institute: tests already running can be finished, new ones can't start.
+  await requireRunning(profile.instituteId)
   const studentName = requiredText(body.name, "Full name", 100)
   const standard = requiredText(body.standard, "Standard", 80)
   const rollNumber = requiredText(body.rollNumber, "Roll number", 80)
@@ -1023,6 +1025,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
         (profile.accessCodeExpiresAt && profile.accessCodeExpiresAt <= new Date())) {
       fail(403, "Student history could not be found for that access code.")
     }
+    await requireRunning(profile.instituteId)
     await resetStudentCodeRateLimit(request.headers)
     const submitted = profile.attempts
     const { cohort, own: ownRank } = await studentClassRank(profile.instituteId, profile)

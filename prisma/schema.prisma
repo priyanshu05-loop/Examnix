@@ -55,9 +55,18 @@ model Institute {
   paidUntil   DateTime?
   razorpaySubscriptionId     String?
   razorpaySubscriptionStatus String?
-  // Institute profile, shown small under the Examnix brand (receipts, ID cards, parent reports).
+  // Institute profile, the main brand in the portals and on prints (receipts, ID cards, parent reports).
   logoData       String?
   logoUpdatedAt  DateTime?
+  // The institute's own installable app at /app/<slug>. It is live once it has an icon (512 px PNG).
+  appName          String?
+  brandColor       String?
+  appIconData      String?
+  appIconUpdatedAt DateTime?
+  // Set by Examnix (server/admin.ts): who bought it, and when it was paused (empty = running).
+  ownerName        String?
+  ownerPhone       String?
+  stoppedAt        DateTime?
   address        String?
   contactPhone   String?
   contactEmail   String?
@@ -201,6 +210,8 @@ model StudentProfile {
   reportRemarkBy  String?
   isActive        Boolean       @default(true)
   lastAccessedAt  DateTime?
+  /// When the app link was last sent on WhatsApp.
+  appSentAt       DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   institute       Institute     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
@@ -269,6 +280,8 @@ model TeacherProfile {
   pendingAssignments Json?
   // Portal switches set by the owner/admin; missing keys mean allowed (src/config/teacherPermissions.ts).
   permissions        Json?
+  /// When the app link was last sent on WhatsApp.
+  appSentAt          DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   institute          Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)

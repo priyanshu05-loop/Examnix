@@ -1,17 +1,18 @@
 import type { IncomingHttpHeaders } from "node:http"
 import { AttemptStatus, MembershipRole } from "../generated/prisma/index.js"
 import { prisma } from "./db.js"
-import { randomToken, requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
+import { randomToken, requireMembership, requireRunning, requireUser, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 import { studentAttendanceSummary } from "./attendance.js"
 import { studentFeeSummary } from "./fees.js"
 import { studentClassRank } from "./centralExams.js"
 import { studentNotices } from "./notices.js"
 import { forgetPushOwners, parentKey } from "./push.js"
-import { PROFILE_SELECT, publicProfile } from "./instituteProfile.js"
+import { appManifest } from "./instituteApp.js"
+import { BRAND_SELECT, PROFILE_SELECT, publicBrand, publicProfile } from "./instituteProfile.js"
 
 type JsonRecord = Record<string, unknown>
-type Context = { user: PlatformUser; instituteId: string; instituteName: string }
+export type Context = { user: PlatformUser; instituteId: string; instituteName: string; appPath: string | null }
 export type AppOrigin = (headers: IncomingHttpHeaders) => URL
 
 /** A parent's link keeps working for a year, or until the institute makes a new one. */
@@ -27,7 +28,7 @@ function ok(json: unknown): PlatformResponse {
   return { status: 200, headers: { "Cache-Control": "no-store" }, json }
 }
 
-function idList(value: unknown, max = 1000): string[] {
+export function idList(value: unknown, max = 1000): string[] {
   if (!Array.isArray(value)) return []
   return [...new Set(value.filter((id): id is string => typeof id === "string" && /^[a-f\d]{24}$/i.test(id)))].slice(0, max)
 }
@@ -38,12 +39,13 @@ function text(value: unknown, max: number): string {
   return result
 }
 
-export function reportUrl(origin: URL, token: string): string {
-  return new URL(`/parent/report/${token}`, origin).toString()
+/** `appPath` is the institute's own app (/app/<slug>), when it has one. */
+export function reportUrl(origin: URL, token: string, appPath: string | null): string {
+  return new URL(`${appPath ?? ""}/parent/report/${token}`, origin).toString()
 }
 
 export function reportMessage(input: { parentName: string | null; studentName: string; instituteName: string; url: string }): string {
-  return `Dear ${input.parentName || "Parent"}, here is ${input.studentName}'s progress report from ${input.instituteName}: ${input.url} It shows tests, attendance and fees, always up to date. — sent via Examnix`
+  return `Dear ${input.parentName || "Parent"}, here is ${input.studentName}'s progress report from ${input.instituteName}: ${input.url} It shows tests, attendance and fees, always up to date.`
 }
 
 function newToken(): string {
@@ -51,10 +53,11 @@ function newToken(): string {
   return randomToken(24)
 }
 
-async function managerContext(request: PlatformRequest, instituteId: string): Promise<Context> {
+export async function managerContext(request: PlatformRequest, instituteId: string): Promise<Context> {
   const user = await requireUser(request.headers)
   const membership = await requireMembership(user.id, instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN])
-  return { user, instituteId, instituteName: membership.institute.name }
+  const institute = await prisma.institute.findUnique({ where: { id: instituteId }, select: BRAND_SELECT })
+  return { user, instituteId, instituteName: membership.institute.name, appPath: institute ? publicBrand(institute).path : null }
 }
 
 const STUDENT_SELECT = {
@@ -84,7 +87,7 @@ async function listStudents(context: Context, params: URLSearchParams, origin: U
         return {
           ...student,
           link: live
-            ? { url: reportUrl(origin, live.token), lastViewedAt: live.lastViewedAt, viewCount: live.viewCount, lastSentAt: live.lastSentAt, expiresAt: live.expiresAt }
+            ? { url: reportUrl(origin, live.token, context.appPath), lastViewedAt: live.lastViewedAt, viewCount: live.viewCount, lastSentAt: live.lastSentAt, expiresAt: live.expiresAt }
             : null,
         }
       })
@@ -96,7 +99,7 @@ async function listStudents(context: Context, params: URLSearchParams, origin: U
 }
 
 /** Makes sure each chosen student has a live link (or a fresh one when rotate=true) and returns the WhatsApp texts. */
-async function ensureLinks(context: Context, body: JsonRecord, origin: URL) {
+export async function ensureLinks(context: Context, body: JsonRecord, origin: URL) {
   const ids = idList(body.studentIds)
   const standard = text(body.standard, 20)
   if (!ids.length && !standard) fail(400, "Choose the students or a class.")
@@ -126,7 +129,7 @@ async function ensureLinks(context: Context, body: JsonRecord, origin: URL) {
       }
       else await prisma.parentReportLink.create({ data: { instituteId: context.instituteId, studentProfileId: student.id, ...data } })
     }
-    const url = reportUrl(origin, token!)
+    const url = reportUrl(origin, token!, context.appPath)
     result.push({
       studentId: student.id, name: student.name, rollNumber: student.rollNumber, standard: student.standard, batch: student.batch,
       parentName: student.parentName, parentPhone: student.parentPhone, url,
@@ -136,7 +139,7 @@ async function ensureLinks(context: Context, body: JsonRecord, origin: URL) {
   return { links: result }
 }
 
-async function markSent(context: Context, body: JsonRecord) {
+export async function markSent(context: Context, body: JsonRecord) {
   const ids = idList(body.studentIds)
   if (!ids.length) fail(400, "Choose at least one student.")
   const updated = await prisma.parentReportLink.updateMany({
@@ -166,6 +169,7 @@ export async function publicReport(token: string) {
   if (!/^[\w-]{20,64}$/.test(token)) fail(404, INVALID_LINK)
   const link = await prisma.parentReportLink.findUnique({ where: { token } })
   if (!link || link.expiresAt <= new Date()) fail(404, INVALID_LINK)
+  await requireRunning(link.instituteId)
   const student = await prisma.studentProfile.findFirst({
     where: { id: link.studentProfileId, instituteId: link.instituteId, isActive: true },
     select: { ...STUDENT_SELECT, instituteId: true },
@@ -193,7 +197,7 @@ export async function publicReport(token: string) {
 
   return {
     instituteName: institute?.name || "",
-    institute: institute ? { name: institute.name, logoUrl: publicProfile(institute).logoUrl, address: institute.address ?? null, phone: institute.contactPhone ?? null } : null,
+    institute: institute ? { name: institute.name, logoUrl: publicProfile(institute).logoUrl, address: institute.address ?? null, phone: institute.contactPhone ?? null, app: publicBrand(institute) } : null,
     student: { name: student.name, standard: student.standard, batch: student.batch, rollNumber: student.rollNumber },
     tests: {
       count: attempts.length,
@@ -241,9 +245,14 @@ export async function dispatchParentReportRequest(
       // iPhones allow notifications only from the Home Screen; this makes that icon open the same report.
       const token = publicRoute[1]
       if (!/^[\w-]{20,64}$/.test(token)) fail(404, INVALID_LINK)
+      const link = await prisma.parentReportLink.findUnique({ where: { token }, select: { instituteId: true, expiresAt: true } })
+      const row = link && link.expiresAt > new Date() ? await prisma.institute.findUnique({ where: { id: link.instituteId }, select: BRAND_SELECT }) : null
+      if (!row) fail(404, INVALID_LINK)
+      const brand = publicBrand(row)
+      if (brand.path) return ok(appManifest(brand, `${brand.path}/parent/report/${token}`))
       return ok({
         id: `/parent/report/${token}`, start_url: `/parent/report/${token}`, scope: "/", display: "standalone",
-        name: "Examnix report", short_name: "Examnix", theme_color: "#3D5BD9", background_color: "#F7F8FC",
+        name: brand.appName, short_name: brand.appName, theme_color: brand.color, background_color: "#F7F8FC",
         icons: [{ src: "/images/Examnix-logo.png", sizes: "506x506", type: "image/png", purpose: "any" }],
       })
     }

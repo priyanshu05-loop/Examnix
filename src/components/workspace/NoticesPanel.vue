@@ -152,7 +152,7 @@ watch(() => props.startAdd, (start) => {
       </li>
     </ul>
 
-    <AppSheet :open="formOpen" :title="editing ? 'Edit notice' : 'Post notice'" subtitle="Shown inside the Examnix portals and on the parent report page." @close="formOpen = false">
+    <AppSheet :open="formOpen" :title="editing ? 'Edit notice' : 'Post notice'" subtitle="Shown in your app and on the parent report page." @close="formOpen = false">
       <form id="notice-form" class="space-y-4" @submit.prevent="save">
         <label class="block"><span class="field-label">Title *</span><input v-model.trim="form.title" required maxlength="120" class="field" placeholder="e.g. Holiday on Monday" /></label>
         <label class="block"><span class="field-label">Message *</span><textarea v-model.trim="form.body" required maxlength="3000" rows="5" class="field py-3" /></label>
@@ -166,10 +166,10 @@ watch(() => props.startAdd, (start) => {
           <label class="block"><span class="field-label">Class</span><select v-model="form.standard" class="field" @change="form.batch = ''"><option value="">All classes</option><option v-if="form.standard && !classes.some((item) => item.standard === form.standard)" :value="form.standard">Class {{ form.standard }}</option><option v-for="item in classes" :key="item.standard" :value="item.standard">Class {{ item.standard }}</option></select></label>
           <label class="block"><span class="field-label">Batch</span><select v-model="form.batch" class="field" :disabled="!form.standard"><option value="">All batches</option><option v-if="form.batch && !batches.includes(form.batch)" :value="form.batch">{{ form.batch }}</option><option v-for="batch in batches" :key="batch" :value="batch">{{ batch }}</option></select></label>
           <label class="block"><span class="field-label">Show until</span><input v-model="form.expiresOn" type="date" class="field" /></label>
-          <label class="flex min-h-[46px] items-center gap-3 self-end text-sm font-bold"><input v-model="form.pinned" type="checkbox" class="h-5 w-5 accent-[#3D5BD9]" />Keep at the top</label>
+          <label class="flex min-h-[46px] items-center gap-3 self-end text-sm font-bold"><input v-model="form.pinned" type="checkbox" class="h-5 w-5 accent-pen" />Keep at the top</label>
         </div>
         <label class="flex items-start gap-3 rounded-xl bg-white p-4 ring-1 ring-ink/[0.1]">
-          <input v-model="notify" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-[#3D5BD9]" />
+          <input v-model="notify" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-pen" />
           <span class="min-w-0"><b class="block text-sm">{{ editing ? "Send the phone notification again" : "Send a phone notification" }}</b><span class="block text-sm text-ink/65" aria-live="polite">{{ reach === null ? "Pops up for everyone who turned notifications on." : reach ? `Will pop up on ${devicesText(reach)}.` : "Nobody in this group has turned notifications on yet. They can do it on their home page; parents on the report link." }}</span></span>
         </label>
         <p v-if="formError" class="rounded-xl border border-redmargin/30 bg-white p-3 text-sm text-redmargin" role="alert">{{ formError }}</p>
