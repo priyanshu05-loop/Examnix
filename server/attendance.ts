@@ -103,7 +103,7 @@ export function buildParentMessage(input: {
   const when = dayString(input.day) === (input.today ?? indiaToday()) ? `today (${label})` : `on ${label}`
   const what = input.status === "LATE" ? "came late" : input.status === "LEAVE" ? "was on leave" : "was absent"
   const ask = input.status === "ABSENT" ? " Please contact us if this is unexpected." : ""
-  return `Dear ${input.parentName || "Parent"}, ${input.studentName} ${what} ${when} for the ${input.subject} lecture at ${input.instituteName}.${ask} — sent via Examnix`
+  return `Dear ${input.parentName || "Parent"}, ${input.studentName} ${what} ${when} for the ${input.subject} lecture at ${input.instituteName}.${ask}`
 }
 
 const NOTIFY_STATUSES: AttendanceStatus[] = ["ABSENT", "LATE", "LEAVE"]
@@ -331,6 +331,7 @@ async function pushAttendance(
   if (dayString(session.date) !== indiaToday()) return 0
   const job = (studentId: string, words: string): PushJob => ({
     to: [parentKey(studentId)],
+    instituteId: context.instituteId,
     title: context.instituteName,
     body: `${students.get(studentId)?.name || "Your child"} ${words} the ${session.subject} lecture today (${prettyDay(session.date)}).`,
     tag: `attendance-${session.id}-${studentId}`,

@@ -3,6 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { useRoute } from "vue-router"
 import { useHead } from "@vueuse/head"
 import { CalendarCheck, GraduationCap, IndianRupee, Megaphone, MessageSquareQuote, Printer, Trophy } from "lucide-vue-next"
+import InstallCard from "@/components/workspace/InstallCard.vue"
+import { appBase, appBrand, brand, brandLogo, clearBrand, forgetParentReport, rememberBrand, rememberParentReport, showBrand, type Brand } from "@/lib/brand"
+import { isInstalled, isIos } from "@/lib/push"
 import { platformApiUrl } from "@/lib/platformApi"
 import PushCard from "@/components/workspace/PushCard.vue"
 import { inr, PAYMENT_MODE_LABEL, type PaymentMode } from "@/config/money"
@@ -12,7 +15,7 @@ import { inr, PAYMENT_MODE_LABEL, type PaymentMode } from "@/config/money"
 type Tally = { percent: number | null; lectures: number; present: number; absent: number; late: number; leave: number }
 type Report = {
   instituteName: string
-  institute: { name: string; logoUrl: string | null; address: string | null; phone: string | null } | null
+  institute: { name: string; logoUrl: string | null; address: string | null; phone: string | null; app: Brand } | null
   student: { name: string; standard: string; batch: string | null; rollNumber: string | null }
   tests: {
     count: number; averagePercent: number | null; rank: { position: number; of: number } | null
@@ -31,14 +34,13 @@ type Report = {
 }
 
 const route = useRoute()
-const instituteLogo = computed(() => (report.value?.institute?.logoUrl ? platformApiUrl(report.value.institute.logoUrl) : null))
 const report = ref<Report | null>(null)
 const token = String(route.params.token || "")
 const error = ref("")
 const loading = ref(true)
 
 useHead(() => ({
-  title: report.value ? `${report.value.student.name} · Progress report — Examnix` : "Progress report — Examnix",
+  title: report.value ? `${report.value.student.name} · Progress report` : "Progress report",
   meta: [{ name: "robots", content: "noindex, nofollow" }, { name: "referrer", content: "no-referrer" }],
 }))
 
@@ -62,7 +64,7 @@ function printPage() {
   window.print()
 }
 
-// The Home Screen icon (needed for notifications on iPhone) must open this report, not the Examnix home page.
+// The Home Screen icon (needed for notifications on iPhone) must open this report, not the first page. Android remembers the report instead.
 let siteManifest: { link: HTMLLinkElement; href: string | null } | null = null
 function useReportManifest() {
   const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]') || document.head.appendChild(Object.assign(document.createElement("link"), { rel: "manifest" }))
@@ -70,6 +72,7 @@ function useReportManifest() {
   link.href = platformApiUrl(`/api/platform/public/parent-report/${encodeURIComponent(token)}/manifest`)
 }
 onBeforeUnmount(() => {
+  clearBrand()
   if (!siteManifest) return
   if (siteManifest.href) siteManifest.link.setAttribute("href", siteManifest.href)
   else siteManifest.link.remove()
@@ -79,9 +82,21 @@ onMounted(async () => {
   try {
     const response = await fetch(platformApiUrl(`/api/platform/public/parent-report/${encodeURIComponent(token)}`), { credentials: "omit", referrerPolicy: "no-referrer" })
     const data = await response.json().catch(() => ({})) as Report & { error?: string }
+    if (response.status === 404) forgetParentReport(token)
     if (!response.ok) throw new Error(data.error || "This report could not be opened.")
+    const app = data.institute?.app
+    // Links sent before the institute had an app, or opened in another institute's app.
+    if (app?.path && app.path !== appBase && !isInstalled()) {
+      window.location.replace(`${app.path}/parent/report/${encodeURIComponent(token)}`)
+      return
+    }
+    if (app) {
+      rememberBrand(app)
+      void showBrand(app.id)
+      if (app.id === appBrand?.id) rememberParentReport(token)
+    }
     report.value = data
-    useReportManifest()
+    if (!appBrand || isIos()) useReportManifest()
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
@@ -93,15 +108,11 @@ onMounted(async () => {
 <template>
   <div class="min-h-screen bg-paper text-ink">
     <header class="bg-pen text-white print:bg-white print:text-ink">
-      <div class="mx-auto flex max-w-3xl items-end justify-between gap-3 px-5 py-4">
+      <div class="mx-auto flex max-w-3xl items-center justify-between gap-3 px-5 py-4">
         <div class="min-w-0">
-          <p class="flex items-center gap-2 font-display text-2xl font-extrabold tracking-tight"><img src="/images/Examnix-logo.png" alt="" class="h-8 w-8 rounded-lg bg-white" />Examnix</p>
-          <p v-if="report" class="mt-1 flex items-center gap-2 text-sm text-white/85 print:text-ink/70">
-            <img v-if="instituteLogo" :src="instituteLogo" alt="" class="h-6 w-6 shrink-0 rounded-md bg-white object-contain" />
-            <span class="truncate">for {{ report.institute?.name || report.instituteName }}</span>
-          </p>
+          <p class="flex min-h-10 items-center gap-3 font-display text-xl font-extrabold leading-tight tracking-tight sm:text-2xl"><img v-if="brandLogo" :src="brandLogo" alt="" class="h-10 w-10 shrink-0 rounded-xl bg-white object-contain" /><span class="min-w-0 break-words">{{ brand?.name || report?.instituteName }}</span></p>
         </div>
-        <p class="font-mono text-[10px] uppercase tracking-[0.25em] text-white/75 print:text-ink/50">Progress report</p>
+        <p class="shrink-0 text-xs font-semibold text-white/85 print:text-ink/50">Progress report</p>
       </div>
     </header>
 
@@ -114,6 +125,7 @@ onMounted(async () => {
       <div v-else-if="error" class="mx-auto mt-10 max-w-md rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-ink/[0.07]" role="alert">
         <p class="font-display text-2xl font-bold">Report not available</p>
         <p class="mt-2 text-sm text-ink/60">{{ error }}</p>
+        <RouterLink v-if="appBrand" to="/?choose=1" class="mt-4 inline-flex min-h-[44px] items-center font-bold text-pen">Go to sign in</RouterLink>
       </div>
 
       <template v-else-if="report">
@@ -124,6 +136,7 @@ onMounted(async () => {
           </div>
           <button class="inline-flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold print:hidden" @click="printPage"><Printer class="h-4 w-4" aria-hidden="true" />Print / Save PDF</button>
         </section>
+        <InstallCard v-if="!isIos()" />
         <PushCard :owner="{ kind: 'parent', token }" about="Absences, notices and fee reminders pop up right away." />
         <section v-if="report.notices.length" class="mt-5 rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07] print:hidden" aria-labelledby="report-notices">
           <h2 id="report-notices" class="flex items-center gap-2 font-display text-xl font-bold"><Megaphone class="h-5 w-5 text-pen" aria-hidden="true" />Notices</h2>
@@ -242,6 +255,7 @@ onMounted(async () => {
           Questions? Contact {{ report.institute.name }}<template v-if="report.institute.phone"> · <a :href="`tel:${report.institute.phone}`" class="font-bold text-pen underline">{{ report.institute.phone }}</a></template><template v-if="report.institute.address"> · {{ report.institute.address }}</template>
         </p>
         <p class="mt-1 text-center text-xs font-bold text-ink/40">Powered by Examnix</p>
+        <RouterLink v-if="appBrand" to="/?choose=1" class="mx-auto mt-4 flex min-h-[44px] w-fit items-center text-sm font-bold text-pen print:hidden">Student or teacher sign in</RouterLink>
       </template>
     </main>
   </div>

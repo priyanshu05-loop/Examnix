@@ -48,14 +48,14 @@ function optionalText(value: unknown, label: string, max: number): string | null
   return result
 }
 
-function optionalEmail(value: unknown, label: string): string | null {
+export function optionalEmail(value: unknown, label: string): string | null {
   const email = optionalText(value, label, 254)
   if (!email) return null
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, `${label} is not a valid email address.`)
   return email.toLowerCase()
 }
 
-function optionalPhone(value: unknown, label: string): string | null {
+export function optionalPhone(value: unknown, label: string): string | null {
   const raw = optionalText(value, label, 30)
   if (!raw) return null
   const cleaned = raw.replace(/[\s()-]/g, "")
@@ -243,7 +243,7 @@ export async function linkTeacherProfileOnJoin(instituteId: string, userId: stri
   })
 }
 
-async function teacherDirectory(instituteId: string) {
+export async function teacherDirectory(instituteId: string) {
   const conductors = await prisma.membership.findMany({
     where: { instituteId, role: MembershipRole.CONDUCTOR },
     select: { id: true, status: true, user: { select: { id: true, name: true, email: true } } },
@@ -264,7 +264,7 @@ async function teacherDirectory(instituteId: string) {
       select: { id: true, userId: true, standard: true, subject: true, batch: true },
     }),
     prisma.invitation.findMany({
-      where: { instituteId, acceptedAt: null, role: MembershipRole.CONDUCTOR },
+      where: { instituteId, OR: [{ acceptedAt: null }, { acceptedAt: { isSet: false } }], role: MembershipRole.CONDUCTOR },
       select: { email: true, expiresAt: true },
       orderBy: { createdAt: "desc" },
     }),
@@ -280,6 +280,7 @@ async function teacherDirectory(instituteId: string) {
       name: profile.name,
       email: profile.email,
       phone: profile.phone,
+      appSentAt: profile.appSentAt,
       qualification: profile.qualification,
       subjects: profile.subjects,
       joiningDate: profile.joiningDate,
@@ -355,6 +356,10 @@ async function updateTeacher(instituteId: string, actorRole: MembershipRole, tea
   }
   if (!Object.keys(data).length) fail(400, "Nothing to update.")
   await prisma.teacherProfile.update({ where: { id: profile.id }, data })
+  if (data.isActive === false) {
+    // Join links already sent must not bring them back.
+    await prisma.invitation.updateMany({ where: { instituteId, email: profile.email, role: MembershipRole.CONDUCTOR, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } })
+  }
 }
 
 /** Is this student in one of the teacher's classes (class, batch and subject)? */

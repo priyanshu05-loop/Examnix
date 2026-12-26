@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router"
+import { appBase, appBrand } from "@/lib/brand"
 
 const Home = () => import("@/pages/Home.vue")
 const Extract = () => import("@/pages/Extract.vue")
@@ -13,12 +14,14 @@ const Institute = () => import("@/pages/Institute.vue")
 const StudentHistory = () => import("@/pages/StudentHistory.vue")
 const StudentPortal = () => import("@/pages/StudentPortal.vue")
 const TeacherPortal = () => import("@/pages/TeacherPortal.vue")
+const AppWelcome = () => import("@/pages/AppWelcome.vue")
+const Admin = () => import("@/pages/Admin.vue")
 const ParentReport = () => import("@/pages/ParentReport.vue")
 
 export const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(appBase),
   routes: [
-    { path: "/", name: "home", component: Home },
+    { path: "/", name: "home", component: appBrand ? AppWelcome : Home },
     { path: "/extract", name: "extract", component: Extract, alias: ["/ai-extractor"] },
     { path: "/review", name: "review", component: Review, alias: ["/review-interface"] },
     { path: "/cbt/test", redirect: "/test" },
@@ -34,6 +37,7 @@ export const router = createRouter({
     { path: "/student/portal", name: "student-portal", component: StudentPortal },
     { path: "/teacher", name: "teacher-portal", component: TeacherPortal },
     { path: "/parent/report/:token", name: "parent-report", component: ParentReport },
+    ...(appBrand ? [] : [{ path: "/admin", name: "admin", component: Admin }]),
   ],
   scrollBehavior() {
     return { top: 0 }
@@ -41,6 +45,8 @@ export const router = createRouter({
 })
 
 router.beforeEach((to) => {
+  // A paused app shows only its first page. A test that was already running can still be finished.
+  if (appBrand?.stopped && !["home", "test", "results", "shared-results"].includes(String(to.name))) return { name: "home", replace: true }
   if (to.name === "results" && sessionStorage.getItem("rpdf2cbt-shared-submitted") === "1") {
     return { name: "shared-results", replace: true }
   }

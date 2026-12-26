@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue"
 import { MessageCircle, Phone, Plus, Send, SlidersHorizontal, UserPlus, X } from "lucide-vue-next"
 import AppSheet from "./AppSheet.vue"
 import TeacherControlView from "./TeacherControlView.vue"
+import { sendAppNow } from "./sendApp"
 import { dateInput, errorText, initials, instituteApi, rupees, shortDate, whatsappLink, type ClassEntry, type TeacherRow } from "./api"
 
 const props = defineProps<{ instituteId: string; instituteName: string; teacherId?: string; startAdd?: boolean }>()
@@ -24,6 +25,8 @@ const teachers = ref<TeacherRow[]>([])
 const loading = ref(false)
 const loadError = ref("")
 const toast = ref("")
+// Shown in the form sheet right after adding.
+const added = ref<{ teacher: TeacherRow; invited: boolean } | null>(null)
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
 const chosen = computed(() => teachers.value.find((teacher) => teacher.id === props.teacherId) || null)
@@ -73,6 +76,7 @@ const formError = ref("")
 const joinedEditing = computed(() => Boolean(editing.value?.userId && editing.value.status !== "INVITED"))
 
 function openAdd() {
+  added.value = null
   editing.value = null
   form.value = { name: "", email: "", phone: "", subjects: "", qualification: "", joiningDate: new Date().toISOString().slice(0, 10), payType: "", payRate: "" }
   formClasses.value = []
@@ -83,6 +87,7 @@ function openAdd() {
 }
 
 function openEdit(teacher: TeacherRow) {
+  added.value = null
   editing.value = teacher
   form.value = {
     name: teacher.name, email: teacher.email, phone: teacher.phone || "", subjects: teacher.subjects.join(", "),
@@ -165,14 +170,24 @@ async function saveTeacher() {
         body: { ...details, email: form.value.email, classes: formClasses.value },
       })
       teachers.value = result.teachers
-      formOpen.value = false
-      showToast(result.invited ? `Invite sent to ${form.value.email}. Their classes are ready once they join.` : `${form.value.name}'s details and classes saved.`)
+      const teacher = result.teachers.find((item) => item.email === form.value.email.trim().toLowerCase())
+      if (teacher) added.value = { teacher, invited: result.invited }
+      else formOpen.value = false
     }
     emit("changed")
   } catch (reason) {
     formError.value = errorText(reason)
   } finally {
     saving.value = false
+  }
+}
+
+async function sendApp(teacher: TeacherRow) {
+  try {
+    await sendAppNow(props.instituteId, "teachers", teacher.id)
+    await load()
+  } catch (reason) {
+    showToast(errorText(reason))
   }
 }
 
@@ -262,6 +277,7 @@ watch(() => props.startAdd, (start) => {
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-ink/10 pt-3 text-xs">
           <span class="mr-auto font-bold" :class="teacher.payType ? '' : 'text-ink/40'">{{ payText(teacher) }}</span>
           <a v-if="teacher.phone" :href="`tel:${teacher.phone}`" class="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-paper px-2.5 font-semibold hover:bg-pen/10"><Phone class="h-3.5 w-3.5" aria-hidden="true" />Call</a>
+          <button v-if="teacher.phone && teacher.status !== 'INACTIVE'" class="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-hlgreen/40 px-2.5 font-semibold hover:bg-hlgreen/70" @click="sendApp(teacher)"><Send class="h-3.5 w-3.5" aria-hidden="true" />Send app</button>
           <a v-if="teacher.phone" :href="whatsappLink(teacher.phone, `Hello ${teacher.name}, this is ${instituteName}.`)" target="_blank" rel="noopener" class="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-hlgreen/40 px-2.5 font-semibold hover:bg-hlgreen/70"><MessageCircle class="h-3.5 w-3.5" aria-hidden="true" />WhatsApp</a>
           <button v-if="teacher.status === 'INVITED'" class="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-pen/10 px-2.5 font-semibold text-pen hover:bg-pen/15" @click="resendInvite(teacher)"><Send class="h-3.5 w-3.5" aria-hidden="true" />Resend invite</button>
         </div>
@@ -270,8 +286,13 @@ watch(() => props.startAdd, (start) => {
     </ul>
     </template>
 
-    <AppSheet :open="formOpen" :title="editing ? 'Edit teacher' : 'Add teacher'" :subtitle="editing ? editing.email : 'They will get an email invite to join your institute.'" wide @close="formOpen = false">
-      <form id="teacher-form" class="space-y-5" @submit.prevent="saveTeacher">
+    <AppSheet :open="formOpen" :title="added ? 'Teacher added' : editing ? 'Edit teacher' : 'Add teacher'" :subtitle="added ? undefined : editing ? editing.email : 'They will get an email invite to join your institute.'" wide @close="formOpen = false">
+      <div v-if="added" class="space-y-4">
+        <p class="rounded-2xl bg-hlgreen/35 p-4 text-sm"><b class="block font-display text-lg">{{ added.teacher.name }} is added</b>{{ added.invited ? `We emailed an invite to ${added.teacher.email}. You can also send your app on WhatsApp.` : "They already have an account. Send them your app on WhatsApp." }}</p>
+        <button v-if="added.teacher.phone" class="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#1C7C3C] px-4 text-sm font-bold text-white" @click="sendApp(added.teacher)"><MessageCircle class="h-4 w-4" aria-hidden="true" />Send app on WhatsApp</button>
+        <p v-else class="text-sm text-ink/65">Add their phone number to send the app on WhatsApp.</p>
+      </div>
+      <form v-else id="teacher-form" class="space-y-5" @submit.prevent="saveTeacher">
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="block"><span class="field-label">Full name *</span><input v-model.trim="form.name" required maxlength="100" class="field" placeholder="e.g. Priya Sharma" /></label>
           <label v-if="!editing" class="block"><span class="field-label">Email *</span><input v-model.trim="form.email" required type="email" maxlength="254" class="field" placeholder="teacher@example.com" /></label>
@@ -331,7 +352,8 @@ watch(() => props.startAdd, (start) => {
         </div>
       </form>
       <template #footer>
-        <button type="submit" form="teacher-form" :disabled="saving" class="min-h-[48px] w-full rounded-xl bg-pen text-sm font-bold text-white disabled:opacity-50">
+        <button v-if="added" class="min-h-[48px] w-full rounded-xl bg-pen text-sm font-bold text-white" @click="formOpen = false">Done</button>
+        <button v-else type="submit" form="teacher-form" :disabled="saving" class="min-h-[48px] w-full rounded-xl bg-pen text-sm font-bold text-white disabled:opacity-50">
           {{ saving ? "Saving…" : editing ? "Save changes" : "Add teacher & send invite" }}
         </button>
       </template>

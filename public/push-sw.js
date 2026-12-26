@@ -1,12 +1,12 @@
-// Shows phone/computer notifications, even when Examnix is closed. Separate from the offline service worker.
+// Shows phone/computer notifications, even when the app is closed. Separate from the offline service worker.
 self.addEventListener("install", () => self.skipWaiting())
 
 self.addEventListener("push", (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch { /* show the plain fallback */ }
-  event.waitUntil(self.registration.showNotification(data.title || "Examnix", {
+  event.waitUntil(self.registration.showNotification(data.title || "New message", {
     body: data.body || "You have a new message.",
-    icon: "/images/Examnix-logo.png",
+    icon: data.icon || "/images/Examnix-logo.png",
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),
     data: { url: data.url || "/" },

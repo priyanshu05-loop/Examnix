@@ -82,7 +82,7 @@ async function pushNotice(instituteId: string, instituteName: string, noticeId: 
   if (target.expiresOn && target.expiresOn < indiaToday()) return 0
   try {
     const { teachers, others } = await noticeOwners(instituteId, target)
-    const message = { title: `${instituteName}: ${data.title}`, body: data.body, tag: `notice-${noticeId}` }
+    const message = { instituteId, title: `${instituteName}: ${data.title}`, body: data.body, tag: `notice-${noticeId}` }
     const { devices } = await sendPush([{ ...message, to: others, url: "?tab=notices" }, { ...message, to: teachers, url: "/teacher?tab=notices" }])
     await prisma.notice.updateMany({ where: { id: noticeId, instituteId }, data: { pushedAt: new Date(), pushedCount: devices } })
     return devices

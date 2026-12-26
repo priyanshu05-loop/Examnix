@@ -312,7 +312,7 @@ async function remove() {
       <div v-if="picked" class="space-y-5">
         <div v-if="picked.date >= today">
           <h3 class="font-bold">Only this day</h3>
-          <label class="mt-1 flex min-h-[44px] items-center gap-3 text-sm"><input v-model="notify" type="checkbox" class="h-5 w-5 shrink-0 accent-[#3D5BD9]" />Send a phone notification to the class, parents and teacher</label>
+          <label class="mt-1 flex min-h-[44px] items-center gap-3 text-sm"><input v-model="notify" type="checkbox" class="h-5 w-5 shrink-0 accent-pen" />Send a phone notification to the class, parents and teacher</label>
           <button v-if="picked.status === 'CANCELLED' || picked.substitute" class="mt-2 min-h-[46px] w-full rounded-xl bg-white text-sm font-bold ring-1 ring-ink/15" :disabled="saving" @click="change('ON')">Undo and run it as usual</button>
           <template v-else>
             <label class="mt-2 block"><span class="field-label">Reason (shown to students)</span><input v-model.trim="note" maxlength="200" class="field" placeholder="Optional" /></label>

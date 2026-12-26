@@ -259,7 +259,7 @@ async function pushChange(institute: { id: string; name: string }, slot: Slot, d
     const lecture = `${slot.subject}, Class ${slot.standard}${slot.batch ? ` ${slot.batch}` : ""}, ${when}`
     const newTeacher = teachers.find((teacher) => teacher.id === substitute)?.name
     const text = status === "CANCELLED" ? "is cancelled." : status === "ON" ? "will run as usual." : `will be taken by ${newTeacher || "another teacher"}.`
-    const message = { title: institute.name, url: "?tab=timetable", tag: `lecture-${slot.id}-${day}` }
+    const message = { instituteId: institute.id, title: institute.name, url: "?tab=timetable", tag: `lecture-${slot.id}-${day}` }
     const body = `${lecture} ${text}${note ? ` ${note}` : ""}`
     const { devices } = await sendPush([
       { ...message, body, to: familyKeys(students.filter((student) => lectureForStudent(slot, student))) },

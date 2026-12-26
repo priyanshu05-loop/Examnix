@@ -88,6 +88,35 @@ export async function createStudentPortalSession(studentProfileId: string): Prom
   return { token, maxAge }
 }
 
+/** Examnix can pause an institute (Institute.stoppedAt, set in admin.ts): its people keep their data but can't open it. */
+export function stoppedMessage(role?: MembershipRole): string {
+  return role === "OWNER" ? "This app is paused right now. Please contact Examnix." : "This app is paused right now. Please contact your institute."
+}
+function stopped(role?: MembershipRole): never {
+  throw Object.assign(new Error(stoppedMessage(role)), { status: 403, stopped: true })
+}
+/** For places that only ask who is signed in: a paused institute's student counts as signed out. */
+export function noStudentWhenStopped(error: unknown): null {
+  if (error instanceof Error && "stopped" in error) return null
+  throw error
+}
+export async function requireRunning(instituteId: string): Promise<void> {
+  if ((await prisma.institute.findUnique({ where: { id: instituteId }, select: { stoppedAt: true } }))?.stoppedAt) stopped()
+}
+
+/** Where this person works. Paused institutes are left out; stoppedRole tells that there was one. */
+export async function staffMemberships(userId: string) {
+  const all = await prisma.membership.findMany({
+    where: { userId, status: "ACTIVE" },
+    select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true, stoppedAt: true } } },
+    orderBy: { createdAt: "asc" },
+  })
+  return {
+    memberships: all.filter((item) => !item.institute.stoppedAt).map(({ institute: { stoppedAt: _stoppedAt, ...institute }, ...item }) => ({ ...item, institute })),
+    stoppedRole: all.find((item) => item.institute.stoppedAt)?.role ?? null,
+  }
+}
+
 export async function currentStudent(headers: IncomingHttpHeaders) {
   const token = cookieValue(headers, STUDENT_SESSION_COOKIE)
   if (!token) return null
@@ -111,7 +140,7 @@ export async function currentStudent(headers: IncomingHttpHeaders) {
           accessCodeExpiresAt: true,
           accessCodeRevokedAt: true,
           isActive: true,
-          institute: { select: { id: true, name: true, logoUpdatedAt: true } },
+          institute: { select: { id: true, name: true, slug: true, logoUpdatedAt: true, stoppedAt: true } },
         },
       },
     },
@@ -124,12 +153,14 @@ export async function currentStudent(headers: IncomingHttpHeaders) {
     if (session) await prisma.studentPortalSession.deleteMany({ where: { tokenHash } })
     return null
   }
+  const { stoppedAt, ...institute } = profile.institute
+  if (stoppedAt) stopped()
   await prisma.studentProfile.update({
     where: { id: profile.id },
     data: { lastAccessedAt: now },
   })
   const { accessCodeHash: _accessCodeHash, accessCodeRevokedAt: _accessCodeRevokedAt, ...student } = profile
-  return student
+  return { ...student, institute }
 }
 
 export async function revokeStudentPortalSession(headers: IncomingHttpHeaders): Promise<void> {
@@ -172,10 +203,11 @@ export async function requireMembership(
       id: true,
       instituteId: true,
       role: true,
-      institute: { select: { id: true, name: true, slug: true } },
+      institute: { select: { id: true, name: true, slug: true, stoppedAt: true } },
     },
   })
   if (!membership) throw Object.assign(new Error("You do not have permission to access this institute."), { status: 403 })
+  if (membership.institute.stoppedAt) stopped(membership.role)
   return membership
 }
 
@@ -245,11 +277,12 @@ export function unconsumedChallengeFilter(): Prisma.AuthChallengeWhereInput {
   }
 }
 
-export async function sendVerificationCode(email: string, code: string): Promise<void> {
+export async function sendVerificationCode(email: string, code: string, instituteName = "Examnix"): Promise<void> {
   await sendTransactionalEmail({
     to: email,
-    subject: "Your Examnix verification code",
-    text: `Your Examnix verification code is ${code}. It expires in ${CHALLENGE_MINUTES} minutes.`,
+    fromName: instituteName,
+    subject: `Your ${instituteName} verification code`,
+    text: `Your ${instituteName} verification code is ${code}. It expires in ${CHALLENGE_MINUTES} minutes.`,
   })
 }
 

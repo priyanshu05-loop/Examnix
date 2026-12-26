@@ -1,0 +1,143 @@
+import { MembershipRole } from "../generated/prisma/index.js"
+import { getEnv } from "./core.js"
+import { prisma } from "./db.js"
+import { appChanges } from "./instituteApp.js"
+import { BRAND_SELECT, logoChanges, profileChanges, publicBrand } from "./instituteProfile.js"
+import { invitationOrigin, invitationUrl, newInvitation, saveInvitation } from "./invitations.js"
+import { optionalEmail, optionalPhone } from "./people.js"
+import { newInstituteTrialFields } from "./plans.js"
+import { currentUser, normalizeEmail, type PlatformUser } from "./platformAuth.js"
+import type { PlatformRequest, PlatformResponse } from "./platform.js"
+
+/* Examnix's own page (/admin): add an institute that was sold, hand it to its owner, pause it.
+   Shows counts only, never an institute's students, marks or fees. */
+
+type JsonRecord = Record<string, unknown>
+
+function fail(status: number, message: string): never {
+  throw Object.assign(new Error(message), { status })
+}
+
+function ok(json: unknown, status = 200): PlatformResponse {
+  return { status, headers: { "Cache-Control": "no-store" }, json }
+}
+
+const adminEmails = () => getEnv("EXAMNIX_ADMIN_EMAILS").split(",").map(normalizeEmail).filter(Boolean)
+export const isAdminEmail = (email: string) => adminEmails().includes(normalizeEmail(email))
+/** Once Examnix has an admin, only the admin adds institutes. */
+export const signupOpen = () => adminEmails().length === 0
+
+const SELECT = { ...BRAND_SELECT, createdAt: true, ownerName: true, ownerPhone: true } as const
+
+async function listInstitutes() {
+  const [rows, owners, invitations, students, teachers] = await Promise.all([
+    prisma.institute.findMany({ select: SELECT, orderBy: { createdAt: "desc" } }),
+    prisma.membership.findMany({ where: { role: MembershipRole.OWNER, status: "ACTIVE" }, select: { instituteId: true, user: { select: { name: true, email: true } } }, orderBy: { createdAt: "asc" } }),
+    prisma.invitation.findMany({ where: { role: MembershipRole.OWNER }, select: { instituteId: true, email: true, expiresAt: true }, orderBy: { createdAt: "desc" } }),
+    prisma.studentProfile.groupBy({ by: ["instituteId"], where: { isActive: true }, _count: { _all: true } }),
+    prisma.membership.groupBy({ by: ["instituteId"], where: { role: MembershipRole.CONDUCTOR, status: "ACTIVE" }, _count: { _all: true } }),
+  ])
+  const count = (list: { instituteId: string; _count: { _all: number } }[], id: string) => list.find((item) => item.instituteId === id)?._count._all ?? 0
+  return rows.map((row) => {
+    const joined = owners.find((item) => item.instituteId === row.id)
+    const waiting = invitations.find((item) => item.instituteId === row.id)
+    return {
+      brand: publicBrand(row),
+      createdAt: row.createdAt,
+      students: count(students, row.id),
+      teachers: count(teachers, row.id),
+      owner: {
+        name: joined?.user.name ?? row.ownerName ?? "",
+        email: joined?.user.email ?? waiting?.email ?? "",
+        phone: row.ownerPhone ?? "",
+        status: joined ? "JOINED" : waiting && waiting.expiresAt > new Date() ? "WAITING" : "EXPIRED",
+      },
+    }
+  })
+}
+
+function ownerFields(body: JsonRecord) {
+  const name = typeof body.ownerName === "string" ? body.ownerName.trim() : ""
+  if (name.length < 2 || name.length > 100) fail(400, "Enter the owner's name.")
+  const email = optionalEmail(body.ownerEmail, "Owner email") ?? fail(400, "Enter the owner's email.")
+  const phone = optionalPhone(body.ownerPhone, "Owner phone") ?? fail(400, "Enter the owner's WhatsApp number.")
+  return { name, email, phone }
+}
+
+type Institute = Parameters<typeof publicBrand>[0]
+function ownerMessage(request: PlatformRequest, institute: Institute, owner: { name: string; email: string; phone: string }, token: string | null) {
+  const { path, name } = publicBrand(institute)
+  const app = `${invitationOrigin(request.headers).origin}${path ?? ""}`
+  const access = token
+    ? `Open your owner access here within 7 days, and sign in with ${owner.email}:\n${invitationUrl(request.headers, path, token)}`
+    : `Sign in as the owner with ${owner.email}:\n${app}`
+  return {
+    phone: owner.phone,
+    message: `Hello ${owner.name}! Your ${name} app is ready.\n\n${access}${token ? `\n\nApp link for your students, parents and teachers:\n${app}` : ""}\n\nAfter signing in, open Settings > Our app to send the app to everyone.`,
+  }
+}
+
+async function addInstitute(request: PlatformRequest, admin: PlatformUser, body: JsonRecord, uniqueSlug: (name: string) => Promise<string>) {
+  // Everything is checked before anything is saved.
+  const { name } = profileChanges({ name: body.name })
+  const owner = ownerFields(body)
+  const data = {
+    name: name!, ownerName: owner.name, ownerPhone: owner.phone,
+    ...appChanges({ appName: body.appName, color: body.color }),
+    ...logoChanges({ dataUrl: body.dataUrl, iconDataUrl: body.iconDataUrl ?? null }),
+    slug: await uniqueSlug(name!), ...newInstituteTrialFields(),
+  }
+  const { institute, token } = await prisma.$transaction(async (tx) => {
+    const institute = await tx.institute.create({ data, select: SELECT })
+    const invitation = newInvitation({ instituteId: institute.id, email: owner.email, role: MembershipRole.OWNER, createdById: admin.id })
+    await tx.invitation.create({ data: invitation.data })
+    return { institute, token: invitation.token }
+  })
+  return { id: institute.id, send: ownerMessage(request, institute, owner, token) }
+}
+
+/** The message for the owner. Before they join it holds a fresh link, and older links stop working. */
+async function ownerLink(request: PlatformRequest, admin: PlatformUser, institute: Institute, body: JsonRecord) {
+  const owner = ownerFields(body)
+  const joined = await prisma.membership.findFirst({ where: { instituteId: institute.id, role: MembershipRole.OWNER, status: "ACTIVE" }, select: { user: { select: { email: true } } }, orderBy: { createdAt: "asc" } })
+  await prisma.institute.update({ where: { id: institute.id }, data: { ownerName: owner.name, ownerPhone: owner.phone } })
+  if (joined) return { send: ownerMessage(request, institute, { ...owner, email: joined.user.email }, null) }
+  await prisma.invitation.updateMany({ where: { instituteId: institute.id, role: MembershipRole.OWNER, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } })
+  const { token } = await saveInvitation({ instituteId: institute.id, email: owner.email, role: MembershipRole.OWNER, createdById: admin.id })
+  return { send: ownerMessage(request, institute, owner, token) }
+}
+
+export async function dispatchAdminRequest(request: PlatformRequest, path: string, body: JsonRecord, uniqueSlug: (name: string) => Promise<string>): Promise<PlatformResponse | null> {
+  if (path === "/public/signup" && request.method.toUpperCase() === "GET") return ok({ open: signupOpen() })
+  if (!path.startsWith("/admin/")) return null
+  const method = request.method.toUpperCase()
+  const admin = await currentUser(request.headers)
+  if (!admin) fail(401, "Sign in is required.")
+  if (!isAdminEmail(admin.email)) fail(404, "Page not found.")
+
+  if (path === "/admin/institutes" && method === "GET") return ok({ institutes: await listInstitutes() })
+  if (path === "/admin/institutes" && method === "POST") {
+    const added = await addInstitute(request, admin, body, uniqueSlug)
+    return ok({ ...added, institutes: await listInstitutes() }, 201)
+  }
+  const route = /^\/admin\/institutes\/([a-f\d]{24})(\/owner-link)?$/.exec(path)
+  if (!route) fail(404, "Page not found.")
+  const institute = await prisma.institute.findUnique({ where: { id: route[1] }, select: SELECT })
+  if (!institute) fail(404, "Institute not found.")
+  if (route[2] && method === "POST") {
+    const result = await ownerLink(request, admin, institute, body)
+    return ok({ ...result, institutes: await listInstitutes() })
+  }
+  if (!route[2] && method === "PATCH") {
+    const data = {
+      ...("name" in body ? profileChanges({ name: body.name }) as { name: string } : {}),
+      ...("appName" in body || "color" in body ? appChanges({ ...("appName" in body ? { appName: body.appName } : {}), ...("color" in body ? { color: body.color } : {}) }) : {}),
+      ...("dataUrl" in body ? logoChanges({ dataUrl: body.dataUrl, iconDataUrl: body.iconDataUrl ?? null }) : {}),
+      ...(typeof body.stopped === "boolean" ? { stoppedAt: body.stopped ? new Date() : null } : {}),
+    }
+    if (!Object.keys(data).length) fail(400, "Nothing to update.")
+    await prisma.institute.update({ where: { id: institute.id }, data })
+    return ok({ institutes: await listInstitutes() })
+  }
+  fail(405, "Method not allowed.")
+}

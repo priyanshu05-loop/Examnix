@@ -8,7 +8,7 @@ export type PushState = "hidden" | "unsupported" | "install" | "blocked" | "off"
 const SCOPE = "/push-notifications/"
 
 export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-const isInstalled = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true
+export const isInstalled = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true
 const isSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window
 
 async function call<T>(path: string, method: string, body?: unknown): Promise<T> {

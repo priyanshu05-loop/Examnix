@@ -4,7 +4,7 @@ import path from "node:path"
 import type { IncomingHttpHeaders } from "node:http"
 import { MembershipRole, type Prisma } from "../generated/prisma/index.js"
 import { prisma } from "./db.js"
-import { currentStudent, currentUser } from "./platformAuth.js"
+import { currentStudent, currentUser, noStudentWhenStopped, staffMemberships } from "./platformAuth.js"
 import { teacherPermissions } from "./teacherPermissions.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
@@ -32,11 +32,7 @@ function fail(status: number, message: string): never {
 export async function boardDeckAccess(headers: IncomingHttpHeaders): Promise<BoardDeckAccess | null> {
   const user = await currentUser(headers)
   if (user) {
-    const memberships = await prisma.membership.findMany({
-      where: { userId: user.id, status: "ACTIVE" },
-      select: { role: true, institute: { select: { id: true, name: true } } },
-      orderBy: { createdAt: "asc" },
-    })
+    const { memberships } = await staffMemberships(user.id)
     if (memberships.length) {
       const generator = memberships.find((m) => GENERATOR_ROLES.includes(m.role))
       const primary = generator ?? memberships[0]
@@ -56,7 +52,7 @@ export async function boardDeckAccess(headers: IncomingHttpHeaders): Promise<Boa
       }
     }
   }
-  const student = await currentStudent(headers)
+  const student = await currentStudent(headers).catch(noStudentWhenStopped)
   if (student) {
     return {
       kind: "student",

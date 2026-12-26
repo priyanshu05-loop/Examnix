@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import {
-  BookOpenCheck, Building2, CalendarCheck, CalendarDays, FileText, GraduationCap, House, IndianRupee, Library, ListChecks, Megaphone, ReceiptText, ShieldCheck, Trophy, Users,
+  BookOpenCheck, Building2, CalendarCheck, CalendarDays, FileText, GraduationCap, House, IndianRupee, Library, ListChecks, Megaphone, ReceiptText, ShieldCheck, Smartphone, Trophy, Users,
 } from "lucide-vue-next"
 import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue"
 import ActionTile from "@/components/workspace/ActionTile.vue"
@@ -24,8 +24,10 @@ import MaterialsPanel from "@/components/institute/MaterialsPanel.vue"
 import FeesPanel from "@/components/institute/FeesPanel.vue"
 import ExpensesPanel from "@/components/institute/ExpensesPanel.vue"
 import InstituteProfileCard from "@/components/institute/InstituteProfileCard.vue"
+import OurAppPanel from "@/components/institute/OurAppPanel.vue"
 import PlanBilling from "@/components/institute/PlanBilling.vue"
 import TeamPanel from "@/components/institute/TeamPanel.vue"
+import { appBrand, belongsHere, signedOutPage } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
 import { BILLING_ENABLED } from "@/config/features"
 import { refreshSession } from "@/lib/useSession"
@@ -47,7 +49,7 @@ const MANAGER_MENU: NavGroup[] = [
     { id: "boarddeck", label: "Boarddeck", icon: BookOpenCheck, href: "/boarddeck" },
   ] },
   { label: "Money", items: [{ id: "fees", label: "Fees", icon: IndianRupee }, { id: "expenses", label: "Expenses", icon: ReceiptText }] },
-  { label: "Settings", items: [{ id: "profile", label: "Institute profile", icon: Building2 }, { id: "team", label: "Team access", icon: ShieldCheck }] },
+  { label: "Settings", items: [{ id: "profile", label: "Institute profile", icon: Building2 }, { id: "app", label: "Our app", icon: Smartphone }, { id: "team", label: "Team access", icon: ShieldCheck }] },
 ]
 
 const route = useRoute()
@@ -108,6 +110,7 @@ async function loadSession() {
       return
     }
     if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`)
+    result.memberships = result.memberships.filter((item) => belongsHere(item.institute.id))
     session.value = result
     let last = ""
     try { last = sessionStorage.getItem("examnix-institute") || "" } catch { /* private mode */ }
@@ -125,13 +128,15 @@ async function signOut() {
   await forgetPushOnSignOut("staff")
   await fetch(platformApiUrl("/api/platform/auth/logout"), { method: "POST", credentials: "same-origin" })
   void refreshSession()
-  await router.replace("/platform/sign-in")
+  await router.replace(signedOutPage)
 }
 
 async function renamed() {
   await refreshSession()
   const response = await fetch(platformApiUrl("/api/platform/me"), { credentials: "same-origin" })
-  if (response.ok) session.value = await response.json() as SessionInfo
+  if (!response.ok) return
+  const result = await response.json() as SessionInfo
+  session.value = { ...result, memberships: result.memberships.filter((item) => belongsHere(item.institute.id)) }
 }
 
 onMounted(loadSession)
@@ -153,7 +158,7 @@ onMounted(loadSession)
   >
     <div v-if="loading" class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true" aria-label="Loading your institute"><div v-for="n in 4" :key="n" class="h-32 animate-pulse rounded-2xl bg-white ring-1 ring-ink/[0.05]" /></div>
     <div v-else-if="error" class="mt-6 rounded-2xl bg-white p-5 ring-1 ring-redmargin/30" role="alert"><p class="text-sm text-redmargin">{{ error }}</p><button class="mt-3 min-h-[44px] rounded-xl bg-pen px-5 text-sm font-bold text-white" @click="loadSession">Try again</button></div>
-    <p v-else-if="!membership" class="mt-6 rounded-2xl bg-white p-6 text-ink/70 ring-1 ring-ink/[0.07]">You are not a member of an institute. Ask an institute owner to invite this email: {{ session?.user.email }}</p>
+    <p v-else-if="!membership" class="mt-6 rounded-2xl bg-white p-6 text-ink/70 ring-1 ring-ink/[0.07]"><template v-if="appBrand">This account is not from {{ appBrand.name }}. Sign out and use another email, or ask the institute to invite</template><template v-else>You are not a member of an institute. Ask an institute owner to invite</template> this email: {{ session?.user.email }}</p>
 
     <template v-else-if="isManager">
       <InstituteHome v-if="tab === 'home'" :institute-id="instituteId" @open="(page, extra) => go(page, extra)" />
@@ -172,6 +177,7 @@ onMounted(loadSession)
         <InstituteProfileCard :institute-id="instituteId" @renamed="renamed" />
         <PlanBilling v-if="BILLING_ENABLED" :institute-id="instituteId" />
       </template>
+      <OurAppPanel v-else-if="tab === 'app'" :institute-id="instituteId" />
       <TeamPanel v-else-if="tab === 'team'" :institute-id="instituteId" :is-owner="membership.role === 'OWNER'" @open-teachers="go('teachers')" />
     </template>
 

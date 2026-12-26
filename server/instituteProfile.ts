@@ -1,10 +1,11 @@
 import { MembershipRole } from "../generated/prisma/index.js"
+import { APP_NAME_MAX, DEFAULT_COLOR } from "../src/config/brand.js"
 import { prisma } from "./db.js"
 import { requireMembership, requireUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
-// Institute profile: logo, address and contact details. Examnix stays the main brand;
-// these show small underneath it on receipts, pay slips, ID cards and parent reports.
+// Institute profile: logo, address and contact details, plus the brand of its own app (name, colour, icon).
+// Portals, receipts, pay slips, ID cards and parent reports carry this brand.
 
 type JsonRecord = Record<string, unknown>
 
@@ -26,11 +27,51 @@ export function logoUrl(instituteId: string, logoUpdatedAt: Date | null | undefi
   return logoUpdatedAt ? `/api/platform/public/institute-logo/${instituteId}?v=${logoUpdatedAt.getTime()}` : null
 }
 
-export const PROFILE_SELECT = {
-  id: true, name: true, address: true, contactPhone: true, contactEmail: true, gstin: true, logoUpdatedAt: true,
+/** The form of an API address that works on its own (manifest, icons, notifications), not only through the pages' fetch helper. */
+export function publicApiUrl(url: string): string {
+  const [route, query] = url.slice("/api/platform".length).split("?")
+  return `/api/platform?${query ? `${query}&` : ""}__platformPath=${encodeURIComponent(route)}`
+}
+
+export const BRAND_SELECT = {
+  id: true, slug: true, name: true, appName: true, brandColor: true, logoUpdatedAt: true, appIconUpdatedAt: true, stoppedAt: true,
 } as const
 
-type ProfileRow = { id: string; name: string; address: string | null; contactPhone: string | null; contactEmail: string | null; gstin: string | null; logoUpdatedAt: Date | null }
+type BrandRow = { id: string; slug: string; name: string; appName: string | null; brandColor: string | null; logoUpdatedAt: Date | null; appIconUpdatedAt: Date | null; stoppedAt: Date | null }
+
+/** What anyone may see of an institute. `path` is null until the owner has given the app a logo. */
+export function publicBrand(row: BrandRow) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    appName: row.appName || row.name.slice(0, APP_NAME_MAX).trim(),
+    color: row.brandColor || DEFAULT_COLOR,
+    logoUrl: logoUrl(row.id, row.logoUpdatedAt),
+    iconUrl: row.appIconUpdatedAt ? `/api/platform/public/app-icon/${row.id}?v=${row.appIconUpdatedAt.getTime()}` : null,
+    stopped: Boolean(row.stoppedAt),
+    path: row.appIconUpdatedAt ? `/app/${row.slug}` : null,
+  }
+}
+export type PublicBrand = ReturnType<typeof publicBrand>
+
+const MAX_ICON_BYTES = 1024 * 1024
+/** Checks that this really is a 512 px square PNG, which phones need for an app icon. */
+export function iconBytes(dataUrl: unknown): Buffer {
+  const match = typeof dataUrl === "string" ? /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl) : null
+  const bytes = match ? Buffer.from(match[1], "base64") : null
+  if (!bytes || bytes.length < 33 || bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" || bytes.readUInt32BE(16) !== 512 || bytes.readUInt32BE(20) !== 512) {
+    fail(400, "The app icon could not be read. Upload the logo again.")
+  }
+  if (bytes.length > MAX_ICON_BYTES) fail(413, "The app icon is too large. Please choose a simpler image.")
+  return bytes
+}
+
+export const PROFILE_SELECT = {
+  ...BRAND_SELECT, address: true, contactPhone: true, contactEmail: true, gstin: true,
+} as const
+
+type ProfileRow = BrandRow & { address: string | null; contactPhone: string | null; contactEmail: string | null; gstin: string | null }
 
 export function publicProfile(row: ProfileRow) {
   return {
@@ -40,6 +81,7 @@ export function publicProfile(row: ProfileRow) {
     email: row.contactEmail ?? null,
     gstin: row.gstin ?? null,
     logoUrl: logoUrl(row.id, row.logoUpdatedAt),
+    app: publicBrand(row),
   }
 }
 
@@ -76,6 +118,16 @@ export function profileChanges(body: JsonRecord): Record<string, string | null> 
   return data
 }
 
+/** The logo for pages and prints, and (when sent along) the app icon made from it. */
+export function logoChanges(body: JsonRecord) {
+  const dataUrl = typeof body.dataUrl === "string" ? body.dataUrl : ""
+  const match = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl)
+  if (!match) fail(400, "Upload a JPG, PNG or WebP logo.")
+  if (Buffer.byteLength(match[1], "base64") > MAX_LOGO_BYTES) fail(413, "The logo is too large. Please choose a smaller image.")
+  const icon = body.iconDataUrl === undefined ? {} : { appIconData: (iconBytes(body.iconDataUrl), body.iconDataUrl as string), appIconUpdatedAt: new Date() }
+  return { logoData: dataUrl, logoUpdatedAt: new Date(), ...icon }
+}
+
 const PROFILE_ROUTE = /^\/institutes\/([a-f\d]{24})\/(profile|logo)$/
 const PUBLIC_LOGO = /^\/public\/institute-logo\/([a-f\d]{24})$/
 
@@ -107,12 +159,9 @@ export async function dispatchInstituteProfileRequest(request: PlatformRequest, 
     if (kind === "profile" && method === "PATCH") {
       await prisma.institute.update({ where: { id: instituteId }, data: profileChanges(body) })
     } else if (kind === "logo" && method === "PUT") {
-      const dataUrl = typeof body.dataUrl === "string" ? body.dataUrl : ""
-      const match = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl)
-      if (!match) fail(400, "Upload a JPG, PNG or WebP logo.")
-      if (Buffer.byteLength(match[1], "base64") > MAX_LOGO_BYTES) fail(413, "The logo is too large. Please choose a smaller image.")
-      await prisma.institute.update({ where: { id: instituteId }, data: { logoData: dataUrl, logoUpdatedAt: new Date() } })
+      await prisma.institute.update({ where: { id: instituteId }, data: logoChanges(body) })
     } else if (kind === "logo" && method === "DELETE") {
+      // The app icon stays, so apps already installed keep working.
       await prisma.institute.update({ where: { id: instituteId }, data: { logoData: null, logoUpdatedAt: null } })
     } else {
       fail(405, "Method not allowed.")

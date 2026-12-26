@@ -336,7 +336,7 @@ async function downloadExcel() {
     const { payments } = await instituteApi<{ payments: (LedgerPayment & { studentName: string; rollNumber: string | null; standard: string; batch: string | null })[] }>(props.instituteId, `/fees/payments?month=${month}`)
     const workbook = new ExcelJS.Workbook()
     const duesSheet = workbook.addWorksheet("Dues")
-    duesSheet.addRow([`Examnix fee dues · ${props.instituteName}`]).font = { bold: true, size: 13 }
+    duesSheet.addRow([`${props.instituteName} · Fee dues`]).font = { bold: true, size: 13 }
     duesSheet.addRow([])
     duesSheet.addRow(["Name", "Roll no.", "Class", "Batch", "Parent", "Parent phone", "Plans", "Total", "Paid", "Balance", "Due now", "Status", "Overdue since"]).font = { bold: true }
     for (const row of rows.value) {

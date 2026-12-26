@@ -20,7 +20,12 @@ import { dispatchExpensesRequest } from "./expenses.js"
 import { dispatchPushRequest } from "./push.js"
 import { dispatchParentReportRequest } from "./parentReports.js"
 import { dispatchQuestionBankRequest } from "./questionBank.js"
-import { dispatchInstituteProfileRequest } from "./instituteProfile.js"
+import { BRAND_SELECT, dispatchInstituteProfileRequest, publicBrand } from "./instituteProfile.js"
+import { dispatchInstituteAppRequest } from "./instituteApp.js"
+import { dispatchAdminRequest, isAdminEmail, signupOpen } from "./admin.js"
+import { dispatchAppInvitesRequest } from "./appInvites.js"
+import { invitationOrigin, invitationUrl, saveInvitation } from "./invitations.js"
+import { noStudentWhenStopped, staffMemberships, stoppedMessage } from "./platformAuth.js"
 import {
   consumeChallenge,
   createChallenge,
@@ -95,51 +100,17 @@ async function uniqueSlug(name: string): Promise<string> {
   fail(503, "Could not reserve an institute URL. Please try again.")
 }
 
-function invitationOrigin(headers: IncomingHttpHeaders): URL {
-  const configuredOrigin = getEnv("PUBLIC_APP_URL").trim()
-  if (configuredOrigin) {
-    try {
-      const url = new URL(configuredOrigin)
-      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-        fail(503, "PUBLIC_APP_URL must be an HTTP(S) URL without credentials.")
-      }
-      return url
-    } catch (error) {
-      if (error instanceof Error && "status" in error) throw error
-      fail(503, "PUBLIC_APP_URL must be a valid HTTP(S) URL.")
-    }
-  }
+const SIGNUP_CLOSED = "New institutes are added by the Examnix team. Please contact Examnix."
 
-  const requestOrigin = Array.isArray(headers.origin) ? headers.origin[0] : headers.origin
-  if (requestOrigin) {
-    try {
-      const url = new URL(requestOrigin)
-      if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) return url
-    } catch {
-      // The request origin is validated before invitation routes are dispatched.
-    }
-  }
-
-  const forwardedHost = headers["x-forwarded-host"] || headers.host || "localhost:5173"
-  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost).split(",")[0].trim()
-  const forwardedProto = headers["x-forwarded-proto"]
-  const protocol = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(",")[0].trim()
-  const localHost = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i.test(host)
-  const scheme = protocol === "http" || protocol === "https" ? protocol : localHost ? "http" : "https"
-  try {
-    return new URL(`${scheme}://${host}`)
-  } catch {
-    fail(503, "Could not determine the public application URL for this invitation.")
-  }
-}
-
-async function sendInvitation(email: string, instituteName: string, role: MembershipRole, token: string, headers: IncomingHttpHeaders) {
-  const inviteUrl = new URL("/platform/sign-in", invitationOrigin(headers))
-  inviteUrl.searchParams.set("invite", token)
+async function sendInvitation(email: string, instituteId: string, role: MembershipRole, token: string, headers: IncomingHttpHeaders) {
+  const institute = await prisma.institute.findUnique({ where: { id: instituteId }, select: BRAND_SELECT })
+  if (!institute) fail(404, "Institute not found.")
+  const { name: instituteName, path } = publicBrand(institute)
   await sendTransactionalEmail({
     to: email,
-    subject: `Join ${instituteName} on Examnix`,
-    text: `You have been invited to join ${instituteName} as a ${role.toLowerCase()}. Open this secure link to verify your email and accept the invitation: ${inviteUrl.href}\n\nThis invitation expires in 7 days.`,
+    fromName: instituteName,
+    subject: `Join ${instituteName}`,
+    text: `You have been invited to join ${instituteName} as a ${role.toLowerCase()}. Open this secure link to verify your email and accept the invitation: ${invitationUrl(headers, path, token)}\n\nThis invitation expires in 7 days.`,
   })
 }
 
@@ -165,13 +136,16 @@ async function requestCode(body: Record<string, unknown>) {
     purpose = "ACCEPT_INVITATION"
     payload = { invitationId: invitation.id }
   } else if (name && instituteName) {
+    if (!signupOpen()) fail(403, SIGNUP_CLOSED)
     purpose = "SIGN_UP"
     payload = { name, instituteName }
   }
 
   const { id, code, createdAt } = await createChallenge({ email, purpose, payload })
   try {
-    await sendVerificationCode(email, code)
+    // Asked from an institute's own app: the email carries its name.
+    const app = typeof body.app === "string" && body.app.length <= 80 ? await prisma.institute.findUnique({ where: { slug: body.app }, select: { name: true } }) : null
+    await sendVerificationCode(email, code, app?.name)
   } catch (error) {
     await prisma.authChallenge.updateMany({
       where: { id, ...unconsumedChallengeFilter() },
@@ -190,6 +164,7 @@ async function verifyCode(body: Record<string, unknown>) {
   let user = await prisma.user.findUnique({ where: { email: challenge.email } })
 
   if (challenge.purpose === "SIGN_UP") {
+    if (!signupOpen()) fail(403, SIGNUP_CLOSED)
     if (user) fail(409, "An account already exists for this email. Sign in instead.")
     const payload = challenge.payload as { name?: unknown; instituteName?: unknown } | null
     const name = text(payload?.name, "Name", 100)
@@ -222,23 +197,24 @@ async function verifyCode(body: Record<string, unknown>) {
         create: { instituteId: invitation.instituteId, userId: user!.id, role: invitation.role },
         update: { role: invitation.role, status: "ACTIVE" },
       })
+      // Links sent again earlier must not let someone back in after they are removed.
+      await tx.invitation.updateMany({ where: { instituteId: invitation.instituteId, email: invitation.email, id: { not: invitation.id }, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } })
       await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } })
     })
     await linkTeacherProfileOnJoin(invitation.instituteId, user.id, challenge.email, invitation.role)
+  } else if (!user && isAdminEmail(challenge.email)) {
+    user = await prisma.user.create({ data: { email: challenge.email, name: "Examnix admin", emailVerifiedAt: new Date() } })
   } else if (!user) {
     fail(401, "No account exists for this email. Create an institute account first or use an invitation.")
   }
 
   if (!user) fail(500, "Could not complete sign in.")
   const session = await createSession(user.id)
-  const memberships = await prisma.membership.findMany({
-    where: { userId: user.id, status: "ACTIVE" },
-    select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true } } },
-    orderBy: { createdAt: "asc" },
-  })
+  const { memberships } = await staffMemberships(user.id)
   return {
     user: { id: user.id, email: user.email, name: user.name },
     memberships,
+    admin: isAdminEmail(user.email),
     cookie: sessionCookie(session.token, session.maxAge),
   }
 }
@@ -267,19 +243,9 @@ async function createInvitation(input: {
     if (existingMembership?.status === "ACTIVE") fail(409, "This user is already a member of the institute.")
   }
 
-  const token = randomBytes(32).toString("base64url")
-  const invitation = await prisma.invitation.create({
-    data: {
-      instituteId: input.instituteId,
-      email,
-      role,
-      tokenHash: hashOpaqueToken(token),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      createdById: input.userId,
-    },
-  })
+  const { token, invitation } = await saveInvitation({ instituteId: input.instituteId, email, role, createdById: input.userId })
   try {
-    await sendInvitation(email, membership.institute.name, role, token, input.headers)
+    await sendInvitation(email, input.instituteId, role, token, input.headers)
   } catch (error) {
     await prisma.invitation.delete({ where: { id: invitation.id } })
     throw error
@@ -307,7 +273,7 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       return {
         status: 200,
         headers: { "Cache-Control": "no-store", "Set-Cookie": verified.cookie },
-        json: { user: verified.user, memberships: verified.memberships },
+        json: { user: verified.user, memberships: verified.memberships, admin: verified.admin },
       }
     }
     if (path === "/auth/logout" && method === "POST") {
@@ -321,28 +287,19 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
     if (path === "/me" && method === "GET") {
       const user = await currentUser(request.headers)
       if (!user) fail(401, "Sign in is required.")
-      const memberships = await prisma.membership.findMany({
-        where: { userId: user.id, status: "ACTIVE" },
-        select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true } } },
-        orderBy: { createdAt: "asc" },
-      })
+      const { memberships, stoppedRole } = await staffMemberships(user.id)
+      if (!memberships.length && stoppedRole && !isAdminEmail(user.email)) fail(403, stoppedMessage(stoppedRole))
       return { status: 200, headers: { "Cache-Control": "no-store" }, json: { user, memberships } }
     }
     if (path === "/session" && method === "GET") {
       // Who is signed in on this browser (staff and/or access-code student). Always 200 so pages can probe it quietly.
-      const [user, student] = await Promise.all([currentUser(request.headers), currentStudent(request.headers)])
-      const memberships = user
-        ? await prisma.membership.findMany({
-          where: { userId: user.id, status: "ACTIVE" },
-          select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true } } },
-          orderBy: { createdAt: "asc" },
-        })
-        : []
+      const [user, student] = await Promise.all([currentUser(request.headers), currentStudent(request.headers).catch(noStudentWhenStopped)])
+      const memberships = user ? (await staffMemberships(user.id)).memberships : []
       return {
         status: 200,
         headers: { "Cache-Control": "no-store" },
         json: {
-          staff: user ? { user, memberships } : null,
+          staff: user ? { user, memberships, admin: isAdminEmail(user.email) } : null,
           student: student ? { id: student.id, name: student.name, institute: student.institute } : null,
         },
       }
@@ -351,10 +308,10 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       const user = await requireUser(request.headers)
       const memberships = await prisma.membership.findMany({
         where: { userId: user.id, status: "ACTIVE" },
-        select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true, createdAt: true } } },
+        select: { id: true, role: true, institute: { select: { id: true, name: true, slug: true, createdAt: true, stoppedAt: true } } },
         orderBy: { institute: { name: "asc" } },
       })
-      return { status: 200, headers: { "Cache-Control": "no-store" }, json: { institutes: memberships } }
+      return { status: 200, headers: { "Cache-Control": "no-store" }, json: { institutes: memberships.filter((item) => !item.institute.stoppedAt) } }
     }
 
     const invitationMatch = /^\/institutes\/([a-f\d]{24})\/invitations$/.exec(path)
@@ -431,6 +388,9 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       }
     }
 
+    const adminResult = await dispatchAdminRequest(request, path, body, uniqueSlug)
+    if (adminResult) return adminResult
+
     const billingResult = await dispatchBillingRequest(request, path, body)
     if (billingResult) return billingResult
 
@@ -458,8 +418,14 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
     const parentReportResult = await dispatchParentReportRequest(request, path, body, invitationOrigin)
     if (parentReportResult) return parentReportResult
 
+    const appInvitesResult = await dispatchAppInvitesRequest(request, path, body)
+    if (appInvitesResult) return appInvitesResult
+
     const questionBankResult = await dispatchQuestionBankRequest(request, path, body)
     if (questionBankResult) return questionBankResult
+
+    const instituteAppResult = await dispatchInstituteAppRequest(request, path, body)
+    if (instituteAppResult) return instituteAppResult
 
     const instituteProfileResult = await dispatchInstituteProfileRequest(request, path, body)
     if (instituteProfileResult) return instituteProfileResult

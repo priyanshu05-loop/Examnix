@@ -7,6 +7,7 @@ import { getEnv } from "./core.js"
 import {
   createStudentPortalSession,
   currentStudent,
+  requireRunning,
   hashOpaqueToken,
   revokeStudentPortalSession,
   studentSessionCookie,
@@ -395,6 +396,7 @@ export async function dispatchStudentPortalRequest(
         (profile.accessCodeExpiresAt && profile.accessCodeExpiresAt <= now)) {
       fail(403, "The student access code is invalid, expired, revoked or inactive.")
     }
+    await requireRunning(profile.instituteId)
     await resetStudentCodeRateLimit(request.headers)
     await prisma.studentProfile.update({
       where: { id: profile.id },

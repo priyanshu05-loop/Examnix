@@ -3,6 +3,8 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { appPage } from './server/instituteApp.js'
 import { createSharedExam, readSharedExam } from './server/sharedExam.js'
 import { dispatchPlatformRequest } from './server/platform.js'
 import { MAX_STUDY_MATERIAL_BYTES } from './server/teacherMaterials.js'
@@ -13,6 +15,16 @@ function vercelApiDev() {
     name: 'vercel-api-dev',
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req: Connect.IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => {
+        // An institute's own app: the same page with its brand (vercel.json does this on the live site).
+        const app = /^\/app\/([a-z0-9-]+)(?:[/?]|$)/.exec(req.url || '')
+        if (app && req.method === 'GET') {
+          const html = await server.transformIndexHtml(req.url!, await readFile(path.resolve(import.meta.dirname, 'index.html'), 'utf8'))
+          const result = await appPage(app[1], html)
+          res.statusCode = result.status
+          for (const [name, value] of Object.entries(result.headers || {})) res.setHeader(name, value)
+          res.end(result.body)
+          return
+        }
         if (req.url?.startsWith('/api/teacher-material-upload')) {
           try {
             const chunks: Buffer[] = []
@@ -173,9 +185,18 @@ export default defineConfig({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,woff,woff2,webp,svg}'],
-      // /priza and /boarddeck are separate apps: never answer them with this SPA's index.html.
-      navigateFallbackDenylist: [/^\/examnix-compressor(?:\/|$|\?)/, /^\/priza(?:\/|$|\?)/, /^\/boarddeck(?:\/|$|\?)/],
+      // /app/<institute> has its own brand, and /priza and /boarddeck are separate apps: never answer them with this SPA's index.html.
+      navigateFallbackDenylist: [/^\/app\//, /^\/examnix-compressor(?:\/|$|\?)/, /^\/priza(?:\/|$|\?)/, /^\/boarddeck(?:\/|$|\?)/],
       runtimeCaching: [
+        {
+          // Every page of one institute's app is the same HTML, so one saved copy opens them all without internet.
+          urlPattern: ({ request, url }) => request.mode === 'navigate' && url.pathname.startsWith('/app/'),
+          handler: 'NetworkFirst',
+          options: {
+            cacheName: 'institute-apps', networkTimeoutSeconds: 6, cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 10 },
+            plugins: [{ cacheKeyWillBeUsed: async ({ request }) => new URL(request.url).origin + new URL(request.url).pathname.split('/').slice(0, 3).join('/') }],
+          },
+        },
         { urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i, handler: 'CacheFirst', options: { cacheName: 'cdn-cache', expiration: { maxEntries: 30, maxAgeSeconds: 60*60*24*30 } } }
       ]
     }

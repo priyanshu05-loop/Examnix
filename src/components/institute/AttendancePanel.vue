@@ -335,7 +335,7 @@ async function downloadRegister() {
   const workbook = new ExcelJS.Workbook()
   const sheetName = `Class ${data.standard}${data.batch ? ` ${data.batch}` : ""}`.slice(0, 31)
   const worksheet = workbook.addWorksheet(sheetName)
-  worksheet.addRow([`Examnix attendance register · ${props.instituteName}`])
+  worksheet.addRow([`${props.instituteName} · Attendance register`])
   worksheet.addRow([`Class ${data.standard} · ${batchLabel(data.batch)} · ${data.subject || "All subjects"} · ${data.month}`])
   worksheet.addRow([])
   const header = ["Roll no.", "Name", ...data.sessions.map((session) => `${session.date.slice(8)} ${session.subject.slice(0, 4)}${session.lectureNo > 1 ? ` #${session.lectureNo}` : ""}`), "Present", "Late", "Absent", "Leave", "%"]

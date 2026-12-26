@@ -1,7 +1,8 @@
+import { DEFAULT_COLOR } from "@/config/brand"
 import { inr, PAYMENT_MODE_LABEL, type PaymentMode } from "@/config/money"
 import { absoluteApiUrl, type InstituteBrand } from "./profile"
 
-// Examnix-branded printable pages (receipts, pay slips). Opened in a new window; "Save as PDF" works on phones too.
+// Printable pages in the institute's brand (receipts, pay slips, the app's QR poster). Opened in a new window; "Save as PDF" works on phones too.
 
 export type ReceiptData = {
   instituteName: string; receiptNo: number; paidOn: string; amount: number; amountWords: string
@@ -23,26 +24,22 @@ export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char] || char)
 }
 
-/** Examnix logo + name first; the institute's logo, name and contact line small underneath. */
+/** The institute's logo and name, with its contact line underneath. */
 export function brandBlock(instituteName: string, brand: InstituteBrand | null | undefined, options: { gstin?: boolean } = {}): string {
-  const origin = window.location.origin
   const name = brand?.name || instituteName
   const logo = absoluteApiUrl(brand?.logoUrl ?? null)
   const contact = [brand?.address, brand?.phone ? `Ph. ${brand.phone}` : null, options.gstin && brand?.gstin ? `GSTIN ${brand.gstin}` : null]
     .filter(Boolean).map((part) => escapeHtml(String(part))).join(" · ")
   return `<div class="brand">
-    <div class="ex"><img src="${origin}/images/Examnix-logo.png" alt="" /><b>Examnix</b></div>
-    <div class="inst">${logo ? `<img src="${escapeHtml(logo)}" alt="" />` : ""}<span>for <strong>${escapeHtml(name)}</strong>${contact ? `<small>${contact}</small>` : ""}</span></div>
+    ${logo ? `<img src="${escapeHtml(logo)}" alt="" />` : ""}<div><b>${escapeHtml(name)}</b>${contact ? `<small>${contact}</small>` : ""}</div>
   </div>`
 }
 
 /** CSS for brandBlock, shared by every printed page. */
 export const BRAND_STYLES = `
-  .brand .ex { display: flex; align-items: center; gap: 2mm } .brand .ex img { width: 8mm; height: 8mm; border-radius: 2mm; background: #fff }
-  .brand .ex b { font-size: 18pt; letter-spacing: .3px }
-  .brand .inst { display: flex; align-items: center; gap: 2mm; margin-top: 1.2mm; font-size: 9pt }
-  .brand .inst img { width: 7mm; height: 7mm; border-radius: 1.5mm; object-fit: cover; background: #fff }
-  .brand .inst small { display: block; font-size: 7.5pt; opacity: .85; margin-top: .3mm }
+  .brand { display: flex; align-items: center; gap: 3mm; min-width: 0 } .brand img { width: 13mm; height: 13mm; border-radius: 2.5mm; object-fit: contain; background: #fff; flex-shrink: 0 }
+  .brand b { display: block; font-size: 14pt; line-height: 1.15; overflow-wrap: anywhere } .brand small { display: block; font-size: 7.5pt; opacity: .9; margin-top: .6mm }
+  .by { display: block; margin-top: .5mm; opacity: .8 }
 `
 
 function day(value: string): string {
@@ -55,14 +52,14 @@ function modeLabel(mode: string): string {
 
 const PAY_TYPE_LABEL: Record<string, string> = { MONTHLY: "per month", PER_LECTURE: "per lecture", PER_HOUR: "per hour" }
 
-const STYLES = `
+const styles = (color: string) => `
   @page { size: A5; margin: 10mm }
   * { box-sizing: border-box }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #23203A; background: #fff }
   .doc { max-width: 140mm; margin: 0 auto; border: 1.5px solid #23203A22; border-radius: 4mm; overflow: hidden; position: relative }
-  header { background: #2F5FE0; color: #fff; padding: 4mm 6mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 4mm }
+  header { background: ${color}; print-color-adjust: exact; -webkit-print-color-adjust: exact; color: #fff; padding: 4mm 6mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 4mm }
 ${BRAND_STYLES}
-  header .kind { text-align: right; font-size: 9pt } header .kind b { display: block; font-size: 13pt }
+  header .kind { flex-shrink: 0; text-align: right; font-size: 9pt } header .kind b { display: block; font-size: 13pt }
   main { padding: 5mm 6mm; background: #FBF8F1 }
   table { width: 100%; border-collapse: collapse; font-size: 10pt }
   th { text-align: left; font-weight: 600; color: #23203A99; padding: 1.6mm 3mm 1.6mm 0; width: 38%; vertical-align: top }
@@ -77,10 +74,10 @@ ${BRAND_STYLES}
   .hint { text-align: center; font-size: 12px; color: #666; margin: 12px } @media print { .hint { display: none } }
 `
 
-function openPrint(title: string, body: string): boolean {
+function openPrint(title: string, body: string, color = DEFAULT_COLOR): boolean {
   const win = window.open("", "_blank")
   if (!win) return false
-  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${STYLES}</style></head>
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${styles(color)}</style></head>
   <body><p class="hint">Use Print → "Save as PDF" to keep or share it.</p>${body}
   <script>window.addEventListener("load", function () { setTimeout(function () { window.print() }, 300) })<\/script></body></html>`)
   win.document.close()
@@ -113,10 +110,10 @@ export function printReceipt(receipt: ReceiptData): boolean {
       <div class="amount"><b>${escapeHtml(inr(receipt.amount))}</b><span>${escapeHtml(receipt.amountWords)}</span></div>
       ${receipt.balanceAfter !== null ? `<p class="balance">${receipt.balanceAfter > 0 ? `Balance due after this payment: ${escapeHtml(inr(receipt.balanceAfter))}` : "All fees paid. Thank you!"}</p>` : ""}
     </main>
-    <footer><span>Receipt generated on Examnix. Keep it for your records.</span><span class="sign"><b>${escapeHtml(receipt.recordedByName)}</b>Received by</span></footer>
+    <footer><span>Keep this receipt for your records.<span class="by">Powered by Examnix</span></span><span class="sign"><b>${escapeHtml(receipt.recordedByName)}</b>Received by</span></footer>
     ${receipt.voided ? `<div class="void"><span>CANCELLED</span></div>` : ""}
   </div>`
-  return openPrint(`Receipt #${number} · ${receipt.studentName}`, body)
+  return openPrint(`Receipt #${number} · ${receipt.studentName}`, body, receipt.brand?.app.color)
 }
 
 export function printPaySlip(slip: PaySlipData): boolean {
@@ -137,7 +134,20 @@ export function printPaySlip(slip: PaySlipData): boolean {
       ])}</table>
       <div class="amount"><b>${escapeHtml(inr(slip.amount))}</b><span>${escapeHtml(slip.amountWords)}</span></div>
     </main>
-    <footer><span>Pay slip generated on Examnix.</span><span class="sign"><b>${escapeHtml(slip.recordedByName)}</b>Paid by</span></footer>
+    <footer><span>Powered by Examnix</span><span class="sign"><b>${escapeHtml(slip.recordedByName)}</b>Paid by</span></footer>
   </div>`
-  return openPrint(`Pay slip · ${slip.teacherName} · ${slip.monthLabel}`, body)
+  return openPrint(`Pay slip · ${slip.teacherName} · ${slip.monthLabel}`, body, slip.brand?.app.color)
+}
+
+/** A page for the reception desk: scan to get the institute's app. */
+export function printAppPoster(poster: { brand: InstituteBrand; link: string; qr: string }): boolean {
+  const body = `<div class="doc">
+    <header>${brandBlock(poster.brand.name, poster.brand)}</header>
+    <main style="text-align:center"><p style="font-size:20pt;font-weight:800;margin:2mm 0">Get our app</p>
+      <img src="${escapeHtml(poster.qr)}" alt="" style="width:80mm;height:80mm;border-radius:3mm" />
+      <p style="font-size:11pt;margin:3mm 0 1mm">Scan with your phone camera, then tap <b>Install app</b>.</p>
+      <p style="font-size:9pt;margin:0 0 2mm">On iPhone: open in Safari, tap Share, then Add to Home Screen.</p>
+      <p style="font-size:8pt;overflow-wrap:anywhere;color:#23203Aaa">${escapeHtml(poster.link)}</p></main>
+    <footer><span>Powered by Examnix</span></footer></div>`
+  return openPrint(`${poster.brand.app.appName} app`, body, poster.brand.app.color)
 }

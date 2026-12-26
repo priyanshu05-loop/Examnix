@@ -1,9 +1,9 @@
 import { reactive } from "vue"
 import { platformApiUrl } from "@/lib/platformApi"
+import type { Brand } from "@/lib/brand"
 import { instituteApi } from "./api"
 
-// The institute's own details (logo, address, phone). Examnix stays the main brand; these are
-// printed small under it. Cached per institute so print buttons can use them instantly.
+// The institute's own details (logo, address, phone) and the brand of its app, for prints and links. Cached per institute so print buttons can use them instantly.
 
 export type InstituteBrand = {
   name: string
@@ -12,6 +12,7 @@ export type InstituteBrand = {
   phone: string | null
   email: string | null
   gstin: string | null
+  app: Brand
 }
 
 const cache = reactive(new Map<string, InstituteBrand>())
@@ -21,6 +22,11 @@ const pending = new Map<string, Promise<InstituteBrand | null>>()
 export function absoluteApiUrl(path: string | null): string | null {
   if (!path) return null
   return new URL(platformApiUrl(path), window.location.origin).toString()
+}
+
+/** Address of a page for students and parents: inside the institute's app once it has one. */
+export function appPageUrl(brand: InstituteBrand | null, page: string): string {
+  return `${window.location.origin}${brand?.app.path ?? ""}${page}`
 }
 
 export function cachedBrand(instituteId: string): InstituteBrand | null {

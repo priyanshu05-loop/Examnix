@@ -1,7 +1,8 @@
 import { sendNotification } from "web-push"
 import { prisma } from "./db.js"
 import { getEnv } from "./core.js"
-import { currentStudent, requireUser } from "./platformAuth.js"
+import { BRAND_SELECT, publicApiUrl, publicBrand } from "./instituteProfile.js"
+import { currentStudent, requireRunning, requireUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
 /* Phone/computer notifications through the browser's own push service (free, no daily limit).
@@ -16,7 +17,8 @@ export type PushMessage = {
   /** A newer message with the same tag replaces the older one on the phone. */
   tag?: string
 }
-export type PushJob = PushMessage & { to: string[] }
+/** The institute gives the popup its logo and decides which app a tap opens. */
+export type PushJob = PushMessage & { to: string[]; instituteId: string }
 export type PushResult = { devices: number; reached: Set<string> }
 
 const MAX_DEVICES = 10
@@ -95,6 +97,8 @@ export async function sendPush(jobs: PushJob[]): Promise<PushResult> {
   if (!details) return { devices: 0, reached }
   try {
     const rows = await devicesOf(jobs.flatMap((job) => job.to))
+    const institutes = rows.length ? await prisma.institute.findMany({ where: { id: { in: [...new Set(jobs.map((job) => job.instituteId))] } }, select: BRAND_SELECT }) : []
+    const brands = new Map(institutes.map((row) => [row.id, publicBrand(row)]))
     const byOwner = new Map<string, typeof rows>()
     for (const row of rows) byOwner.set(row.ownerKey, [...(byOwner.get(row.ownerKey) || []), row])
     // One phone can be on for a student and a parent, or for two children: the same text goes there once.
@@ -105,8 +109,10 @@ export async function sendPush(jobs: PushJob[]): Promise<PushResult> {
           const key = `${row.endpoint}\n${job.title}\n${job.body}`
           const waiting = queue.get(key)
           if (waiting) { waiting.owners.push(owner); continue }
-          const url = row.linkToken ? `/parent/report/${row.linkToken}` : owner.startsWith("student:") ? `/student/portal${job.url || ""}` : job.url?.startsWith("/") ? job.url : `/institute${job.url || ""}`
-          queue.set(key, { row, owners: [owner], payload: JSON.stringify({ title: job.title.slice(0, 120), body: job.body.slice(0, 240), url, tag: job.tag }) })
+          const brand = brands.get(job.instituteId)
+          if (brand?.stopped) continue
+          const page = row.linkToken ? `/parent/report/${row.linkToken}` : owner.startsWith("student:") ? `/student/portal${job.url || ""}` : job.url?.startsWith("/") ? job.url : `/institute${job.url || ""}`
+          queue.set(key, { row, owners: [owner], payload: JSON.stringify({ title: job.title.slice(0, 120), body: job.body.slice(0, 240), url: `${brand?.path ?? ""}${page}`, tag: job.tag, icon: brand?.iconUrl ? publicApiUrl(brand.iconUrl) : undefined }) })
         }
       }
     }
@@ -153,6 +159,7 @@ async function owner(request: PlatformRequest, kind: string, body: JsonRecord): 
   const active = link && link.expiresAt > new Date()
     ? await prisma.studentProfile.findFirst({ where: { id: link.studentProfileId, instituteId: link.instituteId, isActive: true }, select: { id: true } })
     : null
+  if (active) await requireRunning(link!.instituteId)
   if (!active) fail(404, "This report link isn't valid any more. Please ask the institute for a new one.")
   return { ownerKey: parentKey(active.id), linkToken: token }
 }

@@ -2,10 +2,12 @@
 import { computed, ref, watch } from "vue"
 import { Building2, ImagePlus, Trash2 } from "lucide-vue-next"
 import { errorText, instituteApi } from "./api"
+import { rememberBrand } from "@/lib/brand"
+import { uploadLogo } from "./logoImage"
 import { absoluteApiUrl, loadBrand, setBrand, type InstituteBrand } from "./profile"
 
-// Owner/admin: the institute's logo, address and contact details. They appear small under the
-// Examnix brand on receipts, pay slips, ID cards and parent reports.
+// Owner/admin: the institute's logo, address and contact details. They appear on
+// receipts, pay slips, ID cards and parent reports.
 const props = defineProps<{ instituteId: string }>()
 const emit = defineEmits<{ renamed: [name: string] }>()
 
@@ -34,6 +36,7 @@ function apply(profile: InstituteBrand) {
   const renamed = brand.value && profile.name !== brand.value.name
   brand.value = profile
   setBrand(props.instituteId, profile)
+  rememberBrand(profile.app)
   fillForm(profile)
   if (renamed) emit("renamed", profile.name)
 }
@@ -54,41 +57,6 @@ async function save() {
   }
 }
 
-/** Fits the logo inside a 256 px square on white, so wide logos aren't cut off. */
-function resizeLogo(file: File, size = 256): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
-      reject(new Error("Please choose a JPG, PNG or WebP image."))
-      return
-    }
-    const url = URL.createObjectURL(file)
-    const image = new Image()
-    image.onload = () => {
-      const canvas = document.createElement("canvas")
-      canvas.width = size
-      canvas.height = size
-      const context = canvas.getContext("2d")
-      if (!context) {
-        reject(new Error("Could not read this image."))
-        return
-      }
-      context.fillStyle = "#ffffff"
-      context.fillRect(0, 0, size, size)
-      const scale = Math.min(size / image.width, size / image.height)
-      const width = image.width * scale
-      const height = image.height * scale
-      context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height)
-      URL.revokeObjectURL(url)
-      resolve(canvas.toDataURL("image/jpeg", 0.88))
-    }
-    image.onerror = () => {
-      URL.revokeObjectURL(url)
-      reject(new Error("Could not read this image. Try a JPG or PNG."))
-    }
-    image.src = url
-  })
-}
-
 async function pickLogo(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -97,9 +65,7 @@ async function pickLogo(event: Event) {
   saving.value = true
   error.value = ""
   try {
-    const dataUrl = await resizeLogo(file)
-    const result = await instituteApi<{ profile: InstituteBrand }>(props.instituteId, "/logo", { method: "PUT", body: { dataUrl } })
-    apply(result.profile)
+    apply(await uploadLogo(props.instituteId, file))
   } catch (reason) {
     error.value = errorText(reason)
   } finally {
@@ -108,7 +74,7 @@ async function pickLogo(event: Event) {
 }
 
 async function removeLogo() {
-  if (!window.confirm("Remove the institute logo?")) return
+  if (!window.confirm("Remove the institute logo from pages and prints? Your app keeps its icon.")) return
   saving.value = true
   try {
     const result = await instituteApi<{ profile: InstituteBrand }>(props.instituteId, "/logo", { method: "DELETE" })
@@ -146,7 +112,7 @@ watch(() => props.instituteId, () => {
         <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">Institute profile</p>
         <h2 id="institute-profile-title" class="mt-0.5 truncate font-display text-2xl font-bold">{{ brand?.name || "Your institute" }}</h2>
         <p v-if="brand && (brand.address || brand.phone)" class="mt-0.5 text-sm text-ink/60">{{ [brand.address, brand.phone].filter(Boolean).join(" · ") }}</p>
-        <p v-if="incomplete" class="mt-2 rounded-lg bg-hlyellow/50 px-3 py-2 text-sm">Add your logo, address and phone. They show under Examnix on receipts, ID cards and parent reports.</p>
+        <p v-if="incomplete" class="mt-2 rounded-lg bg-hlyellow/50 px-3 py-2 text-sm">Add your logo, address and phone. They show on receipts, ID cards and parent reports.</p>
         <p v-if="saved" class="mt-2 text-sm font-bold text-correct" role="status">Saved ✓</p>
       </div>
       <div class="flex gap-2">

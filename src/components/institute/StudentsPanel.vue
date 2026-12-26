@@ -5,7 +5,9 @@ import { Camera, Download, FileBarChart, IndianRupee, KeyRound, FileSpreadsheet,
 import AppSheet from "./AppSheet.vue"
 import ParentReportsSheet from "./ParentReportsSheet.vue"
 import StudentProfileView from "./StudentProfileView.vue"
-import { absoluteApiUrl, cachedBrand, loadBrand } from "./profile"
+import { sendAppNow } from "./sendApp"
+import { DEFAULT_COLOR } from "@/config/brand"
+import { absoluteApiUrl, appPageUrl, cachedBrand, loadBrand } from "./profile"
 import {
   dateInput,
   downloadReport,
@@ -217,11 +219,19 @@ function addAnother() {
 }
 
 function studentLoginUrl(): string {
-  return `${window.location.origin}/student/portal`
+  return appPageUrl(cachedBrand(props.instituteId), "/student/portal")
 }
 
 function welcomeMessage(code: CreatedCode, parentName: string): string {
-  return `Hello${parentName ? ` ${parentName}` : ""}! ${code.name} is now registered with ${props.instituteName} on Examnix.\n\nStudent login: ${studentLoginUrl()}\nAccess code: ${code.accessCode}\n\nPlease keep this code private.`
+  return `Hello${parentName ? ` ${parentName}` : ""}! ${code.name} is now registered with ${props.instituteName}.\n\nStudent login: ${studentLoginUrl()}\nAccess code: ${code.accessCode}\n\nPlease keep this code private.`
+}
+
+async function sendParentApp(studentId: string) {
+  try {
+    await sendAppNow(props.instituteId, "parents", studentId)
+  } catch (reason) {
+    showToast(errorText(reason))
+  }
 }
 
 async function copyText(value: string, label = "Copied") {
@@ -554,8 +564,7 @@ function printIdCards() {
   const origin = window.location.origin
   const brand = cachedBrand(props.instituteId)
   const instituteLogo = absoluteApiUrl(brand?.logoUrl ?? null)
-  const header = `<header><img class="ex" src="${origin}/images/Examnix-logo.png" alt="" /><b>Examnix</b>
-    <span class="inst">${instituteLogo ? `<img src="${escapeHtml(instituteLogo)}" alt="" />` : ""}for ${escapeHtml(brand?.name || props.instituteName)}</span></header>`
+  const header = `<header>${instituteLogo ? `<img src="${escapeHtml(instituteLogo)}" alt="" />` : ""}<b>${escapeHtml(brand?.name || props.instituteName)}</b></header>`
   const contact = [brand?.address, brand?.phone ? `Ph. ${brand.phone}` : null].filter(Boolean).join(" · ")
   const cards = list.map((student) => {
     const photo = student.hasPhoto
@@ -570,7 +579,7 @@ function printIdCards() {
     ].map(([label, value]) => `<tr><th>${label}</th><td>${escapeHtml(value || "—")}</td></tr>`).join("")
     return `<section class="card">${header}
       <div class="body">${photo}<div><h2>${escapeHtml(student.name)}</h2><table>${rows}</table></div></div>
-      <footer>${contact ? `${escapeHtml(contact)} · ` : ""}Student login: ${escapeHtml(origin)}/student/portal</footer></section>`
+      <footer>${contact ? `${escapeHtml(contact)} · ` : ""}Login: ${escapeHtml(studentLoginUrl().replace(/^https?:\/\//, ""))} · Powered by Examnix</footer></section>`
   }).join("")
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>ID cards · ${escapeHtml(props.instituteName)}</title>
   <style>
@@ -579,17 +588,15 @@ function printIdCards() {
     body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #23203A; background: #fff }
     .grid { display: grid; grid-template-columns: repeat(2, 86mm); gap: 6mm; justify-content: center }
     .card { width: 86mm; height: 54mm; border: 1.5px solid #23203A22; border-radius: 4mm; overflow: hidden; break-inside: avoid; display: flex; flex-direction: column; background: #FBF8F1 }
-    header { background: #2F5FE0; color: #fff; padding: 2mm 3.5mm; display: flex; align-items: baseline; gap: 2mm }
-    header { align-items: center } header .ex { width: 5.5mm; height: 5.5mm; border-radius: 1.2mm; background: #fff }
-    header b { font-size: 13pt; letter-spacing: .2px }
-    header .inst { margin-left: auto; display: flex; align-items: center; gap: 1.2mm; font-size: 7.5pt; opacity: .95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
-    header .inst img { width: 5mm; height: 5mm; border-radius: 1mm; object-fit: cover; background: #fff; flex-shrink: 0 }
+    header { background: ${brand?.app.color ?? DEFAULT_COLOR}; print-color-adjust: exact; -webkit-print-color-adjust: exact; color: #fff; padding: 1.6mm 3.5mm; display: flex; align-items: center; gap: 2mm }
+    header img { width: 7mm; height: 7mm; border-radius: 1.2mm; object-fit: contain; background: #fff; flex-shrink: 0 }
+    header b { font-size: 10.5pt; line-height: 1.1; max-height: 2.2em; overflow: hidden; overflow-wrap: anywhere }
     .body { flex: 1; display: flex; gap: 3mm; padding: 2.5mm 3.5mm; align-items: center }
     .photo { width: 22mm; height: 26mm; border-radius: 2mm; object-fit: cover; flex-shrink: 0; border: 1px solid #23203A22 }
     .initials { display: grid; place-items: center; background: #FFD84D; font-size: 18pt; font-weight: 800 }
     h2 { margin: 0 0 1.2mm; font-size: 11pt; line-height: 1.15 }
     table { border-collapse: collapse; font-size: 7.5pt } th { text-align: left; font-weight: 600; color: #23203A99; padding: .3mm 2mm .3mm 0; white-space: nowrap } td { padding: .3mm 0 }
-    footer { font-size: 6.5pt; padding: 1.3mm 3.5mm; border-top: 1px dashed #23203A22; color: #23203A99 }
+    footer { font-size: 6pt; line-height: 1.25; overflow-wrap: anywhere; padding: 1mm 3.5mm; border-top: 1px dashed #23203A22; color: #23203A99 }
     .hint { text-align: center; font-size: 12px; color: #666; margin: 12px } @media print { .hint { display: none } }
   </style></head><body><p class="hint">Use your browser's Print → "Save as PDF" or print on card stock. ${list.length} card${list.length === 1 ? "" : "s"}.</p><div class="grid">${cards}</div>
   <script>window.addEventListener("load", function () { setTimeout(function () { window.print() }, 400) })<\/script></body></html>`)
@@ -747,6 +754,7 @@ function printIdCards() {
           class="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#1FA45C] px-4 text-sm font-bold text-white"
         ><MessageCircle class="h-4 w-4" aria-hidden="true" />Send login details to parent on WhatsApp</a>
         <button v-else class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold" @click="copyText(welcomeMessage(created, ''), 'Message copied — paste it in WhatsApp or SMS')">Copy login message</button>
+        <button v-if="createdParentPhone" class="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#1C7C3C] px-4 text-sm font-bold text-[#1C7C3C]" @click="sendParentApp(created.studentId)"><MessageCircle class="h-4 w-4" aria-hidden="true" />Send app to parent on WhatsApp</button>
       </div>
 
       <form v-else id="student-form" class="space-y-4" @submit.prevent="saveStudent">

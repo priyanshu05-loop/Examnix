@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Check, Copy, ExternalLink, MessageCircle, RefreshCw, RotateCcw, Send } from "lucide-vue-next"
+import { Copy, ExternalLink, RefreshCw, Send } from "lucide-vue-next"
 import AppSheet from "./AppSheet.vue"
-import { errorText, instituteApi, whatsappLink } from "./api"
+import WhatsAppQueue, { type QueueRow } from "./WhatsAppQueue.vue"
+import { errorText, instituteApi } from "./api"
 
 // Parent reports: write a remark per student and send each parent their child's live report link on WhatsApp.
 const props = defineProps<{ open: boolean; instituteId: string; focusStudentId?: string | null }>()
@@ -27,12 +28,7 @@ const remarkDraft = ref("")
 const busy = ref(false)
 
 // Send queue
-const queue = ref<LinkRow[] | null>(null)
-const sent = ref<Set<string>>(new Set())
-const skipped = ref<Set<string>>(new Set())
-const reachable = computed(() => queue.value?.filter((row) => row.parentPhone) ?? [])
-const unreachable = computed(() => queue.value?.filter((row) => !row.parentPhone) ?? [])
-const nextRow = computed(() => reachable.value.find((row) => !sent.value.has(row.studentId) && !skipped.value.has(row.studentId)) ?? null)
+const queue = ref<QueueRow[] | null>(null)
 
 const standards = computed(() => [...new Set(rows.value.map((row) => row.standard))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })))
 const batches = computed(() => [...new Set(rows.value.filter((row) => row.standard === standard.value).map((row) => row.batch || ""))].filter(Boolean).sort())
@@ -88,9 +84,10 @@ async function startSending() {
   if (!visible.value.length) return
   busy.value = true
   try {
-    queue.value = await links(visible.value.map((row) => row.id))
-    sent.value = new Set()
-    skipped.value = new Set()
+    queue.value = (await links(visible.value.map((row) => row.id))).map((row) => {
+      const to = row.parentName || "Parent"
+      return { id: row.studentId, name: row.name, to, detail: `Class ${row.standard}${row.batch ? ` · ${row.batch}` : ""} · to ${to} · ${row.parentPhone}`, phone: row.parentPhone, message: row.message }
+    })
     void load()
   } catch (reason) {
     showToast(errorText(reason))
@@ -99,15 +96,9 @@ async function startSending() {
   }
 }
 
-function send(row: LinkRow) {
-  if (!row.parentPhone) return
-  window.open(whatsappLink(row.parentPhone, row.message), "_blank", "noopener")
-  const first = !sent.value.has(row.studentId)
-  sent.value = new Set([...sent.value, row.studentId])
-  if (first) {
-    instituteApi(props.instituteId, "/parent-reports/sent", { method: "POST", body: { studentIds: [row.studentId] } })
-      .catch(() => showToast("Sent, but couldn't save the ✓."))
-  }
+function saveSent(id: string) {
+  instituteApi(props.instituteId, "/parent-reports/sent", { method: "POST", body: { studentIds: [id] } })
+    .catch(() => showToast("Sent, but couldn't save the ✓."))
 }
 
 async function copyLink(row: Row) {
@@ -177,39 +168,8 @@ watch(standard, () => { if (!batches.value.includes(batch.value)) batch.value = 
 </script>
 
 <template>
-  <AppSheet :open="open" :title="queue ? 'Send reports' : 'Parent reports'" :subtitle="queue ? `${sent.size} of ${reachable.length} sent` : 'Live report link for each parent: tests, attendance, fees and your remark'" wide @close="emit('close')">
-    <!-- Send queue -->
-    <div v-if="queue">
-      <div class="h-2 overflow-hidden rounded-full bg-ink/[0.07]" role="progressbar" :aria-valuenow="sent.size" :aria-valuemax="reachable.length" aria-label="Reports sent">
-        <div class="h-full rounded-full bg-[#1FA45C] transition-all" :style="{ width: `${reachable.length ? (sent.size / reachable.length) * 100 : 0}%` }" />
-      </div>
-      <div v-if="nextRow" class="mt-4 rounded-2xl border-2 border-[#1FA45C]/30 bg-[#1FA45C]/[0.05] p-4">
-        <p class="truncate font-display text-xl font-bold">{{ nextRow.name }}</p>
-        <p class="text-sm text-ink/60">Class {{ nextRow.standard }}{{ nextRow.batch ? ` · ${nextRow.batch}` : "" }} · to {{ nextRow.parentName || "Parent" }} · {{ nextRow.parentPhone }}</p>
-        <p class="mt-3 break-words rounded-xl bg-white p-3 text-sm text-ink/75 ring-1 ring-ink/[0.06]">{{ nextRow.message }}</p>
-        <button class="mt-3 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#1FA45C] text-base font-bold text-white" @click="send(nextRow)"><MessageCircle class="h-5 w-5" aria-hidden="true" />Send on WhatsApp</button>
-        <button class="mt-2 w-full py-1 text-center text-sm font-bold text-ink/45 hover:underline" @click="skipped = new Set([...skipped, nextRow.studentId])">Skip for now</button>
-      </div>
-      <p v-else-if="reachable.length && sent.size === reachable.length" class="mt-4 rounded-xl bg-hlgreen/40 p-4 text-center font-display text-lg font-bold">All reports sent 🎉</p>
-      <p v-else-if="reachable.length" class="mt-4 rounded-xl bg-hlyellow/50 p-3 text-center text-sm font-bold">{{ reachable.length - sent.size }} skipped. Tap the icon in the list below to send them.</p>
-      <ul class="mt-4 divide-y divide-ink/[0.06]">
-        <li v-for="row in reachable" :key="row.studentId" class="flex items-center gap-3 py-2">
-          <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold" :class="sent.has(row.studentId) ? 'bg-[#1FA45C] text-white' : 'bg-ink/[0.07] text-ink/40'">
-            <Check v-if="sent.has(row.studentId)" class="h-4 w-4" aria-hidden="true" /><template v-else>•</template>
-          </span>
-          <span class="min-w-0 flex-1"><b class="block truncate text-sm">{{ row.name }}</b><small class="text-ink/50">{{ row.parentName || "Parent" }}</small></span>
-          <button class="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#1FA45C] hover:bg-[#1FA45C]/10" :aria-label="`Send report to parent of ${row.name}`" @click="send(row)">
-            <RotateCcw v-if="sent.has(row.studentId)" class="h-4 w-4" aria-hidden="true" /><MessageCircle v-else class="h-4 w-4" aria-hidden="true" />
-          </button>
-        </li>
-      </ul>
-      <div v-if="unreachable.length" class="mt-4 rounded-xl bg-redmargin/[0.05] p-3">
-        <p class="text-sm font-bold">No parent phone saved</p>
-        <p class="mt-1 text-sm text-ink/70">{{ unreachable.map((row) => row.name).join(", ") }}</p>
-        <p class="mt-1 text-xs text-ink/50">Add the number in the student's details (More details), or copy their link from the list.</p>
-      </div>
-      <button class="mt-4 min-h-[48px] w-full rounded-xl border-2 border-ink/10 bg-white text-sm font-bold" @click="queue = null">Back to list</button>
-    </div>
+  <AppSheet :open="open" :title="queue ? 'Send reports' : 'Parent reports'" :subtitle="queue ? 'WhatsApp opens with the message ready' : 'Live report link for each parent: tests, attendance, fees and your remark'" wide @close="emit('close')">
+    <WhatsAppQueue v-if="queue" :rows="queue" what="Reports" no-phone-title="No parent phone saved" no-phone-hint="Add the number in the student's details (More details), or copy their link from the list." @sent="saveSent" @back="queue = null" />
 
     <!-- List -->
     <div v-else class="space-y-3">

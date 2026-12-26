@@ -3,6 +3,8 @@
   "trailingSlash": false,
   "cleanUrls": true,
   "rewrites": [
+    { "source": "/app/:slug", "destination": "/api/platform?__platformPath=/public/app/:slug/page" },
+    { "source": "/app/:slug/:rest*", "destination": "/api/platform?__platformPath=/public/app/:slug/page" },
     { "source": "/priza", "destination": "https://examnix-priza.vercel.app/priza" },
     { "source": "/priza/:path*", "destination": "https://examnix-priza.vercel.app/priza/:path*" },
     { "source": "/boarddeck", "destination": "https://examnix-boarddeck.vercel.app/" },
@@ -43,7 +45,7 @@
     "api/agent/health.ts": { "maxDuration": 10, "includeFiles": "src/config/providers.yaml, server/**" },
     "api/feedback.ts": { "maxDuration": 5 },
     "api/shared-exam.ts": { "maxDuration": 10, "includeFiles": "server/**" },
-    "api/platform.ts": { "maxDuration": 60, "includeFiles": "server/**,prisma/schema.prisma,generated/prisma/**" },
+    "api/platform.ts": { "maxDuration": 60, "includeFiles": "{dist/index.html,server/**,prisma/schema.prisma,generated/prisma/**}" },
     "api/razorpay-webhook.ts": { "maxDuration": 15, "includeFiles": "server/**,prisma/schema.prisma,generated/prisma/**" },
     "api/teacher-material-upload.ts": { "maxDuration": 60, "includeFiles": "server/**,prisma/schema.prisma,generated/prisma/**" }
   }
