@@ -14,6 +14,10 @@ import { newInstituteTrialFields } from "./plans.js"
 import { dispatchPeopleRequest, linkTeacherProfileOnJoin } from "./people.js"
 import { dispatchAttendanceRequest } from "./attendance.js"
 import { dispatchFeesRequest } from "./fees.js"
+import { dispatchTimetableRequest } from "./timetable.js"
+import { dispatchNoticesRequest } from "./notices.js"
+import { dispatchExpensesRequest } from "./expenses.js"
+import { dispatchPushRequest } from "./push.js"
 import { dispatchParentReportRequest } from "./parentReports.js"
 import { dispatchQuestionBankRequest } from "./questionBank.js"
 import { dispatchInstituteProfileRequest } from "./instituteProfile.js"
@@ -438,6 +442,18 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
 
     const feesResult = await dispatchFeesRequest(request, path, body)
     if (feesResult) return feesResult
+
+    const timetableResult = await dispatchTimetableRequest(request, path, body)
+    if (timetableResult) return timetableResult
+
+    const noticesResult = await dispatchNoticesRequest(request, path, body)
+    if (noticesResult) return noticesResult
+
+    const expensesResult = await dispatchExpensesRequest(request, path, body)
+    if (expensesResult) return expensesResult
+
+    const pushResult = await dispatchPushRequest(request, path, body)
+    if (pushResult) return pushResult
 
     const parentReportResult = await dispatchParentReportRequest(request, path, body, invitationOrigin)
     if (parentReportResult) return parentReportResult

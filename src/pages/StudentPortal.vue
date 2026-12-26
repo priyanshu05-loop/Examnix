@@ -1,9 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import { useRoute } from "vue-router"
+import { BookOpenCheck, CalendarCheck, CalendarDays, Clock3, FileText, House, ListChecks, Megaphone, Sparkles, Star, UserRound } from "lucide-vue-next"
 import AppNav from "@/components/AppNav.vue"
+import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue"
+import StatCard from "@/components/workspace/StatCard.vue"
+import ActionTile from "@/components/workspace/ActionTile.vue"
+import TodayCard from "@/components/workspace/TodayCard.vue"
+import PushCard from "@/components/workspace/PushCard.vue"
+import TimetablePanel from "@/components/workspace/TimetablePanel.vue"
+import NoticesPanel from "@/components/workspace/NoticesPanel.vue"
+import { useWorkspaceTab } from "@/components/workspace/useWorkspaceTab"
+import type { NavGroup } from "@/components/workspace/types"
 import { platformApiUrl } from "@/lib/platformApi"
 import { refreshSession, safeNextPath } from "@/lib/useSession"
+import { forgetPushOnSignOut } from "@/lib/push"
 
 const route = useRoute()
 // Came from Boarddeck (or Priza) to sign in? Send the student straight back once signed in.
@@ -67,10 +78,18 @@ type Note = {
   teacher: { name: string }
   fileUrl: string
 }
-type Tab = "Dashboard" | "My Results" | "Test History" | "Study Materials" | "My Profile"
-
-const tabs: Tab[] = ["Dashboard", "My Results", "Test History", "Study Materials", "My Profile"]
-const activeTab = ref<Tab>("Dashboard")
+const groups: NavGroup[] = [
+  { items: [{ id: "home", label: "Home", icon: House }] },
+  { label: "My classes", items: [
+    { id: "timetable", label: "Timetable", icon: CalendarDays }, { id: "attendance", label: "Attendance", icon: CalendarCheck },
+    { id: "notices", label: "Notices", icon: Megaphone }, { id: "notes", label: "Study notes", short: "Notes", icon: FileText },
+  ] },
+  { label: "My tests", items: [{ id: "results", label: "My results", short: "Results", icon: ListChecks }, { id: "history", label: "Test history", icon: Clock3 }] },
+  { label: "Practice", items: [{ id: "boarddeck", label: "Boarddeck", icon: BookOpenCheck, href: "/boarddeck" }, { id: "priza", label: "Priza AI tutor", icon: Sparkles, href: "/priza" }] },
+  { label: "My account", items: [{ id: "profile", label: "Profile", icon: UserRound }] },
+]
+const pages = computed(() => groups.flatMap((group) => group.items).filter((item) => !item.href).map((item) => item.id))
+const { tab, go } = useWorkspaceTab(pages)
 const accessCode = ref("")
 const student = ref<Student | null>(null)
 const signedIn = ref(false)
@@ -134,7 +153,7 @@ async function loadCurrentStudent() {
     student.value = result.student
     signedIn.value = true
     if (goToNext()) return
-    await loadDashboard()
+    await openTab()
   } catch (reason) {
     if (!(reason instanceof Error) || !reason.message.includes("access code")) {
       error.value = reason instanceof Error ? reason.message : String(reason)
@@ -156,8 +175,7 @@ async function verifyCode() {
     accessCode.value = ""
     void refreshSession()
     if (goToNext()) return
-    activeTab.value = "Dashboard"
-    await loadDashboard()
+    await openTab()
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
@@ -314,8 +332,8 @@ async function openPdf(note: Note, download = false) {
   }
 }
 
-async function selectTab(tab: Tab) {
-  activeTab.value = tab
+async function openTab() {
+  error.value = ""
   selectedResult.value = null
   selectedNote.value = null
   search.value = ""
@@ -324,13 +342,20 @@ async function selectTab(tab: Tab) {
   yearFilter.value = ""
   dateFrom.value = ""
   dateTo.value = ""
-  if (tab === "Dashboard") await loadDashboard()
-  if (tab === "My Results") await loadResults()
-  if (tab === "Test History") await loadHistory()
-  if (tab === "Study Materials") await loadNotes()
+  if (tab.value === "home" || tab.value === "attendance") await loadDashboard()
+  if (tab.value === "results") await loadResults()
+  if (tab.value === "history") await loadHistory()
+  if (tab.value === "notes") await loadNotes()
+}
+watch(tab, () => { if (signedIn.value) void openTab() })
+
+async function openFromHome(result: Result) {
+  await go("results")
+  await openResult(result)
 }
 
 async function logout() {
+  await forgetPushOnSignOut("student")
   try {
     await apiJson("/student/logout", { method: "POST" })
   } finally {
@@ -347,7 +372,8 @@ async function logout() {
     selectedNote.value = null
     selectedResult.value = null
     accessCode.value = ""
-    activeTab.value = "Dashboard"
+    attendance.value = null
+    void go("home")
     void refreshSession()
   }
 }
@@ -376,20 +402,15 @@ onMounted(loadCurrentStudent)
 </script>
 
 <template>
-  <div class="paper-page min-h-screen overflow-x-hidden pb-24 pt-24 text-ink sm:pt-28">
+  <div v-if="!signedIn || !student" class="paper-page min-h-screen overflow-x-hidden pb-24 pt-24 text-ink sm:pt-28">
     <AppNav />
     <main class="mx-auto max-w-6xl px-4 sm:px-5">
-      <header class="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">ExamNix · Student Portal</p>
-          <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Your learning, in one place</h1>
-          <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink/60">Access your institute results and published study materials using the private code issued to you.</p>
-        </div>
-        <button v-if="signedIn" class="min-h-10 rounded-xl border border-ink/15 bg-white px-4 py-2 text-sm font-bold text-ink/65 hover:border-ink/30" @click="logout">Sign out</button>
+      <header class="mx-auto max-w-xl">
+        <h1 class="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Student portal</h1>
+        <p class="mt-2 text-sm leading-relaxed text-ink/65">Your timetable, results, attendance and notes. Sign in with the private code from your institute.</p>
       </header>
-
-      <form v-if="!signedIn" class="mx-auto mt-8 max-w-xl rounded-2xl bg-white p-5 shadow-[0_14px_40px_-24px_rgba(27,30,60,0.3)] ring-1 ring-ink/[0.07] sm:p-7" @submit.prevent="verifyCode">
-        <div class="grid h-12 w-12 place-items-center rounded-2xl bg-pen/10 text-2xl" aria-hidden="true">✦</div>
+      <form class="mx-auto mt-8 max-w-xl rounded-2xl bg-white p-5 shadow-[0_14px_40px_-24px_rgba(27,30,60,0.3)] ring-1 ring-ink/[0.07] sm:p-7" @submit.prevent="verifyCode">
+        
         <h2 class="mt-4 font-display text-2xl font-bold">Welcome back</h2>
         <p class="mt-2 text-sm leading-relaxed text-ink/55">Enter your Student Access Code to open your private dashboard. You’ll stay signed in securely on this device.</p>
         <label for="student-access-code" class="mt-5 block text-sm font-bold">Student Access Code</label>
@@ -398,51 +419,41 @@ onMounted(loadCurrentStudent)
         <p class="mt-3 text-xs text-ink/45">Your code is private. Never share it in a public place.</p>
       </form>
 
+
+      <p v-if="error" class="mx-auto mt-5 max-w-xl rounded-xl border border-redmargin/30 bg-white p-4 text-sm text-redmargin" role="alert">{{ error }}</p>
+    </main>
+  </div>
+  <WorkspaceShell v-else :groups="groups" :active="tab" :primary="['home', 'timetable', 'results', 'notes']" portal="Student portal" :person="student.name" :place="student.institute.name" @select="go($event)" @sign-out="logout">
       <p v-if="error" class="mt-5 rounded-xl border border-redmargin/30 bg-white p-4 text-sm text-redmargin" role="alert">{{ error }}</p>
 
-      <template v-if="signedIn && student">
-        <div class="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink/[0.06] bg-white/90 p-4 shadow-sm sm:p-5">
-          <div class="flex min-w-0 items-center gap-3">
-            <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-hlyellow/45 font-display text-xl font-extrabold">{{ student.name.slice(0, 1).toUpperCase() }}</div>
-            <div class="min-w-0">
-              <p class="truncate font-display text-xl font-bold">{{ student.name }}</p>
-              <p class="flex min-w-0 items-center gap-1.5 text-sm text-ink/55">
-                <img v-if="student.institute.logoUpdatedAt" :src="platformApiUrl(`/api/platform/public/institute-logo/${student.institute.id}?v=${new Date(student.institute.logoUpdatedAt).getTime()}`)" alt="" class="h-5 w-5 shrink-0 rounded object-contain ring-1 ring-ink/10" />
-                <span class="truncate">Examnix · for {{ student.institute.name }} · {{ student.standard }}<span v-if="student.batch"> · {{ student.batch }}</span></span>
-              </p>
+        <template v-if="tab === 'home'">
+          <div class="mt-6 flex items-center gap-3">
+            <img v-if="student.institute.logoUpdatedAt" :src="platformApiUrl(`/api/platform/public/institute-logo/${student.institute.id}?v=${new Date(student.institute.logoUpdatedAt).getTime()}`)" alt="" class="h-12 w-12 shrink-0 rounded-2xl object-contain ring-1 ring-ink/10" />
+            <div class="min-w-0"><h1 class="break-words font-display text-2xl font-bold">Hello, {{ student.name.split(" ")[0] }}</h1><p class="text-sm text-ink/70">Class {{ student.standard }}<template v-if="student.batch"> · {{ student.batch }}</template> · Roll {{ student.rollNumber || "—" }}</p></div>
+          </div>
+          <div v-if="loading && !dashboard" class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4"><div v-for="n in 4" :key="n" class="h-28 animate-pulse rounded-2xl bg-white ring-1 ring-ink/[0.05]" /></div>
+          <template v-else-if="dashboard">
+            <div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StatCard label="Attendance" :value="attendance?.overall.percent != null ? `${attendance.overall.percent}%` : null" :note="attendance?.overall.lectures ? `${attendance.overall.lectures} lectures` : 'Not marked yet'" :alert="(attendance?.overall.percent ?? 100) < 75" :icon="CalendarCheck" tone="green" @open="go('attendance')" />
+              <StatCard label="Average score" :value="`${dashboard.averageScore}%`" :note="`${dashboard.totalResults} results`" :icon="ListChecks" tone="blue" @open="go('results')" />
+              <StatCard label="Best score" :value="`${dashboard.highestScore}%`" note="Your highest so far" :icon="Star" tone="yellow" @open="go('results')" />
+              <StatCard label="Tests taken" :value="dashboard.totalTestsAttempted" :note="`${dashboard.upcomingExams.length} coming up`" :icon="Clock3" tone="pink" @open="go('history')" />
             </div>
-          </div>
-          <span class="rounded-full bg-paper px-3 py-1.5 font-mono text-xs font-bold text-ink/55">{{ student.accessCodeMasked }}</span>
-        </div>
-
-        <a href="/boarddeck" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pen/[0.07] p-4 ring-1 ring-pen/20 transition-colors hover:bg-pen/[0.12] sm:p-5">
-          <div class="min-w-0">
-            <p class="font-display text-lg font-bold">Boarddeck · PYQs, chapter drills &amp; mock papers</p>
-            <p class="text-sm text-ink/60">HSC, SSC, MHT CET and NEET past papers with solutions. Your progress is saved to your account.</p>
-          </div>
-          <span class="rounded-xl bg-pen px-4 py-2 text-sm font-bold text-white">Open Boarddeck →</span>
-        </a>
-
-        <nav class="mt-5 hidden flex-wrap gap-2 rounded-2xl bg-white/75 p-2 ring-1 ring-ink/[0.06] sm:flex" aria-label="Student portal sections">
-          <button v-for="tab in tabs" :key="tab" class="min-h-10 rounded-xl px-4 py-2 text-sm font-bold transition-colors" :class="activeTab === tab ? 'bg-pen text-white' : 'text-ink/60 hover:bg-paper hover:text-ink'" @click="selectTab(tab)">{{ tab }}</button>
-        </nav>
-
-        <template v-if="activeTab === 'Dashboard'">
-          <div v-if="loading && !dashboard" class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div v-for="n in 4" :key="n" class="h-24 animate-pulse rounded-2xl bg-white/75 ring-1 ring-ink/[0.05]" />
-          </div>
-          <section v-else-if="dashboard" class="mt-5">
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Tests attempted</p><p class="mt-1 font-display text-3xl font-extrabold tabular-nums">{{ dashboard.totalTestsAttempted }}</p></article>
-              <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Results available</p><p class="mt-1 font-display text-3xl font-extrabold tabular-nums">{{ dashboard.totalResults }}</p></article>
-              <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Average score</p><p class="mt-1 font-display text-3xl font-extrabold tabular-nums">{{ dashboard.averageScore }}%</p></article>
-              <article class="rounded-2xl bg-hlyellow/25 p-4 ring-1 ring-hlyellow/45"><p class="text-xs text-ink/60">Highest score</p><p class="mt-1 font-display text-3xl font-extrabold tabular-nums">{{ dashboard.highestScore }}%</p></article>
+            <div class="mt-6 grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
+              <ActionTile label="Timetable" :icon="CalendarDays" @open="go('timetable')" />
+              <ActionTile label="Study notes" :icon="FileText" @open="go('notes')" />
+              <ActionTile label="My results" :icon="ListChecks" @open="go('results')" />
+              <ActionTile label="Notices" :icon="Megaphone" @open="go('notices')" />
+              <ActionTile label="PYQs & mocks" :icon="BookOpenCheck" href="/boarddeck" />
+              <ActionTile label="Ask Priza AI" :icon="Sparkles" href="/priza" />
             </div>
+            <PushCard :owner="{ kind: 'student' }" about="Notices and cancelled lectures pop up right away." />
+            <TodayCard :institute-id="null" hide-class @open="go($event)" />
             <div class="mt-5 grid gap-4 lg:grid-cols-[1.3fr_0.7fr]">
               <section class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
-                <div class="flex items-center justify-between gap-3"><h2 class="font-display text-xl font-bold">Recent results</h2><button class="text-sm font-bold text-pen" @click="selectTab('My Results')">All results →</button></div>
+                <div class="flex items-center justify-between gap-3"><h2 class="font-display text-xl font-bold">Recent results</h2><button class="text-sm font-bold text-pen" @click="go('results')">All results →</button></div>
                 <div v-if="dashboard.recentResults.length" class="mt-3 divide-y divide-ink/[0.07]">
-                  <button v-for="result in dashboard.recentResults" :key="result.id" class="flex w-full items-center justify-between gap-3 py-3 text-left" @click="openResult(result)">
+                  <button v-for="result in dashboard.recentResults" :key="result.id" class="flex w-full items-center justify-between gap-3 py-3 text-left" @click="openFromHome(result)">
                     <span class="min-w-0"><b class="block truncate">{{ result.exam.title }}</b><small class="text-ink/50">{{ result.exam.subject }} · {{ dateTime(result.submittedAt) }}</small></span>
                     <span class="shrink-0 text-right"><b class="block tabular-nums">{{ result.percentage ?? 0 }}%</b><small class="text-ink/50">{{ result.marksObtained ?? 0 }} / {{ result.maximumMarks ?? 0 }}</small></span>
                   </button>
@@ -460,7 +471,21 @@ onMounted(loadCurrentStudent)
                 <p v-else class="mt-3 rounded-xl border border-dashed border-ink/15 bg-paper/60 p-5 text-center text-sm text-ink/55">No upcoming tests have been scheduled for your class.</p>
               </section>
             </div>
-            <section v-if="attendance && attendance.overall.lectures" class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5" aria-labelledby="my-attendance">
+            <section class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
+              <div class="flex items-center justify-between gap-3"><h2 class="font-display text-xl font-bold">Recently uploaded notes</h2><button class="text-sm font-bold text-pen" @click="go('notes')">Browse notes →</button></div>
+              <div v-if="dashboard.recentNotes.length" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <button v-for="note in dashboard.recentNotes" :key="note.id" class="rounded-xl border border-ink/[0.08] bg-paper/60 p-3 text-left hover:border-pen/30" @click="openPdf(note)">
+                  <span class="font-mono text-[10px] uppercase tracking-wide text-pen">{{ note.category }} · {{ note.subject }}</span><b class="mt-1 block line-clamp-2">{{ note.title }}</b><small class="mt-1 block text-ink/50">{{ note.teacher.name }} · {{ dateTime(note.publishedAt) }}</small>
+                </button>
+              </div>
+              <p v-else class="mt-3 text-sm text-ink/50">Published class materials will show here.</p>
+            </section>
+          </template>
+        </template>
+        <TimetablePanel v-else-if="tab === 'timetable'" :institute-id="null" hide-class />
+        <NoticesPanel v-else-if="tab === 'notices'" :institute-id="null" />
+        <template v-else-if="tab === 'attendance'">
+            <section v-if="attendance && attendance.overall.lectures" class="mt-6 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5" aria-labelledby="my-attendance">
               <div class="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 id="my-attendance" class="font-display text-xl font-bold">My attendance</h2>
@@ -477,19 +502,9 @@ onMounted(loadCurrentStudent)
               </div>
               <p v-if="attendance.recentAbsences.length" class="mt-4 text-xs text-ink/55">Recent absences: {{ attendance.recentAbsences.slice(0, 5).map((item) => `${shortDay(item.date)} (${item.subject})`).join(", ") }}</p>
             </section>
-            <section class="mt-4 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
-              <div class="flex items-center justify-between gap-3"><h2 class="font-display text-xl font-bold">Recently uploaded notes</h2><button class="text-sm font-bold text-pen" @click="selectTab('Study Materials')">Browse notes →</button></div>
-              <div v-if="dashboard.recentNotes.length" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <button v-for="note in dashboard.recentNotes" :key="note.id" class="rounded-xl border border-ink/[0.08] bg-paper/60 p-3 text-left hover:border-pen/30" @click="openPdf(note)">
-                  <span class="font-mono text-[10px] uppercase tracking-wide text-pen">{{ note.category }} · {{ note.subject }}</span><b class="mt-1 block line-clamp-2">{{ note.title }}</b><small class="mt-1 block text-ink/50">{{ note.teacher.name }} · {{ dateTime(note.publishedAt) }}</small>
-                </button>
-              </div>
-              <p v-else class="mt-3 text-sm text-ink/50">Published class materials will show here.</p>
-            </section>
-          </section>
+            <p v-else-if="!loading" class="mt-6 rounded-2xl bg-white p-8 text-center text-sm text-ink/65 ring-1 ring-ink/[0.07]">Your attendance will show here once your teachers start marking it.</p>
         </template>
-
-        <section v-else-if="activeTab === 'My Results'" class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
+        <section v-else-if="tab === 'results'" class="mt-6 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
           <h2 class="font-display text-2xl font-bold">My results</h2>
           <p class="mt-1 text-sm text-ink/55">Only your submitted results are shown. Answer keys are not exposed in the student portal.</p>
           <div v-if="selectedResult" class="mt-4 rounded-xl border border-pen/15 bg-paper/60 p-4">
@@ -544,7 +559,7 @@ onMounted(loadCurrentStudent)
           <button v-if="resultsCursor && !selectedResult" :disabled="loading" class="mt-4 min-h-10 rounded-lg border border-ink/15 px-4 text-sm font-bold disabled:opacity-50" @click="loadResults(true)">{{ loading ? "Loading…" : "Load more results" }}</button>
         </section>
 
-        <section v-else-if="activeTab === 'Test History'" class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
+        <section v-else-if="tab === 'history'" class="mt-6 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
           <h2 class="font-display text-2xl font-bold">Test history</h2>
           <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <input v-model.trim="search" placeholder="Search test name" class="min-h-10 rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
@@ -571,7 +586,7 @@ onMounted(loadCurrentStudent)
           <p v-else class="mt-2 text-sm text-ink/55">No upcoming tests have been scheduled for your class.</p>
         </section>
 
-        <section v-else-if="activeTab === 'Study Materials'" class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
+        <section v-else-if="tab === 'notes'" class="mt-6 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
           <h2 class="font-display text-2xl font-bold">Study materials</h2>
           <p class="mt-1 text-sm text-ink/55">Materials are limited to your institute, class, academic year and batch.</p>
           <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -593,14 +608,14 @@ onMounted(loadCurrentStudent)
               <h3 class="mt-1 font-display text-lg font-bold">{{ note.title }}</h3>
               <p class="mt-1 line-clamp-2 text-sm text-ink/55">{{ note.description }}</p>
               <p class="mt-auto pt-3 text-xs text-ink/50">{{ note.teacher.name }} · {{ dateTime(note.publishedAt) }}<span v-if="note.pyqYear"> · {{ note.pyqYear }}</span></p>
-              <div class="mt-3 flex gap-2"><button class="min-h-9 flex-1 rounded-lg bg-pen px-3 text-xs font-bold text-white" @click="openNote(note)">Details</button><button class="min-h-9 flex-1 rounded-lg border border-ink/15 px-3 text-xs font-bold" @click="openPdf(note)">View PDF</button></div>
+              <div class="mt-3 flex gap-2"><button class="min-h-[44px] flex-1 rounded-lg bg-pen px-3 text-xs font-bold text-white" @click="openNote(note)">Details</button><button class="min-h-[44px] flex-1 rounded-lg border border-ink/15 px-3 text-xs font-bold" @click="openPdf(note)">View PDF</button></div>
             </article>
           </div>
           <p v-else-if="!loading" class="mt-4 rounded-xl border border-dashed border-ink/15 bg-paper/60 p-6 text-center text-sm text-ink/55">No published notes are available for this class and academic year yet.</p>
           <button v-if="notesCursor" :disabled="loading" class="mt-4 min-h-10 rounded-lg border border-ink/15 px-4 text-sm font-bold disabled:opacity-50" @click="loadNotes(true)">{{ loading ? "Loading…" : "Load more notes" }}</button>
         </section>
 
-        <section v-else-if="activeTab === 'My Profile'" class="mt-5 max-w-2xl rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07] sm:p-7">
+        <section v-else-if="tab === 'profile'" class="mt-5 max-w-2xl rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07] sm:p-7">
           <h2 class="font-display text-2xl font-bold">My profile</h2>
           <dl class="mt-4 divide-y divide-ink/[0.07]">
             <div class="flex justify-between gap-4 py-3"><dt class="text-sm text-ink/50">Student</dt><dd class="text-right text-sm font-bold">{{ student.name }}</dd></div>
@@ -613,13 +628,5 @@ onMounted(loadCurrentStudent)
           </dl>
           <p class="mt-4 rounded-xl bg-paper p-3 text-xs leading-relaxed text-ink/55">Keep your Student Access Code private. Contact your institute admin if your code is lost or needs to be revoked.</p>
         </section>
-      </template>
-    </main>
-
-    <nav v-if="signedIn" class="fixed inset-x-0 bottom-0 z-30 border-t border-ink/10 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur sm:hidden" aria-label="Student portal sections">
-      <div class="mx-auto grid max-w-xl grid-cols-5 gap-1">
-        <button v-for="tab in tabs" :key="tab" class="min-h-14 rounded-lg px-1 py-2 text-[10px] font-bold leading-tight" :class="activeTab === tab ? 'text-pen' : 'text-ink/45'" @click="selectTab(tab)">{{ tab === "Study Materials" ? "Notes" : tab === "Test History" ? "History" : tab === "My Results" ? "Results" : tab === "My Profile" ? "Profile" : "Home" }}</button>
-      </div>
-    </nav>
-  </div>
+  </WorkspaceShell>
 </template>

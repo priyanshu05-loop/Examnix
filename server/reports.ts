@@ -3,6 +3,7 @@ import { AttemptStatus, MembershipRole, type Prisma } from "../generated/prisma/
 import { prisma } from "./db.js"
 import { requireMembership, requireUser } from "./platformAuth.js"
 import type { PlatformRequest } from "./platform.js"
+import { requireTeacherPermission } from "./teacherPermissions.js"
 
 type ExportKind = "history" | "exam" | "subject" | "batch" | "student"
 type AttemptRow = {
@@ -202,6 +203,7 @@ export async function buildInstituteReport(request: PlatformRequest, instituteId
   const url = new URL(request.url, "http://localhost")
   const kind = (url.searchParams.get("kind") || "history") as ExportKind
   if (!["history", "exam", "subject", "batch", "student"].includes(kind)) fail(400, "Invalid report type.")
+  if (kind === "student") await requireTeacherPermission(user, membership, "students")
   const where: Prisma.ExamAttemptWhereInput = { exam: { instituteId } }
   let reportLabel = "Institute examination history"
   if (membership.role === MembershipRole.CONDUCTOR) where.exam = { instituteId, createdById: user.id }

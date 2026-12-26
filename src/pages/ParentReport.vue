@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue"
+import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { useRoute } from "vue-router"
 import { useHead } from "@vueuse/head"
-import { CalendarCheck, GraduationCap, IndianRupee, MessageSquareQuote, Printer, Trophy } from "lucide-vue-next"
+import { CalendarCheck, GraduationCap, IndianRupee, Megaphone, MessageSquareQuote, Printer, Trophy } from "lucide-vue-next"
 import { platformApiUrl } from "@/lib/platformApi"
+import PushCard from "@/components/workspace/PushCard.vue"
 import { inr, PAYMENT_MODE_LABEL, type PaymentMode } from "@/config/money"
 
 // Public page a parent opens from WhatsApp. No login: the link itself is the key.
@@ -24,6 +25,7 @@ type Report = {
     nextDue: { dueDate: string; amount: number; label: string } | null; plans: string[]
     payments: { receiptNo: number; amount: number; mode: string; paidOn: string; planName: string }[]
   } | null
+  notices: { id: string; title: string; body: string; createdAt: string }[]
   remark: { text: string; at: string | null; by: string | null } | null
   generatedAt: string
 }
@@ -31,6 +33,7 @@ type Report = {
 const route = useRoute()
 const instituteLogo = computed(() => (report.value?.institute?.logoUrl ? platformApiUrl(report.value.institute.logoUrl) : null))
 const report = ref<Report | null>(null)
+const token = String(route.params.token || "")
 const error = ref("")
 const loading = ref(true)
 
@@ -59,13 +62,26 @@ function printPage() {
   window.print()
 }
 
+// The Home Screen icon (needed for notifications on iPhone) must open this report, not the Examnix home page.
+let siteManifest: { link: HTMLLinkElement; href: string | null } | null = null
+function useReportManifest() {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]') || document.head.appendChild(Object.assign(document.createElement("link"), { rel: "manifest" }))
+  siteManifest = { link, href: link.getAttribute("href") }
+  link.href = platformApiUrl(`/api/platform/public/parent-report/${encodeURIComponent(token)}/manifest`)
+}
+onBeforeUnmount(() => {
+  if (!siteManifest) return
+  if (siteManifest.href) siteManifest.link.setAttribute("href", siteManifest.href)
+  else siteManifest.link.remove()
+})
+
 onMounted(async () => {
-  const token = String(route.params.token || "")
   try {
     const response = await fetch(platformApiUrl(`/api/platform/public/parent-report/${encodeURIComponent(token)}`), { credentials: "omit", referrerPolicy: "no-referrer" })
     const data = await response.json().catch(() => ({})) as Report & { error?: string }
     if (!response.ok) throw new Error(data.error || "This report could not be opened.")
     report.value = data
+    useReportManifest()
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
@@ -107,6 +123,17 @@ onMounted(async () => {
             <p class="text-sm text-ink/60">Class {{ report.student.standard }}<template v-if="report.student.batch"> · {{ report.student.batch }}</template><template v-if="report.student.rollNumber"> · Roll {{ report.student.rollNumber }}</template></p>
           </div>
           <button class="inline-flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold print:hidden" @click="printPage"><Printer class="h-4 w-4" aria-hidden="true" />Print / Save PDF</button>
+        </section>
+        <PushCard :owner="{ kind: 'parent', token }" about="Absences, notices and fee reminders pop up right away." />
+        <section v-if="report.notices.length" class="mt-5 rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07] print:hidden" aria-labelledby="report-notices">
+          <h2 id="report-notices" class="flex items-center gap-2 font-display text-xl font-bold"><Megaphone class="h-5 w-5 text-pen" aria-hidden="true" />Notices</h2>
+          <ul class="mt-2 divide-y divide-ink/[0.07]">
+            <li v-for="notice in report.notices" :key="notice.id" class="py-3 last:pb-0">
+              <p class="break-words font-bold">{{ notice.title }}</p>
+              <p class="mt-0.5 whitespace-pre-line break-words text-sm text-ink/75">{{ notice.body }}</p>
+              <p class="mt-1 text-xs text-ink/60">{{ prettyDate(notice.createdAt) }}</p>
+            </li>
+          </ul>
         </section>
 
         <!-- Summary tiles -->

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { MessageCircle, Pencil, Phone, Plus, Send, UserPlus, X } from "lucide-vue-next"
+import { MessageCircle, Phone, Plus, Send, SlidersHorizontal, UserPlus, X } from "lucide-vue-next"
 import AppSheet from "./AppSheet.vue"
+import TeacherControlView from "./TeacherControlView.vue"
 import { dateInput, errorText, initials, instituteApi, rupees, shortDate, whatsappLink, type ClassEntry, type TeacherRow } from "./api"
 
-const props = defineProps<{ instituteId: string; instituteName: string }>()
-const emit = defineEmits<{ changed: [] }>()
+const props = defineProps<{ instituteId: string; instituteName: string; teacherId?: string; startAdd?: boolean }>()
+const emit = defineEmits<{ changed: []; open: [teacherId: string]; started: []; pay: [] }>()
 
 type PayType = "MONTHLY" | "PER_LECTURE" | "PER_HOUR"
 type TeacherForm = {
@@ -25,6 +26,7 @@ const loadError = ref("")
 const toast = ref("")
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
+const chosen = computed(() => teachers.value.find((teacher) => teacher.id === props.teacherId) || null)
 const activeCount = computed(() => teachers.value.filter((teacher) => teacher.status !== "INACTIVE").length)
 
 function showToast(message: string) {
@@ -195,14 +197,33 @@ async function setActive(teacher: TeacherRow, isActive: boolean) {
     showToast(errorText(reason))
   }
 }
+
+watch(() => props.startAdd, (start) => {
+  if (!start) return
+  openAdd()
+  emit("started")
+}, { immediate: true })
 </script>
 
 <template>
-  <section class="mt-6" aria-labelledby="teachers-heading">
-    <div class="flex flex-wrap items-end justify-between gap-3">
+  <section :class="chosen ? '' : 'mt-6'" :aria-label="chosen ? chosen.name : 'Teachers'">
+    <TeacherControlView
+      v-if="chosen"
+      :institute-id="instituteId"
+      :institute-name="instituteName"
+      :teacher="chosen"
+      :pay-text="payText(chosen)"
+      @back="emit('open', '')"
+      @edit="openEdit(chosen)"
+      @updated="teachers = $event"
+      @resend="resendInvite(chosen)"
+      @active="setActive(chosen, $event)"
+      @pay="emit('pay')"
+    />
+    <template v-else>
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">People</p>
-        <h2 id="teachers-heading" class="mt-1 font-display text-3xl font-bold">Teachers <span class="text-ink/35">{{ activeCount || "" }}</span></h2>
+        <h2 id="teachers-heading" class="font-display text-2xl font-bold">Teachers <span class="text-ink/35">{{ activeCount || "" }}</span></h2>
       </div>
       <button class="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-pen px-5 text-sm font-bold text-white shadow-sm hover:bg-pen/90" @click="openAdd">
         <UserPlus class="h-4 w-4" aria-hidden="true" />Add teacher
@@ -226,16 +247,13 @@ async function setActive(teacher: TeacherRow, isActive: boolean) {
         <div class="flex items-start gap-3">
           <span class="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-hlblue/60 font-display text-sm font-bold" aria-hidden="true">{{ initials(teacher.name) }}</span>
           <div class="min-w-0 flex-1">
-            <p class="truncate font-bold">{{ teacher.name }}</p>
+            <button class="block max-w-full truncate text-left font-bold hover:text-pen" @click="emit('open', teacher.id)">{{ teacher.name }}</button>
             <p class="truncate text-xs text-ink/55">{{ teacher.subjects.length ? teacher.subjects.join(", ") : teacher.email }}</p>
             <span
               class="mt-1 inline-block rounded-full px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider"
               :class="teacher.status === 'JOINED' ? 'bg-hlgreen/60' : teacher.status === 'INVITED' ? (teacher.inviteExpired ? 'bg-redmargin/15 text-redmargin' : 'bg-hlyellow/60') : 'bg-ink/[0.07]'"
             >{{ teacher.status === "JOINED" ? "Joined" : teacher.status === "INVITED" ? (teacher.inviteExpired ? "Invite expired" : "Invite sent") : "Inactive" }}</span>
           </div>
-          <button class="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink/50 hover:bg-paper hover:text-pen" :aria-label="`Edit ${teacher.name}`" @click="openEdit(teacher)">
-            <Pencil class="h-4 w-4" />
-          </button>
         </div>
         <div class="mt-3 flex flex-wrap gap-1.5">
           <span v-for="entry in (teacher.userId ? teacher.classes : teacher.pendingClasses)" :key="classLabel(entry)" class="rounded-lg bg-paper px-2 py-1 text-xs font-semibold">{{ classLabel(entry) }}</span>
@@ -247,8 +265,10 @@ async function setActive(teacher: TeacherRow, isActive: boolean) {
           <a v-if="teacher.phone" :href="whatsappLink(teacher.phone, `Hello ${teacher.name}, this is ${instituteName}.`)" target="_blank" rel="noopener" class="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-hlgreen/40 px-2.5 font-semibold hover:bg-hlgreen/70"><MessageCircle class="h-3.5 w-3.5" aria-hidden="true" />WhatsApp</a>
           <button v-if="teacher.status === 'INVITED'" class="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-pen/10 px-2.5 font-semibold text-pen hover:bg-pen/15" @click="resendInvite(teacher)"><Send class="h-3.5 w-3.5" aria-hidden="true" />Resend invite</button>
         </div>
+        <button class="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-pen/10 text-sm font-bold text-pen hover:bg-pen/15" @click="emit('open', teacher.id)"><SlidersHorizontal class="h-4 w-4" aria-hidden="true" />Open and control</button>
       </li>
     </ul>
+    </template>
 
     <AppSheet :open="formOpen" :title="editing ? 'Edit teacher' : 'Add teacher'" :subtitle="editing ? editing.email : 'They will get an email invite to join your institute.'" wide @close="formOpen = false">
       <form id="teacher-form" class="space-y-5" @submit.prevent="saveTeacher">

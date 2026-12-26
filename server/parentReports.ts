@@ -6,6 +6,8 @@ import type { PlatformRequest, PlatformResponse } from "./platform.js"
 import { studentAttendanceSummary } from "./attendance.js"
 import { studentFeeSummary } from "./fees.js"
 import { studentClassRank } from "./centralExams.js"
+import { studentNotices } from "./notices.js"
+import { forgetPushOwners, parentKey } from "./push.js"
 import { PROFILE_SELECT, publicProfile } from "./instituteProfile.js"
 
 type JsonRecord = Record<string, unknown>
@@ -118,7 +120,10 @@ async function ensureLinks(context: Context, body: JsonRecord, origin: URL) {
     if (!current || rotate || current.expiresAt <= now) {
       token = newToken()
       const data = { token, createdByName: context.user.name, expiresAt, lastViewedAt: null, viewCount: 0, lastSentAt: null }
-      if (current) await prisma.parentReportLink.update({ where: { id: current.id }, data })
+      if (current) {
+        await prisma.parentReportLink.update({ where: { id: current.id }, data })
+        await forgetPushOwners([parentKey(student.id)])
+      }
       else await prisma.parentReportLink.create({ data: { instituteId: context.instituteId, studentProfileId: student.id, ...data } })
     }
     const url = reportUrl(origin, token!)
@@ -167,7 +172,7 @@ export async function publicReport(token: string) {
   })
   if (!student) fail(404, INVALID_LINK)
 
-  const [institute, attempts, rank, attendance, fees] = await Promise.all([
+  const [institute, attempts, rank, attendance, fees, notices] = await Promise.all([
     prisma.institute.findUnique({ where: { id: link.instituteId }, select: PROFILE_SELECT }),
     prisma.examAttempt.findMany({
       where: { studentProfileId: student.id, status: AttemptStatus.SUBMITTED, exam: { is: { instituteId: link.instituteId } } },
@@ -178,6 +183,7 @@ export async function publicReport(token: string) {
     studentClassRank(link.instituteId, student),
     studentAttendanceSummary(link.instituteId, student.id),
     studentFeeSummary(link.instituteId, student.id),
+    studentNotices(student, 5),
   ])
   await prisma.parentReportLink.update({ where: { id: link.id }, data: { lastViewedAt: new Date(), viewCount: { increment: 1 } } })
 
@@ -210,6 +216,7 @@ export async function publicReport(token: string) {
       recentAbsences: attendance.recentAbsences,
     },
     fees,
+    notices,
     remark: student.reportRemark ? { text: student.reportRemark, at: student.reportRemarkAt, by: student.reportRemarkBy } : null,
     generatedAt: new Date().toISOString(),
   }
@@ -218,7 +225,7 @@ export async function publicReport(token: string) {
 // ── Router ───────────────────────────────────────────────────────────────────
 
 const OWNER_ROUTE = /^\/institutes\/([a-f\d]{24})\/parent-reports(?:\/(links|sent)|\/([a-f\d]{24})\/remark)?$/
-const PUBLIC_ROUTE = /^\/public\/parent-report\/([^/]+)$/
+const PUBLIC_ROUTE = /^\/public\/parent-report\/([^/]+?)(\/manifest)?$/
 
 export async function dispatchParentReportRequest(
   request: PlatformRequest,
@@ -230,6 +237,16 @@ export async function dispatchParentReportRequest(
   const publicRoute = PUBLIC_ROUTE.exec(path)
   if (publicRoute) {
     if (method !== "GET") fail(405, "Method not allowed.")
+    if (publicRoute[2]) {
+      // iPhones allow notifications only from the Home Screen; this makes that icon open the same report.
+      const token = publicRoute[1]
+      if (!/^[\w-]{20,64}$/.test(token)) fail(404, INVALID_LINK)
+      return ok({
+        id: `/parent/report/${token}`, start_url: `/parent/report/${token}`, scope: "/", display: "standalone",
+        name: "Examnix report", short_name: "Examnix", theme_color: "#3D5BD9", background_color: "#F7F8FC",
+        icons: [{ src: "/images/Examnix-logo.png", sizes: "506x506", type: "image/png", purpose: "any" }],
+      })
+    }
     return {
       status: 200,
       headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" },

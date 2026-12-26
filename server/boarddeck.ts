@@ -5,6 +5,7 @@ import type { IncomingHttpHeaders } from "node:http"
 import { MembershipRole, type Prisma } from "../generated/prisma/index.js"
 import { prisma } from "./db.js"
 import { currentStudent, currentUser } from "./platformAuth.js"
+import { teacherPermissions } from "./teacherPermissions.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
 /* Examnix-Boarddeck (served at /boarddeck/) signs in with Examnix only:
@@ -39,13 +40,19 @@ export async function boardDeckAccess(headers: IncomingHttpHeaders): Promise<Boa
     if (memberships.length) {
       const generator = memberships.find((m) => GENERATOR_ROLES.includes(m.role))
       const primary = generator ?? memberships[0]
+      // The owner/admin can switch the paper generator off for a teacher ("Question bank & paper maker").
+      let canGenerate = memberships.some((m) => m.role === MembershipRole.OWNER || m.role === MembershipRole.ADMIN)
+      for (const m of memberships) {
+        if (canGenerate) break
+        if (m.role === MembershipRole.CONDUCTOR) canGenerate = (await teacherPermissions(user, m.institute.id)).bank
+      }
       return {
         kind: generator ? "staff" : "viewer",
         ownerKey: `user:${user.id}`,
         name: user.name,
         role: primary.role,
         institute: primary.institute,
-        canGenerate: !!generator,
+        canGenerate,
       }
     }
   }
@@ -113,7 +120,7 @@ export async function dispatchBoardDeckRequest(
 
   if (routePath === "/boarddeck/paper.js" && method === "GET") {
     const access = await requireAccess(request.headers)
-    if (!access.canGenerate) fail(403, "Only institute staff and teachers can generate papers.")
+    if (!access.canGenerate) fail(403, "Your account can't generate papers. Ask your institute owner or admin.")
     return {
       status: 200,
       headers: { ...noStore, "Content-Type": "application/javascript; charset=utf-8" },

@@ -4,7 +4,9 @@ import ExcelJS from "exceljs"
 import { ArrowLeft, CalendarCheck, Check, Copy, Download, History, MessageCircle, RotateCcw, Search, Sheet, Trash2 } from "lucide-vue-next"
 import { errorText, initials, instituteApi, photoUrl, whatsappLink } from "./api"
 
-const props = defineProps<{ instituteId: string; instituteName: string }>()
+type StartWith = { standard: string; batch: string; subject: string; date: string }
+const props = defineProps<{ instituteId: string; instituteName: string; startWith?: StartWith | null }>()
+const emit = defineEmits<{ started: [] }>()
 
 type Status = "PRESENT" | "ABSENT" | "LATE" | "LEAVE"
 type ClassOption = { standard: string; batches: string[]; subjects: string[]; studentCount: number }
@@ -23,7 +25,7 @@ type NotifyEntry = {
   studentId: string; name: string; rollNumber: string | null; status: Exclude<Status, "PRESENT">
   parentName: string | null; parentPhone: string | null; message: string; notifiedAt: string | null
 }
-type SaveResult = { session: SessionSummary; notify: NotifyEntry[] }
+type SaveResult = { session: SessionSummary; notify: NotifyEntry[]; pushed?: number }
 type Register = {
   month: string; standard: string; batch: string; subject: string
   sessions: { id: string; date: string; subject: string; lectureNo: number; batch: string; takenByName: string }[]
@@ -67,6 +69,7 @@ async function loadOptions() {
     historyMonth.value = options.value.today.slice(0, 7)
     const first = options.value.classes[0]
     if (first && !pick.value.standard) choosePickClass(first.standard)
+    if (props.startWith) await startFromTimetable(props.startWith)
   } catch (reason) {
     optionsError.value = errorText(reason)
   }
@@ -113,6 +116,21 @@ function choosePickClass(standard: string) {
   const option = options.value?.classes.find((item) => item.standard === standard)
   pick.value.batch = option?.batches[0] ?? ""
   pick.value.subject = option?.subjects.length === 1 ? option.subjects[0] : option?.subjects.includes(pick.value.subject) ? pick.value.subject : ""
+}
+
+// Came from a timetable lecture: open its sheet. A lecture for the whole class with separate batches
+// has one sheet per batch, so there the batch is still to be chosen.
+async function startFromTimetable(lecture: StartWith) {
+  const known = options.value?.classes.find((item) => item.standard.toLowerCase() === lecture.standard.toLowerCase())
+  emit("started")
+  if (!known) return
+  choosePickClass(known.standard)
+  pick.value.date = lecture.date
+  pick.value.subject = known.subjects.find((subject) => subject.toLowerCase() === lecture.subject.toLowerCase()) || lecture.subject
+  const batch = known.batches.find((item) => item.toLowerCase() === lecture.batch.toLowerCase())
+  if (batch === undefined) return
+  pick.value.batch = batch
+  await openSheet()
 }
 
 async function openSheet(target?: { standard: string; batch: string; subject: string; date: string; lectureNo: number }) {
@@ -371,8 +389,7 @@ defineExpose({ hasUnsavedChanges: () => dirty.value })
   <section class="mt-6" aria-labelledby="attendance-heading">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">Daily register</p>
-        <h2 id="attendance-heading" class="mt-1 font-display text-3xl font-bold">Attendance</h2>
+        <h2 id="attendance-heading" class="font-display text-2xl font-bold">Attendance</h2>
       </div>
       <div class="inline-flex rounded-xl bg-white p-1 shadow-sm ring-1 ring-ink/[0.07]" role="tablist" aria-label="Attendance views">
         <button v-for="item in ([['take', 'Take', CalendarCheck], ['history', 'History', History], ['register', 'Register', Sheet]] as const)" :key="item[0]" role="tab" :aria-selected="view === item[0]" class="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-sm font-bold" :class="view === item[0] ? 'bg-pen text-white' : 'text-ink/60 hover:bg-paper'" @click="switchView(item[0])">
@@ -396,6 +413,7 @@ defineExpose({ hasUnsavedChanges: () => dirty.value })
           <p class="flex items-center gap-2 font-display text-xl font-bold"><Check class="h-6 w-6 text-correct" aria-hidden="true" />Attendance saved</p>
           <p class="mt-1 text-sm text-ink/70">Class {{ result.session.standard }} · {{ batchLabel(result.session.batch) }} · {{ result.session.subject }} · {{ prettyDate(result.session.date) }}</p>
           <p class="mt-2 text-sm font-bold">{{ result.session.presentCount + result.session.lateCount }} present<template v-if="result.session.lateCount"> ({{ result.session.lateCount }} late)</template> · {{ result.session.absentCount }} absent<template v-if="result.session.leaveCount"> · {{ result.session.leaveCount }} on leave</template></p>
+          <p v-if="result.pushed" class="mt-1 text-sm">{{ result.pushed }} parent{{ result.pushed === 1 ? "" : "s" }} got a phone notification.</p>
         </div>
         <!-- Parent WhatsApp queue: opens by itself after saving -->
         <div v-if="result.notify.length" class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-ink/[0.07]">

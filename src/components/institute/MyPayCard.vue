@@ -20,6 +20,7 @@ type MyPay = {
 
 const data = ref<MyPay | null>(null)
 const blocked = ref(false)
+const failed = ref(false)
 
 function monthLabel(month: string): string {
   return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
@@ -34,11 +35,12 @@ function print(slip: PaySlipData) {
 
 watch(() => props.instituteId, async (id) => {
   data.value = null
+  failed.value = false
   if (!id) return
   try {
     data.value = await instituteApi<MyPay>(id, "/teacher-pay/mine")
   } catch {
-    // The card stays hidden if pay can't be loaded.
+    failed.value = true
   }
 }, { immediate: true })
 </script>
@@ -67,4 +69,5 @@ watch(() => props.instituteId, async (id) => {
     <p v-else class="mt-3 text-sm text-ink/50">No payments recorded yet.</p>
     <p v-if="blocked" class="mt-2 text-xs text-redmargin">Allow pop-ups for this site to print the slip.</p>
   </section>
+  <p v-else class="rounded-2xl bg-white p-5 text-sm text-ink/65 ring-1 ring-ink/[0.07]">{{ failed ? "Your pay could not be loaded. Please refresh the page." : data ? "Your institute has not set up your pay details yet." : "Loading your pay…" }}</p>
 </template>

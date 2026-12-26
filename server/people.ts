@@ -4,6 +4,8 @@ import { MembershipRole, Prisma } from "../generated/prisma/index.js"
 import { prisma } from "./db.js"
 import { assertCanAdd } from "./plans.js"
 import { hashOpaqueToken, normalizeEmail, requireMembership, requireUser } from "./platformAuth.js"
+import { permissionsFromBody, requireTeacherPermission } from "./teacherPermissions.js"
+import { readTeacherPermissions } from "../src/config/teacherPermissions.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
 type JsonRecord = Record<string, unknown>
@@ -135,7 +137,7 @@ const studentDirectorySelect = {
   id: true, name: true, standard: true, batch: true, rollNumber: true, email: true, externalId: true,
   academicYear: true, subjects: true, isActive: true, phone: true, dateOfBirth: true, gender: true,
   address: true, schoolName: true, parentName: true, parentPhone: true, parentEmail: true,
-  admissionDate: true, photoUpdatedAt: true, accessCodeLastFour: true, createdAt: true,
+  admissionDate: true, photoUpdatedAt: true, accessCodeLastFour: true, accessCodeExpiresAt: true, lastAccessedAt: true, createdAt: true,
 } satisfies Prisma.StudentProfileSelect
 
 type DirectoryRow = Prisma.StudentProfileGetPayload<{ select: typeof studentDirectorySelect }>
@@ -283,6 +285,7 @@ async function teacherDirectory(instituteId: string) {
       joiningDate: profile.joiningDate,
       payType: profile.payType,
       payRate: profile.payRate,
+      permissions: readTeacherPermissions(profile.permissions),
       isActive: profile.isActive && (!membership || membership.status === "ACTIVE"),
       status: !profile.isActive || membership?.status === "REVOKED" ? "INACTIVE" : joined ? "JOINED" : "INVITED",
       inviteExpired: !joined && (!invitation || invitation.expiresAt <= new Date()),
@@ -335,6 +338,7 @@ async function updateTeacher(instituteId: string, actorRole: MembershipRole, tea
     if (profile.userId) fail(400, "This teacher has joined; change their classes from the class list.")
     data.pendingAssignments = classList(body.pendingClasses) as unknown as Prisma.InputJsonValue
   }
+  if (has(body, "permissions")) data.permissions = permissionsFromBody(body.permissions)
   if (has(body, "isActive")) {
     if (typeof body.isActive !== "boolean") fail(400, "Status must be active or inactive.")
     data.isActive = body.isActive
@@ -351,6 +355,17 @@ async function updateTeacher(instituteId: string, actorRole: MembershipRole, tea
   }
   if (!Object.keys(data).length) fail(400, "Nothing to update.")
   await prisma.teacherProfile.update({ where: { id: profile.id }, data })
+}
+
+/** Is this student in one of the teacher's classes (class, batch and subject)? */
+export function teachesStudent(
+  assignments: { standard: string; subject: string; batch: string | null }[],
+  student: { standard: string; batch: string | null; subjects: string[] },
+): boolean {
+  const key = (value: string | null) => (value || "").trim().toLowerCase()
+  return assignments.some((item) => key(item.standard) === key(student.standard) &&
+    (!item.batch || key(item.batch) === key(student.batch)) &&
+    (!student.subjects.length || student.subjects.some((subject) => key(subject) === key(item.subject))))
 }
 
 // ── Router ───────────────────────────────────────────────────────────────────
@@ -374,6 +389,29 @@ export async function dispatchPeopleRequest(
       select: studentDirectorySelect,
     })
     return ok({ students: students.map(directoryStudent) })
+  }
+
+  // A teacher's own students: names only, no phone numbers, parents or fees.
+  const myStudents = /^\/institutes\/([a-f\d]{24})\/my-students$/.exec(path)
+  if (myStudents) {
+    if (method !== "GET") fail(405, "Method not allowed.")
+    const user = await requireUser(request.headers)
+    const instituteId = myStudents[1]
+    const membership = await requireMembership(user.id, instituteId, [MembershipRole.CONDUCTOR])
+    await requireTeacherPermission(user, membership, "students")
+    const [assignments, students] = await Promise.all([
+      prisma.teacherAssignment.findMany({ where: { instituteId, userId: user.id }, select: { standard: true, subject: true, batch: true } }),
+      prisma.studentProfile.findMany({
+        where: { instituteId, isActive: true },
+        select: { id: true, name: true, standard: true, batch: true, rollNumber: true, subjects: true, photoUpdatedAt: true },
+        orderBy: [{ standard: "asc" }, { batch: "asc" }, { name: "asc" }],
+      }),
+    ])
+    return ok({
+      students: students
+        .filter((student) => teachesStudent(assignments, student))
+        .map(({ photoUpdatedAt, ...student }) => ({ ...student, hasPhoto: Boolean(photoUpdatedAt), photoVersion: photoUpdatedAt?.getTime() ?? null })),
+    })
   }
 
   const importRoute = /^\/institutes\/([a-f\d]{24})\/students\/import$/.exec(path)

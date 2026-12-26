@@ -5,6 +5,8 @@ import type { UniversalPaper, UniversalQuestion } from "../src/types/index.js"
 import { captureExamQuestions } from "./questionBank.js"
 import { getEnv } from "./core.js"
 import { hashOpaqueToken, requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
+import { requireTeacherPermission } from "./teacherPermissions.js"
+import { forgetPushOwners, parentKey, studentKey } from "./push.js"
 import { prisma } from "./db.js"
 import { assertCanAdd } from "./plans.js"
 import { createStudentRecord } from "./people.js"
@@ -231,6 +233,7 @@ export async function publishExam(input: {
   const membership = await requireMembership(input.user.id, input.instituteId, [
     MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.CONDUCTOR,
   ])
+  await requireTeacherPermission(input.user, membership, "tests")
   const title = requiredText(input.body.title, "Exam title", 160)
   const subject = requiredText(input.body.subject, "Subject", 100)
   const conductorEmail = requiredText(input.body.conductorEmail, "Conductor email", 254).toLowerCase()
@@ -650,6 +653,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     const user = await requireUser(request.headers)
     const instituteId = requiredText(new URL(request.url, "http://localhost").searchParams.get("instituteId"), "Institute ID", 24)
     const membership = await requireMembership(user.id, instituteId, [MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.CONDUCTOR, MembershipRole.VIEWER])
+    await requireTeacherPermission(user, membership, "students")
     const students = await prisma.studentProfile.findMany({
       where: {
         instituteId,
@@ -704,6 +708,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
       },
     })
     await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: student.id } })
+    await forgetPushOwners([studentKey(student.id)])
     return { accessCode, accessCodeExpiresAt }
   }
 
@@ -733,6 +738,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
         },
       })
       await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: student.id } })
+      await forgetPushOwners([studentKey(student.id)])
       codes.push({ studentId: student.id, studentName: student.name, accessCode, expiresAt })
     }
     return { codes }
@@ -754,6 +760,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     })
     if (updated.count !== 1) fail(404, "Student profile not found.")
     await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: revokeStudentCode[2] } })
+    await forgetPushOwners([studentKey(revokeStudentCode[2])])
     return { ok: true }
   }
 
@@ -784,6 +791,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     if (updated.count !== 1) fail(404, "Student profile not found.")
     if (data.isActive === false) {
       await prisma.studentPortalSession.deleteMany({ where: { studentProfileId: studentRecord[2] } })
+      await forgetPushOwners([studentKey(studentRecord[2])])
     }
     // Stop (or restart) monthly fee billing when a student leaves (or comes back).
     if (data.isActive !== undefined) await setStudentFeesActive(instituteId, studentRecord[2], data.isActive)
@@ -797,6 +805,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
       where: { id: studentRecord[2], instituteId },
     })
     if (deleted.count !== 1) fail(404, "Student profile not found.")
+    await forgetPushOwners([studentKey(studentRecord[2]), parentKey(studentRecord[2])])
     return { ok: true }
   }
 
@@ -806,6 +815,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     const membership = await requireMembership(user.id, studentHistory[1], [
       MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.CONDUCTOR, MembershipRole.VIEWER,
     ])
+    await requireTeacherPermission(user, membership, "students")
     const student = await prisma.studentProfile.findFirst({
       where: { id: studentHistory[2], instituteId: studentHistory[1] },
       select: {
@@ -864,6 +874,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
     const membership = await requireMembership(user.id, archiveExam[1], [
       MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.CONDUCTOR,
     ])
+    await requireTeacherPermission(user, membership, "tests")
     const exam = await prisma.exam.findFirst({ where: { id: archiveExam[2], instituteId: archiveExam[1] } })
     if (!exam) fail(404, "Exam not found.")
     if (membership.role === MembershipRole.CONDUCTOR && exam.createdById !== user.id) fail(403, "You may only archive exams you conducted.")
