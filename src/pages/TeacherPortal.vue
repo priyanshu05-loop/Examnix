@@ -1,12 +1,26 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue"
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRouter } from "vue-router"
-import AppNav from "@/components/AppNav.vue"
+import { BookOpenCheck, CalendarCheck, CalendarDays, FilePlus2, FileText, GraduationCap, House, Library, ListChecks, Megaphone, UserRound, Users, Wallet } from "lucide-vue-next"
+import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue"
+import StatCard from "@/components/workspace/StatCard.vue"
+import ActionTile from "@/components/workspace/ActionTile.vue"
+import TodayCard from "@/components/workspace/TodayCard.vue"
+import PushCard from "@/components/workspace/PushCard.vue"
+import TimetablePanel from "@/components/workspace/TimetablePanel.vue"
+import NoticesPanel from "@/components/workspace/NoticesPanel.vue"
+import { useWorkspaceTab } from "@/components/workspace/useWorkspaceTab"
+import type { Lecture } from "@/components/workspace/lectures"
+import type { NavGroup } from "@/components/workspace/types"
+import ExamsPanel from "@/components/institute/ExamsPanel.vue"
+import StudentResultsPanel from "@/components/institute/StudentResultsPanel.vue"
 import AttendancePanel from "@/components/institute/AttendancePanel.vue"
 import MyPayCard from "@/components/institute/MyPayCard.vue"
 import QuestionBankPanel from "@/components/institute/QuestionBankPanel.vue"
 import { platformApiUrl } from "@/lib/platformApi"
 import { refreshSession } from "@/lib/useSession"
+import { forgetPushOnSignOut } from "@/lib/push"
+import { readTeacherPermissions, type TeacherPermissions } from "@/config/teacherPermissions"
 
 type TeacherMembership = {
   id: string
@@ -35,6 +49,7 @@ type Note = {
   updatedAt: string
 }
 type Dashboard = {
+  permissions: TeacherPermissions
   totalNotes: number
   publishedNotes: number
   draftNotes: number
@@ -52,8 +67,47 @@ const assignments = ref<Assignment[]>([])
 const dashboard = ref<Dashboard | null>(null)
 const notes = ref<Note[]>([])
 const notesCursor = ref<string | null>(null)
-const activeTab = ref<"Dashboard" | "Attendance" | "Question Bank" | "Upload Notes" | "Manage Notes" | "My Classes" | "My Profile">("Dashboard")
 const attendancePanel = ref<InstanceType<typeof AttendancePanel> | null>(null)
+const permissions = computed(() => readTeacherPermissions(dashboard.value?.permissions))
+// The menu holds only what the owner/admin allows. The server checks the same switches.
+const groups = computed<NavGroup[]>(() => {
+  const can = permissions.value
+  const groupsWithAccess: NavGroup[] = [
+    { items: [{ id: "home", label: "Home", icon: House }] },
+    { label: "Every day", items: [
+      ...(can.attendance ? [{ id: "attendance", label: "Attendance", icon: CalendarCheck }] : []),
+      { id: "timetable", label: "Timetable", icon: CalendarDays },
+      { id: "notices", label: "Notices", icon: Megaphone },
+      ...(can.students ? [{ id: "students", label: "My students", icon: Users }] : []),
+    ] },
+    { label: "Tests and notes", items: [
+      { id: "tests", label: "Tests & results", icon: ListChecks },
+      ...(can.bank ? [{ id: "bank", label: "Question bank", icon: Library }] : []),
+      { id: "notes", label: "Study notes", short: "Notes", icon: FileText },
+      { id: "boarddeck", label: "Boarddeck", icon: BookOpenCheck, href: "/boarddeck" },
+    ] },
+    { label: "My account", items: [
+      ...(can.pay ? [{ id: "pay", label: "My pay", icon: Wallet }] : []),
+      { id: "profile", label: "Profile and classes", icon: UserRound },
+    ] },
+  ]
+  return groupsWithAccess
+})
+const primary = computed(() => ["home", ...(permissions.value.attendance ? ["attendance"] : []), "timetable", "notes", "notices"].slice(0, 4))
+const pages = computed(() => groups.value.flatMap((group) => group.items).filter((item) => !item.href).map((item) => item.id))
+function mayLeave(): boolean {
+  return !attendancePanel.value?.hasUnsavedChanges() || window.confirm("You have unsaved attendance. Leave without saving?")
+}
+const { tab, detail, go, clear } = useWorkspaceTab(pages, mayLeave)
+const studentId = detail("student")
+const noteView = computed(() => detail("view").value === "upload" && permissions.value.notes ? "upload" : "manage")
+const lectureQuery = { standard: detail("standard"), batch: detail("batch"), subject: detail("subject"), date: detail("date") }
+const startWith = computed(() => lectureQuery.standard.value && lectureQuery.subject.value && lectureQuery.date.value
+  ? { standard: lectureQuery.standard.value, batch: lectureQuery.batch.value, subject: lectureQuery.subject.value, date: lectureQuery.date.value }
+  : null)
+function takeAttendance(lecture: Lecture) {
+  void go("attendance", { standard: lecture.standard, batch: lecture.batch, subject: lecture.subject, date: lecture.date })
+}
 const loading = ref(true)
 const busy = ref(false)
 const error = ref("")
@@ -131,6 +185,7 @@ async function initialize() {
       return
     }
     await loadWorkspace()
+    if (tab.value === "notes" && noteView.value === "manage") await loadNotes()
   } catch (reason) {
     if (reason instanceof Error && reason.message.toLowerCase().includes("sign in")) {
       await router.replace("/platform/sign-in")
@@ -181,14 +236,22 @@ async function loadNotes(append = false) {
   }
 }
 
-async function selectTab(tab: typeof activeTab.value) {
-  if (activeTab.value === "Attendance" && tab !== "Attendance" && attendancePanel.value?.hasUnsavedChanges() &&
-    !window.confirm("You have unsaved attendance. Leave without saving?")) return
-  activeTab.value = tab
-  success.value = ""
-  if (tab === "Dashboard") await loadWorkspace()
-  if (tab === "Manage Notes") await loadNotes()
+async function changeInstitute(id: string) {
+  if (id === instituteId.value || !mayLeave()) return
+  attendancePanel.value = null
+  await router.replace({ query: {} })
+  instituteId.value = id
+  dashboard.value = null
+  notes.value = []
+  selectedAssignmentId.value = ""
+  await loadWorkspace()
 }
+
+watch([tab, noteView], ([page, view], [oldPage]) => {
+  error.value = success.value = ""
+  if (page === "home" && oldPage !== "home") void loadWorkspace()
+  if (page === "notes" && view === "manage") void loadNotes()
+})
 
 function formatBytes(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -403,6 +466,9 @@ async function deleteNote(note: Note) {
 }
 
 async function signOut() {
+  if (!mayLeave()) return
+  attendancePanel.value = null
+  await forgetPushOnSignOut("staff")
   await apiJson("/auth/logout", { method: "POST" })
   void refreshSession()
   await router.replace("/platform/sign-in")
@@ -412,46 +478,65 @@ onMounted(() => {
   window.addEventListener("message", handleCompressorMessage)
   void initialize()
 })
+onBeforeUnmount(() => window.removeEventListener("message", handleCompressorMessage))
 </script>
 
 <template>
-  <div class="paper-page min-h-screen overflow-x-hidden pb-16 pt-24 text-ink sm:pt-28">
-    <AppNav />
-    <main class="mx-auto max-w-6xl px-4 sm:px-5">
-      <header class="flex flex-wrap items-end justify-between gap-4">
-        <div><p class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix · Teacher portal</p><h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Teach. Share. Support.</h1><p class="mt-2 text-sm text-ink/55">{{ activeMembership?.institute.name || "Your assigned classes and materials" }}<span v-if="teacherName"> · {{ teacherName }}</span></p></div>
-        <div v-if="activeMembership" class="flex flex-wrap items-center gap-2">
-          <a href="/boarddeck" class="inline-flex min-h-[40px] items-center rounded-xl bg-pen/10 px-4 py-2 text-sm font-bold text-pen ring-1 ring-pen/25 hover:bg-pen/15" title="PYQs, mock papers and the question paper / DPP generator">Boarddeck · Paper generator</a>
-          <button class="min-h-10 rounded-xl border border-ink/15 bg-white px-4 py-2 text-sm font-bold text-ink/65" @click="signOut">Sign out</button>
-        </div>
-      </header>
-
-      <p v-if="loading" class="mt-6 rounded-xl bg-white p-5 text-sm text-ink/55">Loading your teacher workspace…</p>
+  <WorkspaceShell
+    :groups="groups"
+    :active="tab"
+    :primary="primary"
+    portal="Teacher portal"
+    :person="teacherName"
+    :place="activeMembership?.institute.name"
+    :institutes="memberships.map((item) => ({ id: item.institute.id, name: item.institute.name }))"
+    :institute-id="instituteId"
+    @select="go($event)"
+    @sign-out="signOut"
+    @change-institute="changeInstitute"
+  >
+      <div v-if="loading" class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true" aria-label="Loading your workspace"><div v-for="n in 4" :key="n" class="h-32 animate-pulse rounded-2xl bg-white ring-1 ring-ink/[0.05]" /></div>
       <p v-if="error" class="mt-5 rounded-xl border border-redmargin/30 bg-white p-4 text-sm text-redmargin" role="alert">{{ error }}</p>
       <p v-if="success" class="mt-3 rounded-xl border border-correct/20 bg-correct/5 p-3 text-sm text-correct" role="status">{{ success }}</p>
 
-      <template v-if="activeMembership && !loading">
-        <nav class="mt-5 hidden flex-wrap gap-2 rounded-2xl bg-white/75 p-2 ring-1 ring-ink/[0.06] sm:flex" aria-label="Teacher portal sections">
-          <button v-for="tab in ['Dashboard', 'Attendance', 'Question Bank', 'Upload Notes', 'Manage Notes', 'My Classes', 'My Profile'] as const" :key="tab" class="min-h-10 rounded-xl px-4 py-2 text-sm font-bold" :class="activeTab === tab ? 'bg-pen text-white' : 'text-ink/60 hover:bg-paper'" @click="selectTab(tab)">{{ tab }}</button>
-        </nav>
-
-        <AttendancePanel v-if="activeTab === 'Attendance'" ref="attendancePanel" :institute-id="activeMembership.institute.id" :institute-name="activeMembership.institute.name" />
-        <QuestionBankPanel v-else-if="activeTab === 'Question Bank'" :institute-id="activeMembership.institute.id" :can-delete="false" />
-        <section v-else-if="activeTab === 'Dashboard'" class="mt-5">
-          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Total notes</p><b class="mt-1 block font-display text-3xl">{{ dashboard?.totalNotes ?? 0 }}</b></article>
-            <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Published</p><b class="mt-1 block font-display text-3xl text-correct">{{ dashboard?.publishedNotes ?? 0 }}</b></article>
-            <article class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]"><p class="text-xs text-ink/50">Drafts</p><b class="mt-1 block font-display text-3xl">{{ dashboard?.draftNotes ?? 0 }}</b></article>
-            <article class="rounded-2xl bg-hlyellow/25 p-4 ring-1 ring-hlyellow/45"><p class="text-xs text-ink/60">Assigned classes</p><b class="mt-1 block font-display text-3xl">{{ dashboard?.totalAssignedClasses ?? 0 }}</b></article>
+      <template v-if="activeMembership && !loading && dashboard">
+        <template v-if="tab === 'home'">
+          <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard label="My classes" :value="dashboard.totalAssignedClasses" :note="dashboard.totalAssignedClasses ? 'Class and subject pairs' : 'Ask your admin to assign classes'" :alert="!dashboard.totalAssignedClasses" :icon="GraduationCap" tone="blue" @open="go('profile')" />
+            <StatCard label="Notes" :value="dashboard.totalNotes" note="Uploaded by you" :icon="FileText" tone="yellow" @open="go('notes')" />
+            <StatCard label="Published" :value="dashboard.publishedNotes" note="Students can see these" :icon="FileText" tone="green" @open="go('notes')" />
+            <StatCard label="Drafts" :value="dashboard.draftNotes" note="Not published yet" :icon="FileText" tone="pink" @open="go('notes')" />
           </div>
-          <MyPayCard class="mt-5" :institute-id="activeMembership.institute.id" />
-          <div class="mt-5 grid gap-4 lg:grid-cols-2">
-            <section class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5"><div class="flex items-center justify-between"><h2 class="font-display text-xl font-bold">Recent uploads</h2><button class="text-sm font-bold text-pen" @click="selectTab('Manage Notes')">Manage →</button></div><div v-if="dashboard?.recentUploads.length" class="mt-3 divide-y divide-ink/[0.07]"><article v-for="note in dashboard.recentUploads" :key="note.id" class="flex items-center justify-between gap-3 py-3"><span class="min-w-0"><b class="block truncate">{{ note.title }}</b><small class="text-ink/50">{{ note.subject }} · {{ dateTime(note.createdAt) }}</small></span><span class="rounded-full bg-paper px-2.5 py-1 font-mono text-[10px] font-bold">{{ note.status }}</span></article></div><p v-else class="mt-3 text-sm text-ink/50">Your uploaded materials will appear here.</p></section>
-            <section class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5"><h2 class="font-display text-xl font-bold">Your assigned classes</h2><div v-if="assignments.length" class="mt-3 flex flex-wrap gap-2"><span v-for="assignment in assignments" :key="assignment.id" class="rounded-xl bg-paper px-3 py-2 text-sm font-semibold">{{ assignment.standard }} · {{ assignment.subject }}<span v-if="assignment.batch"> · {{ assignment.batch }}</span></span></div><p v-else class="mt-3 text-sm text-ink/50">Ask your institute admin to assign your classes and subjects.</p></section>
-          </div>
-        </section>
-
-        <section v-else-if="activeTab === 'Upload Notes'" class="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.6fr)]">
+          <section class="mt-6" aria-labelledby="quick-heading">
+            <h2 id="quick-heading" class="font-display text-lg font-bold">What do you want to do?</h2>
+            <div class="mt-2 grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-4">
+              <ActionTile v-if="permissions.attendance" label="Take attendance" hint="Mark today's lecture" :icon="CalendarCheck" @open="go('attendance')" />
+              <ActionTile v-if="permissions.notes" label="Upload notes" hint="Share a PDF with a class" :icon="FileText" @open="go('notes', { view: 'upload' })" />
+              <ActionTile v-if="permissions.tests" label="Create test" hint="From a question paper" :icon="FilePlus2" to="/extract" />
+              <ActionTile v-if="permissions.bank" label="Question bank" hint="Pick questions, make a test" :icon="Library" @open="go('bank')" />
+              <ActionTile v-if="permissions.bank" label="Paper maker" hint="PYQs and DPPs in Boarddeck" :icon="BookOpenCheck" href="/boarddeck" />
+              <ActionTile label="Test results" hint="Marks from your tests" :icon="ListChecks" @open="go('tests')" />
+              <ActionTile v-if="permissions.students" label="My students" hint="Results and attendance" :icon="Users" @open="go('students')" />
+              <ActionTile v-if="permissions.pay" label="My pay" hint="Lectures and pay slips" :icon="Wallet" @open="go('pay')" />
+            </div>
+          </section>
+          <PushCard :owner="{ kind: 'staff' }" about="Notices and changes to your lectures pop up right away." />
+          <TodayCard :institute-id="activeMembership.institute.id" @open="go($event)" />
+        </template>
+        <AttendancePanel v-else-if="tab === 'attendance'" ref="attendancePanel" :institute-id="activeMembership.institute.id" :institute-name="activeMembership.institute.name" :start-with="startWith" @started="clear('standard', 'batch', 'subject', 'date')" />
+        <TimetablePanel v-else-if="tab === 'timetable'" :institute-id="activeMembership.institute.id" @attendance="takeAttendance" />
+        <NoticesPanel v-else-if="tab === 'notices'" :institute-id="activeMembership.institute.id" />
+        <StudentResultsPanel v-else-if="tab === 'students'" :institute-id="activeMembership.institute.id" teacher :attendance-allowed="permissions.attendance" :student-id="studentId" @open="(id) => go('students', id ? { student: id } : {})" />
+        <ExamsPanel v-else-if="tab === 'tests'" :institute-id="activeMembership.institute.id" :can-publish="permissions.tests" />
+        <QuestionBankPanel v-else-if="tab === 'bank'" :institute-id="activeMembership.institute.id" :can-delete="false" />
+        <MyPayCard v-else-if="tab === 'pay'" class="mt-6" :institute-id="activeMembership.institute.id" />
+        <template v-else-if="tab === 'notes'">
+        <div v-if="permissions.notes" class="mt-6 inline-flex rounded-xl bg-white p-1 ring-1 ring-ink/10">
+          <button class="min-h-[44px] rounded-lg px-4 text-sm font-bold" :class="noteView === 'manage' ? 'bg-pen text-white' : 'text-ink/65'" :aria-pressed="noteView === 'manage'" @click="go('notes')">My notes</button>
+          <button class="min-h-[44px] rounded-lg px-4 text-sm font-bold" :class="noteView === 'upload' ? 'bg-pen text-white' : 'text-ink/65'" :aria-pressed="noteView === 'upload'" @click="go('notes', { view: 'upload' })">Upload new</button>
+        </div>
+        <p v-else class="mt-6 rounded-xl bg-hlyellow/50 p-3 text-sm">Uploading and editing notes is switched off for your account. You can still open your notes.</p>
+        <section v-if="noteView === 'upload'" class="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.6fr)]">
           <form class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-6" @submit.prevent="uploadNote">
             <p class="font-mono text-[10px] uppercase tracking-wider text-pen">PDF · up to 4.5 MB</p><h2 class="mt-1 font-display text-2xl font-bold">Upload study material</h2>
             <label class="mt-4 block text-sm font-bold">Note title<input v-model.trim="form.title" required maxlength="160" class="mt-1 min-h-11 w-full rounded-lg border border-ink/15 bg-paper px-3 text-sm" placeholder="e.g. Chapter 4 — Worked examples" /></label>
@@ -487,7 +572,8 @@ onMounted(() => {
           <aside class="rounded-2xl bg-paper/70 p-5 ring-1 ring-ink/[0.06]"><h3 class="font-display text-lg font-bold">Before you publish</h3><ul class="mt-3 space-y-2 text-sm leading-relaxed text-ink/60"><li>• Students only see published materials assigned to their class.</li><li>• Your PDF is stored privately and served through an access-checked endpoint.</li><li>• You can revise, publish or unpublish notes from Manage Notes.</li></ul></aside>
         </section>
 
-        <section v-else-if="activeTab === 'Manage Notes'" class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
+
+        <section v-else class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
           <h2 class="font-display text-2xl font-bold">Manage notes</h2>
           <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <input v-model.trim="search" placeholder="Search title or notes" class="min-h-10 rounded-lg border border-ink/15 bg-paper px-3 text-sm" />
@@ -518,12 +604,12 @@ onMounted(() => {
             <article v-for="note in notes" :key="note.id" class="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between">
               <div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><h3 class="break-words font-display text-lg font-bold">{{ note.title }}</h3><span class="rounded-full px-2.5 py-1 font-mono text-[10px] font-bold" :class="note.status === 'PUBLISHED' ? 'bg-correct/10 text-correct' : note.status === 'DRAFT' ? 'bg-hlyellow/30 text-ink/70' : 'bg-ink/10 text-ink/55'">{{ note.status }}</span></div><p class="mt-1 text-xs text-ink/50">{{ note.subject }} · {{ note.standard }}<span v-if="note.batch"> · {{ note.batch }}</span> · {{ note.category }} · {{ formatBytes(note.fileSize) }}</p><p class="mt-1 text-xs text-ink/45">Uploaded {{ dateTime(note.createdAt) }}<span v-if="note.publishedAt"> · Published {{ dateTime(note.publishedAt) }}</span></p></div>
               <div class="flex flex-wrap gap-1.5">
-                <button class="min-h-9 rounded-lg border border-ink/15 px-3 text-xs font-bold" @click="openPdf(note)">View</button>
-                <button class="min-h-9 rounded-lg border border-ink/15 px-3 text-xs font-bold" @click="beginEdit(note)">Edit</button>
-                <button v-if="note.status !== 'PUBLISHED'" :disabled="busy" class="min-h-9 rounded-lg bg-correct px-3 text-xs font-bold text-white disabled:opacity-50" @click="setStatus(note, 'publish')">Publish</button>
-                <button v-else :disabled="busy" class="min-h-9 rounded-lg border border-hlyellow/60 px-3 text-xs font-bold disabled:opacity-50" @click="setStatus(note, 'unpublish')">Unpublish</button>
-                <button v-if="note.status !== 'ARCHIVED'" :disabled="busy" class="min-h-9 rounded-lg border border-ink/15 px-3 text-xs font-bold disabled:opacity-50" @click="setStatus(note, 'archive')">Archive</button>
-                <button :disabled="busy" class="min-h-9 rounded-lg border border-redmargin/25 px-3 text-xs font-bold text-redmargin disabled:opacity-50" @click="deleteNote(note)">Delete</button>
+                <button class="min-h-[44px] rounded-lg border border-ink/15 px-3 text-xs font-bold" @click="openPdf(note)">View</button>
+                <template v-if="permissions.notes"><button class="min-h-[44px] rounded-lg border border-ink/15 px-3 text-xs font-bold" @click="beginEdit(note)">Edit</button>
+                <button v-if="note.status !== 'PUBLISHED'" :disabled="busy" class="min-h-[44px] rounded-lg bg-correct px-3 text-xs font-bold text-white disabled:opacity-50" @click="setStatus(note, 'publish')">Publish</button>
+                <button v-else :disabled="busy" class="min-h-[44px] rounded-lg border border-hlyellow/60 px-3 text-xs font-bold disabled:opacity-50" @click="setStatus(note, 'unpublish')">Unpublish</button>
+                <button v-if="note.status !== 'ARCHIVED'" :disabled="busy" class="min-h-[44px] rounded-lg border border-ink/15 px-3 text-xs font-bold disabled:opacity-50" @click="setStatus(note, 'archive')">Archive</button>
+                <button :disabled="busy" class="min-h-[44px] rounded-lg border border-redmargin/25 px-3 text-xs font-bold text-redmargin disabled:opacity-50" @click="deleteNote(note)">Delete</button></template>
               </div>
             </article>
           </div>
@@ -531,11 +617,15 @@ onMounted(() => {
           <button v-if="notesCursor" :disabled="busy" class="mt-4 min-h-10 rounded-lg border border-ink/15 px-4 text-sm font-bold disabled:opacity-50" @click="loadNotes(true)">{{ busy ? "Loading…" : "Load more notes" }}</button>
         </section>
 
-        <section v-else-if="activeTab === 'My Classes'" class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5"><h2 class="font-display text-2xl font-bold">My assigned classes</h2><div v-if="assignments.length" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><article v-for="assignment in assignments" :key="assignment.id" class="rounded-xl border border-ink/[0.08] bg-paper/50 p-4"><p class="font-mono text-[10px] uppercase tracking-wide text-pen">Teaching assignment</p><h3 class="mt-1 font-display text-xl font-bold">{{ assignment.standard }}</h3><p class="mt-1 text-sm text-ink/60">{{ assignment.subject }}<span v-if="assignment.batch"> · {{ assignment.batch }}</span><span v-else> · All batches</span></p></article></div><p v-else class="mt-4 text-sm text-ink/50">You have no assigned classes. Contact your institute admin.</p></section>
 
-        <section v-else-if="activeTab === 'My Profile'" class="mt-5 max-w-xl rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]"><h2 class="font-display text-2xl font-bold">My profile</h2><dl class="mt-4 divide-y divide-ink/[0.07]"><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Teacher</dt><dd class="text-right text-sm font-bold">{{ teacherName }}</dd></div><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Institute</dt><dd class="text-right text-sm font-bold">{{ activeMembership.institute.name }}</dd></div><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Assigned class/subjects</dt><dd class="text-right text-sm font-bold">{{ assignments.length }}</dd></div></dl></section>
+        </template>
+        <template v-else-if="tab === 'profile'">
+        <section class="mt-5 max-w-xl rounded-2xl bg-white p-5 ring-1 ring-ink/[0.07]"><h2 class="font-display text-2xl font-bold">Profile</h2><dl class="mt-4 divide-y divide-ink/[0.07]"><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Teacher</dt><dd class="text-right text-sm font-bold">{{ teacherName }}</dd></div><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Institute</dt><dd class="text-right text-sm font-bold">{{ activeMembership.institute.name }}</dd></div><div class="flex justify-between gap-3 py-3"><dt class="text-sm text-ink/50">Assigned class/subjects</dt><dd class="text-right text-sm font-bold">{{ assignments.length }}</dd></div></dl></section>
+
+        <section class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5"><h2 class="font-display text-2xl font-bold">My assigned classes</h2><div v-if="assignments.length" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><article v-for="assignment in assignments" :key="assignment.id" class="rounded-xl border border-ink/[0.08] bg-paper/50 p-4"><h3 class="mt-1 font-display text-xl font-bold">{{ assignment.standard }}</h3><p class="mt-1 text-sm text-ink/60">{{ assignment.subject }}<span v-if="assignment.batch"> · {{ assignment.batch }}</span><span v-else> · All batches</span></p></article></div><p v-else class="mt-4 text-sm text-ink/50">You have no assigned classes. Contact your institute admin.</p></section>
+
+
+        </template>
       </template>
-    </main>
-    <nav v-if="activeMembership" class="fixed inset-x-0 bottom-0 z-30 border-t border-ink/10 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur sm:hidden" aria-label="Teacher portal sections"><div class="mx-auto grid max-w-xl grid-cols-7 gap-1"><button v-for="tab in ['Dashboard', 'Attendance', 'Question Bank', 'Upload Notes', 'Manage Notes', 'My Classes', 'My Profile'] as const" :key="tab" class="min-h-14 rounded-lg px-1 py-2 text-[10px] font-bold leading-tight" :class="activeTab === tab ? 'text-pen' : 'text-ink/45'" @click="selectTab(tab)">{{ tab === "Upload Notes" ? "Upload" : tab === "Manage Notes" ? "Manage" : tab === "My Classes" ? "Classes" : tab === "My Profile" ? "Profile" : tab === "Attendance" ? "Attend." : tab === "Question Bank" ? "Q bank" : "Home" }}</button></div></nav>
-  </div>
+  </WorkspaceShell>
 </template>

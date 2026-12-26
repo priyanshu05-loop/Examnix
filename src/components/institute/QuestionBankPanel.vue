@@ -216,8 +216,7 @@ watch(search, () => {
   <section class="mt-6 pb-24">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">Make a test in a minute</p>
-        <h2 class="mt-1 font-display text-3xl font-bold">Question bank</h2>
+        <h2 class="font-display text-2xl font-bold">Question bank</h2>
       </div>
       <div class="inline-flex rounded-xl bg-white p-1 ring-1 ring-ink/[0.08]" role="tablist" aria-label="Question source">
         <button role="tab" :aria-selected="scope === 'examnix'" class="min-h-[40px] rounded-lg px-3 text-sm font-bold" :class="scope === 'examnix' ? 'bg-pen text-white' : 'text-ink/60'" @click="scope = 'examnix'">Examnix library</button>

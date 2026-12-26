@@ -3,6 +3,8 @@ import { prisma } from "./db.js"
 import { requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 import { dayString, indiaToday, parseDay } from "./attendance.js"
+import { requireTeacherPermission } from "./teacherPermissions.js"
+import { parentKey, reachableKeys, sendPush } from "./push.js"
 import { amountInWords, inr, PAYMENT_MODE_LABEL, PAYMENT_MODES, type PaymentMode } from "../src/config/money.js"
 
 type JsonRecord = Record<string, unknown>
@@ -81,7 +83,7 @@ function daysBefore(day: string, days: number): string {
   return new Date(new Date(`${day}T00:00:00Z`).getTime() - days * DAY_MS).toISOString().slice(0, 10)
 }
 
-function monthRange(month: string): { gte: Date; lt: Date } {
+export function monthRange(month: string): { gte: Date; lt: Date } {
   return { gte: new Date(`${month}-01T00:00:00Z`), lt: new Date(`${addMonths(month, 1)}-01T00:00:00Z`) }
 }
 
@@ -459,6 +461,7 @@ async function dues(context: Context, params: URLSearchParams) {
   const students = byStudent.size
     ? await prisma.studentProfile.findMany({ where: { instituteId: context.instituteId, id: { in: [...byStudent.keys()] } }, select: STUDENT_SELECT })
     : []
+  const withPush = await reachableKeys(students.filter((student) => student.isActive).map((student) => parentKey(student.id)))
   const rows = students.map((student) => {
     const studentItems = byStudent.get(student.id) || []
     const combined = combineStatuses(studentItems.map((item) => item.status))
@@ -469,6 +472,8 @@ async function dues(context: Context, params: URLSearchParams) {
       plans: studentItems.map((item) => item.plan.name),
       ...combined,
       lastRemindedAt: reminded,
+      // This parent can get a phone notification, and has not been reminded yet today.
+      canPush: withPush.has(parentKey(student.id)) && !(reminded && indiaToday(reminded.getTime()) === today),
       reminderMessage: combined.dueNow > 0
         ? reminderMessage({ parentName: student.parentName, studentName: student.name, amount: combined.dueNow, dueDate: combined.firstUnpaidDue, instituteName: context.instituteName })
         : null,
@@ -697,6 +702,18 @@ async function markReminded(context: Context, body: JsonRecord) {
   return { ok: true, marked: updated.count }
 }
 
+/** Phone notification to parents with overdue fees. The amount is left out because it would show on a locked phone. */
+async function pushReminders(context: Context) {
+  const { students } = await dues(context, new URLSearchParams({ status: "overdue" }))
+  const rows = students.filter((row) => row.canPush)
+  const { reached } = await sendPush(rows.map((row) => ({
+    to: [parentKey(row.studentId)], title: context.instituteName, body: `Fee reminder for ${row.name}. Tap to see the details.`, tag: `fees-${row.studentId}`,
+  })))
+  const studentIds = rows.filter((row) => reached.has(parentKey(row.studentId))).map((row) => row.studentId)
+  if (studentIds.length) await markReminded(context, { studentIds })
+  return { studentIds }
+}
+
 // ── Teacher pay ──────────────────────────────────────────────────────────────
 
 async function lectureSessions(instituteId: string, userIds: string[], month: string) {
@@ -822,6 +839,7 @@ async function voidTeacherPayment(context: Context, paymentId: string) {
 async function myPay(request: PlatformRequest, instituteId: string) {
   const user = await requireUser(request.headers)
   const membership = await requireMembership(user.id, instituteId, [MembershipRole.CONDUCTOR, MembershipRole.OWNER, MembershipRole.ADMIN])
+  await requireTeacherPermission(user, membership, "pay")
   const profile = await prisma.teacherProfile.findFirst({ where: { instituteId, userId: user.id } })
   const month = indiaToday().slice(0, 7)
   if (!profile) return { month, profile: null, thisMonth: null, payments: [] }
@@ -904,7 +922,7 @@ async function deleteWorkLog(context: Context, logId: string) {
 
 // ── Router ───────────────────────────────────────────────────────────────────
 
-const FEES_ROUTE = /^\/institutes\/([a-f\d]{24})\/fees\/(plans|assign|student-fees|dues|students|payments|summary|reminded|teacher-pay|work-log)(?:\/([a-f\d]{24})(?:\/(void|receipt))?)?$/
+const FEES_ROUTE = /^\/institutes\/([a-f\d]{24})\/fees\/(plans|assign|student-fees|dues|students|payments|summary|reminded|notify|teacher-pay|work-log)(?:\/([a-f\d]{24})(?:\/(void|receipt))?)?$/
 
 export async function dispatchFeesRequest(
   request: PlatformRequest,
@@ -936,6 +954,7 @@ export async function dispatchFeesRequest(
   if (section === "students" && itemId && !action && method === "GET") return ok(await studentLedger(context, itemId))
   if (section === "summary" && !itemId && method === "GET") return ok(await summary(context, params))
   if (section === "reminded" && !itemId && method === "POST") return ok(await markReminded(context, body))
+  if (section === "notify" && !itemId && method === "POST") return ok(await pushReminders(context))
   if (section === "payments") {
     if (!itemId && method === "GET") return ok(await listPayments(context, params))
     if (!itemId && method === "POST") return ok(await recordPayment(context, body), 201)

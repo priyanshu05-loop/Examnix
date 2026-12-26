@@ -2,6 +2,8 @@ import { MembershipRole, type Prisma } from "../generated/prisma/index.js"
 import { prisma } from "./db.js"
 import { requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
+import { requireTeacherPermission } from "./teacherPermissions.js"
+import { parentKey, sendPush, type PushJob } from "./push.js"
 
 type JsonRecord = Record<string, unknown>
 export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "LEAVE"
@@ -181,6 +183,7 @@ async function loadContext(request: PlatformRequest, instituteId: string): Promi
   const membership = await requireMembership(user.id, instituteId, [
     MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.CONDUCTOR, MembershipRole.VIEWER,
   ])
+  await requireTeacherPermission(user, membership, "attendance")
   const assignments = membership.role === MembershipRole.CONDUCTOR
     ? await prisma.teacherAssignment.findMany({
       where: { instituteId, userId: user.id },
@@ -317,6 +320,35 @@ function sessionSummary(session: SessionRow) {
   }
 }
 
+/** Tells parents who turned notifications on about today's Absent and Late marks, once per mark. Returns how many were told. */
+async function pushAttendance(
+  context: Context,
+  session: SessionRow,
+  rows: { studentProfileId: string; status: string; parentPushedAt: Date | null }[],
+  corrected: string[],
+  students: Map<string, NotifyStudent>,
+): Promise<number> {
+  if (dayString(session.date) !== indiaToday()) return 0
+  const job = (studentId: string, words: string): PushJob => ({
+    to: [parentKey(studentId)],
+    title: context.instituteName,
+    body: `${students.get(studentId)?.name || "Your child"} ${words} the ${session.subject} lecture today (${prettyDay(session.date)}).`,
+    tag: `attendance-${session.id}-${studentId}`,
+  })
+  const fresh = rows.filter((row) => (row.status === "ABSENT" || row.status === "LATE") && !row.parentPushedAt)
+  if (!fresh.length && !corrected.length) return 0
+  const { reached } = await sendPush([
+    ...fresh.map((row) => job(row.studentProfileId, row.status === "LATE" ? "came late for" : "was absent for")),
+    ...corrected.map((studentId) => job(studentId, "was present for (corrected)")),
+  ])
+  const told = fresh.filter((row) => reached.has(parentKey(row.studentProfileId))).map((row) => row.studentProfileId)
+  if (told.length) {
+    await prisma.attendanceRecord.updateMany({ where: { sessionId: session.id, studentProfileId: { in: told } }, data: { parentPushedAt: new Date() } })
+      .catch((error: unknown) => console.error("Could not save which parents were notified.", error))
+  }
+  return told.length
+}
+
 async function saveSheet(context: Context, body: JsonRecord) {
   const key = sheetKey(body)
   if (!canTake(context, key.standard, key.batch, key.subject)) {
@@ -371,7 +403,7 @@ async function saveSheet(context: Context, body: JsonRecord) {
     // Keep "parent already messaged" for students whose mark didn't change.
     const previous = await tx.attendanceRecord.findMany({
       where: { sessionId: saved.id },
-      select: { studentProfileId: true, status: true, parentNotifiedAt: true },
+      select: { studentProfileId: true, status: true, parentNotifiedAt: true, parentPushedAt: true },
     })
     const notifiedBefore = new Map(previous.map((record) => [record.studentProfileId, record]))
     const rows = records.map((record) => {
@@ -383,15 +415,19 @@ async function saveSheet(context: Context, body: JsonRecord) {
         status: record.status,
         note: record.note,
         parentNotifiedAt: before && before.status === record.status ? before.parentNotifiedAt : null,
+        parentPushedAt: before && before.status === record.status ? before.parentPushedAt : null,
       }
     })
     await tx.attendanceRecord.deleteMany({ where: { sessionId: saved.id } })
     await tx.attendanceRecord.createMany({ data: rows })
-    return { saved, rows }
+    // Parents who were already told "absent" or "late" must hear about it when that was a mistake.
+    const corrected = rows.filter((row) => row.status === "PRESENT" && notifiedBefore.get(row.studentProfileId)?.parentPushedAt && notifiedBefore.get(row.studentProfileId)?.status !== "PRESENT")
+    return { saved, rows, corrected }
   })
 
   const notify = notifyEntries(context, session.saved, session.rows, allowed)
-  return { session: sessionSummary(session.saved), notify }
+  const pushed = await pushAttendance(context, session.saved, session.rows, session.corrected.map((row) => row.studentProfileId), allowed)
+  return { session: sessionSummary(session.saved), notify, pushed }
 }
 
 function dateRange(params: URLSearchParams, defaultDays: number) {

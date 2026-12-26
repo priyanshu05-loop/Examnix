@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import ExcelJS from "exceljs"
-import { Check, Download, IndianRupee, ListChecks, MessageCircle, Plus, Printer, Receipt, RotateCcw, Search, Users, Wallet } from "lucide-vue-next"
+import { BellRing, Check, Download, IndianRupee, ListChecks, MessageCircle, Plus, Printer, Receipt, RotateCcw, Search, Users, Wallet } from "lucide-vue-next"
 import AppSheet from "./AppSheet.vue"
 import FeePlansSheet from "./FeePlansSheet.vue"
 import TeacherPayPanel from "./TeacherPayPanel.vue"
@@ -10,7 +10,7 @@ import { printReceipt, type ReceiptData } from "./printDocs"
 import { cachedBrand, loadBrand } from "./profile"
 import { PAYMENT_MODE_LABEL, PAYMENT_MODES, type PaymentMode } from "@/config/money"
 
-const props = defineProps<{ instituteId: string; instituteName: string; isOwner: boolean }>()
+const props = defineProps<{ instituteId: string; instituteName: string; isOwner: boolean; studentId?: string; startPart?: "students" | "teachers" }>()
 
 watch(() => props.instituteId, (id) => void loadBrand(id), { immediate: true })
 const emit = defineEmits<{ changed: [] }>()
@@ -21,7 +21,7 @@ type DueRow = {
   studentId: string; name: string; rollNumber: string | null; standard: string; batch: string | null
   parentName: string | null; parentPhone: string | null; left: boolean; plans: string[]
   total: number; paid: number; balance: number; dueNow: number; overdueSince: string | null; firstUnpaidDue: string | null
-  nextDue: NextDue; status: FeeState; lastRemindedAt: string | null; reminderMessage: string | null
+  nextDue: NextDue; status: FeeState; lastRemindedAt: string | null; canPush: boolean; reminderMessage: string | null
 }
 type Summary = { month: string; collected: number; collectedToday: number; payments: number; pending: number; overdueCount: number; dueCount: number; students: number }
 type LedgerLine = { label: string; dueDate: string; amount: number; paid: number }
@@ -49,7 +49,7 @@ const STATE_INFO: Record<FeeState, { label: string; chip: string }> = {
   PAID: { label: "Paid", chip: "bg-hlgreen text-ink" },
 }
 
-const part = ref<"students" | "teachers">("students")
+const part = ref<"students" | "teachers">(props.startPart || "students")
 const toast = ref("")
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 function showToast(message: string) {
@@ -219,6 +219,9 @@ function chooseFee(fee: LedgerFee) {
   payForm.value.allowAdvance = false
 }
 
+// Opened from a student's page: show that student's fees straight away.
+watch(() => props.studentId, (id) => { if (id) void openLedger(id) }, { immediate: true })
+
 function openPay(studentId?: string) {
   saved.value = null
   payError.value = ""
@@ -303,6 +306,27 @@ function sendReminder(row: DueRow) {
   }
 }
 
+// ── Phone notifications (free, all parents at once) ──────────────────────────
+const canNotify = computed(() => rows.value.filter((row) => row.status === "OVERDUE" && row.canPush))
+const notifying = ref(false)
+async function notifyAll() {
+  const count = canNotify.value.length
+  if (!window.confirm(`Send a fee reminder to the phones of ${count} parent${count === 1 ? "" : "s"} now?`)) return
+  notifying.value = true
+  try {
+    const { studentIds } = await instituteApi<{ studentIds: string[] }>(props.instituteId, "/fees/notify", { method: "POST", body: {} })
+    const done = new Set(studentIds)
+    for (const row of rows.value) if (done.has(row.studentId)) Object.assign(row, { canPush: false, lastRemindedAt: new Date().toISOString() })
+    for (const row of remindList.value) if (done.has(row.studentId)) row.lastRemindedAt = new Date().toISOString()
+    remindSent.value = new Set([...remindSent.value, ...remindList.value.filter((row) => done.has(row.studentId)).map((row) => row.studentId)])
+    showToast(done.size ? `Reminder sent to ${done.size} parent${done.size === 1 ? "" : "s"}.` : "No phone could be reached. Please use WhatsApp.")
+  } catch (reason) {
+    showToast(errorText(reason))
+  } finally {
+    notifying.value = false
+  }
+}
+
 // ── Excel ────────────────────────────────────────────────────────────────────
 const downloading = ref(false)
 async function downloadExcel() {
@@ -358,8 +382,7 @@ watch(() => props.instituteId, () => {
   <section class="mt-6" aria-labelledby="fees-heading">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">Money</p>
-        <h2 id="fees-heading" class="mt-1 font-display text-3xl font-bold">Fees</h2>
+        <h2 id="fees-heading" class="font-display text-2xl font-bold">Fees</h2>
       </div>
       <div class="inline-flex rounded-xl bg-white p-1 shadow-sm ring-1 ring-ink/[0.07]" role="tablist" aria-label="Fees sections">
         <button role="tab" :aria-selected="part === 'students'" class="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-sm font-bold" :class="part === 'students' ? 'bg-pen text-white' : 'text-ink/60 hover:bg-paper'" @click="part = 'students'"><Users class="h-4 w-4" aria-hidden="true" />Student fees</button>
@@ -392,7 +415,7 @@ watch(() => props.instituteId, () => {
       <!-- Actions -->
       <div class="mt-3 flex flex-wrap gap-2">
         <button class="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-pen px-5 text-sm font-bold text-white sm:flex-none" @click="openPay()"><IndianRupee class="h-4 w-4" aria-hidden="true" />Record payment</button>
-        <button v-if="overdueWithPhone.length" class="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#1FA45C] px-4 text-sm font-bold text-white" @click="openReminders"><MessageCircle class="h-4 w-4" aria-hidden="true" />Remind overdue ({{ overdueWithPhone.length }})</button>
+        <button v-if="overdueWithPhone.length || canNotify.length" class="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#1FA45C] px-4 text-sm font-bold text-white" @click="openReminders"><MessageCircle class="h-4 w-4" aria-hidden="true" />Remind overdue ({{ overdueWithPhone.length || canNotify.length }})</button>
         <button class="inline-flex min-h-[48px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold" @click="plansOpen = true"><ListChecks class="h-4 w-4" aria-hidden="true" />Fee plans</button>
         <button class="inline-flex min-h-[48px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold" :disabled="downloading || !rows.length" @click="downloadExcel"><Download class="h-4 w-4" aria-hidden="true" />{{ downloading ? "Preparing…" : "Excel" }}</button>
       </div>
@@ -593,6 +616,10 @@ watch(() => props.instituteId, () => {
 
     <!-- Reminder queue -->
     <AppSheet :open="remindOpen" title="Remind parents" :subtitle="`${remindSent.size} of ${remindList.length} sent`" @close="remindOpen = false">
+      <div v-if="canNotify.length" class="mb-4 rounded-2xl bg-hlblue p-4">
+        <p class="text-sm text-ink/80">{{ canNotify.length }} parent{{ canNotify.length === 1 ? " has" : "s have" }} notifications on. Remind them all at once; the amount is not shown on the locked phone.</p>
+        <button class="mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-pen text-sm font-bold text-white disabled:opacity-60" :disabled="notifying" @click="notifyAll"><BellRing class="h-4 w-4" aria-hidden="true" />{{ notifying ? "Sending…" : `Notify all (${canNotify.length})` }}</button>
+      </div>
       <div class="h-2 overflow-hidden rounded-full bg-ink/[0.07]" role="progressbar" :aria-valuenow="remindSent.size" :aria-valuemax="remindList.length" aria-label="Reminders sent">
         <div class="h-full rounded-full bg-[#1FA45C] transition-all" :style="{ width: `${remindList.length ? (remindSent.size / remindList.length) * 100 : 0}%` }" />
       </div>

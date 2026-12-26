@@ -4,6 +4,7 @@ import { MembershipRole, StudyMaterialStatus, type Prisma } from "../generated/p
 import { getEnv } from "./core.js"
 import { prisma } from "./db.js"
 import { requireMembership, requireUser } from "./platformAuth.js"
+import { requireTeacherPermission, teacherPermissions } from "./teacherPermissions.js"
 import type { PlatformRequest } from "./platform.js"
 
 type JsonRecord = Record<string, unknown>
@@ -143,10 +144,11 @@ function safeNote(note: {
   }
 }
 
-async function requireTeacher(instituteId: string, headers: PlatformRequest["headers"]) {
+async function requireTeacher(instituteId: string, headers: PlatformRequest["headers"], changesNotes = false) {
   if (!/^[a-f\d]{24}$/i.test(instituteId)) fail(400, "Invalid institute ID.")
   const user = await requireUser(headers)
-  await requireMembership(user.id, instituteId, [MembershipRole.CONDUCTOR])
+  const membership = await requireMembership(user.id, instituteId, [MembershipRole.CONDUCTOR])
+  if (changesNotes) await requireTeacherPermission(user, membership, "notes")
   return user
 }
 
@@ -239,7 +241,7 @@ async function teacherFile(
 }
 
 async function saveNote(instituteId: string, request: PlatformRequest, body: JsonRecord, bytes: Buffer) {
-  const user = await requireTeacher(instituteId, request.headers)
+  const user = await requireTeacher(instituteId, request.headers, true)
   const fields = noteFields(body, true)
   await requireAssignment(
     instituteId,
@@ -394,7 +396,8 @@ async function teacherNotes(instituteId: string, request: PlatformRequest) {
 async function teacherDashboard(instituteId: string, request: PlatformRequest) {
   const user = await requireTeacher(instituteId, request.headers)
   const scope = await teacherScopeWhere(instituteId, user.id)
-  const [totalNotes, publishedNotes, draftNotes, assignments, recentUploads] = await Promise.all([
+  const [permissions, totalNotes, publishedNotes, draftNotes, assignments, recentUploads] = await Promise.all([
+    teacherPermissions(user, instituteId),
     prisma.studyMaterial.count({ where: { instituteId, teacherId: user.id, AND: [scope] } }),
     prisma.studyMaterial.count({ where: { instituteId, teacherId: user.id, status: StudyMaterialStatus.PUBLISHED, AND: [scope] } }),
     prisma.studyMaterial.count({ where: { instituteId, teacherId: user.id, status: StudyMaterialStatus.DRAFT, AND: [scope] } }),
@@ -410,6 +413,7 @@ async function teacherDashboard(instituteId: string, request: PlatformRequest) {
     }),
   ])
   return {
+    permissions,
     totalNotes,
     publishedNotes,
     draftNotes,
@@ -472,7 +476,7 @@ export async function dispatchTeacherMaterialsRequest(
   }
   if (teacherNote && method === "PATCH") {
     const instituteId = text(body.instituteId, "Institute ID", 24)
-    const user = await requireTeacher(instituteId, request.headers)
+    const user = await requireTeacher(instituteId, request.headers, true)
     const note = await requireNoteOwner(teacherNote[1], user.id, instituteId)
     await requireAssignment(instituteId, user.id, note.standard, note.subject, note.batch)
     const fields = noteFields(body, false)
@@ -490,7 +494,7 @@ export async function dispatchTeacherMaterialsRequest(
   }
   if (teacherNote && method === "DELETE") {
     const instituteId = text(body.instituteId, "Institute ID", 24)
-    const user = await requireTeacher(instituteId, request.headers)
+    const user = await requireTeacher(instituteId, request.headers, true)
     const note = await requireNoteOwner(teacherNote[1], user.id, instituteId)
     await requireAssignment(instituteId, user.id, note.standard, note.subject, note.batch)
     const token = getEnv("BLOB_READ_WRITE_TOKEN")
@@ -503,7 +507,7 @@ export async function dispatchTeacherMaterialsRequest(
   const teacherNoteStatus = /^\/teacher\/notes\/([a-f\d]{24})\/(publish|unpublish|archive)$/.exec(path)
   if (teacherNoteStatus && method === "PATCH") {
     const instituteId = text(body.instituteId, "Institute ID", 24)
-    const user = await requireTeacher(instituteId, request.headers)
+    const user = await requireTeacher(instituteId, request.headers, true)
     const note = await requireNoteOwner(teacherNoteStatus[1], user.id, instituteId)
     await requireAssignment(instituteId, user.id, note.standard, note.subject, note.batch)
     const action = teacherNoteStatus[2]

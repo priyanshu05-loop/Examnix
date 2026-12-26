@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import ExcelJS from "exceljs"
-import { Camera, Download, FileBarChart, FileSpreadsheet, MessageCircle, Pencil, Phone, Printer, Search, Trash2, UserPlus } from "lucide-vue-next"
+import { Camera, Download, FileBarChart, IndianRupee, KeyRound, FileSpreadsheet, MessageCircle, Pencil, Phone, Printer, Search, Trash2, UserPlus } from "lucide-vue-next"
 import AppSheet from "./AppSheet.vue"
 import ParentReportsSheet from "./ParentReportsSheet.vue"
+import StudentProfileView from "./StudentProfileView.vue"
 import { absoluteApiUrl, cachedBrand, loadBrand } from "./profile"
 import {
   dateInput,
+  downloadReport,
   errorText,
   initials,
   instituteApi,
@@ -17,9 +19,9 @@ import {
   type DirectoryStudent,
 } from "./api"
 
-const props = defineProps<{ instituteId: string; instituteName: string }>()
+const props = defineProps<{ instituteId: string; instituteName: string; studentId?: string; startAdd?: boolean }>()
 watch(() => props.instituteId, (id) => void loadBrand(id), { immediate: true })
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; open: [studentId: string]; fees: [studentId: string]; started: [] }>()
 
 type StudentForm = {
   name: string; standard: string; rollNumber: string; batch: string; phone: string; parentPhone: string
@@ -37,6 +39,7 @@ const batchFilter = ref("all")
 const toast = ref("")
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
+const chosen = computed(() => students.value.find((student) => student.id === props.studentId) || null)
 const classes = computed(() => uniqueSorted(students.value.map((student) => student.standard)))
 const batches = computed(() => uniqueSorted(students.value
   .filter((student) => classFilter.value === "all" || student.standard === classFilter.value)
@@ -104,6 +107,8 @@ const formError = ref("")
 const photoPreview = ref("")
 const photoChanged = ref<"none" | "set" | "remove">("none")
 const created = ref<CreatedCode | null>(null)
+// The same sheet shows a replacement code for a student who is already here.
+const replacedCode = ref(false)
 const createdParentPhone = ref("")
 const createdParentName = ref("")
 
@@ -115,6 +120,7 @@ function openAdd() {
   photoPreview.value = ""
   photoChanged.value = "none"
   created.value = null
+  replacedCode.value = false
   formOpen.value = true
 }
 
@@ -133,6 +139,7 @@ function openEdit(student: DirectoryStudent) {
   photoPreview.value = student.hasPhoto ? photoUrl(props.instituteId, student.id, student.photoVersion) : ""
   photoChanged.value = "none"
   created.value = null
+  replacedCode.value = false
   formOpen.value = true
 }
 
@@ -186,6 +193,7 @@ async function saveStudent() {
         rollNumber: result.student.rollNumber, batch: result.student.batch,
         accessCode: result.accessCode, accessCodeExpiresAt: result.accessCodeExpiresAt,
       }
+      codeQueue.value.push(created.value)
       createdParentPhone.value = form.value.parentPhone
       createdParentName.value = form.value.parentName
     }
@@ -204,6 +212,7 @@ function addAnother() {
   photoPreview.value = ""
   photoChanged.value = "none"
   created.value = null
+  replacedCode.value = false
   formError.value = ""
 }
 
@@ -235,6 +244,111 @@ async function toggleActive(student: DirectoryStudent) {
     showToast(errorText(reason))
   }
 }
+
+// ── Login codes, reports, delete ────────────────────────────────────────────
+const toolsOpen = ref(false)
+const busy = ref("")
+const toolsError = ref("")
+// Codes made while this page is open. They can't be read again later, so they can be downloaded together.
+const codeQueue = ref<CreatedCode[]>([])
+const reportBatch = ref("")
+const allBatches = computed(() => uniqueSorted(students.value.map((student) => student.batch || "")))
+
+function queueCodes(codes: CreatedCode[]) {
+  const ids = new Set(codes.map((code) => code.studentId))
+  codeQueue.value = [...codeQueue.value.filter((code) => !ids.has(code.studentId)), ...codes]
+}
+
+async function newCode(student: DirectoryStudent) {
+  if (student.accessCodeMasked && !window.confirm(`Make a new login code for ${student.name}? The old code will stop working.`)) return
+  busy.value = "code"
+  try {
+    const result = await instituteApi<{ accessCode: string; accessCodeExpiresAt?: string; expiresAt?: string }>(props.instituteId, `/students/${student.id}/access-code`, { method: "POST", body: {} })
+    await load()
+    const fresh = students.value.find((item) => item.id === student.id)
+    created.value = {
+      studentId: student.id, name: student.name, standard: student.standard, rollNumber: student.rollNumber, batch: student.batch,
+      accessCode: result.accessCode, accessCodeExpiresAt: result.accessCodeExpiresAt || result.expiresAt || fresh?.accessCodeExpiresAt || "",
+    }
+    queueCodes([created.value])
+    createdParentPhone.value = student.parentPhone || ""
+    createdParentName.value = student.parentName || ""
+    replacedCode.value = true
+    formOpen.value = true
+  } catch (reason) {
+    showToast(errorText(reason))
+  } finally {
+    busy.value = ""
+  }
+}
+
+async function revokeCode(student: DirectoryStudent) {
+  if (!window.confirm(`Stop ${student.name}'s login code? They will be signed out until you make a new one.`)) return
+  busy.value = "code"
+  try {
+    await instituteApi(props.instituteId, `/students/${student.id}/revoke-code`, { method: "PATCH", body: {} })
+    await load()
+    showToast("Login code stopped.")
+  } catch (reason) {
+    showToast(errorText(reason))
+  } finally {
+    busy.value = ""
+  }
+}
+
+async function makeMissingCodes() {
+  busy.value = "bulk"
+  toolsError.value = ""
+  try {
+    const { codes } = await instituteApi<{ codes: { studentId: string; studentName: string; accessCode: string; expiresAt: string }[] }>(props.instituteId, "/students/bulk-access-codes", { method: "POST", body: {} })
+    const byId = new Map(students.value.map((student) => [student.id, student]))
+    queueCodes(codes.map((code) => {
+      const student = byId.get(code.studentId)
+      return { studentId: code.studentId, name: code.studentName, standard: student?.standard || "", rollNumber: student?.rollNumber || null, batch: student?.batch || null, accessCode: code.accessCode, accessCodeExpiresAt: code.expiresAt }
+    }))
+    if (!codes.length) showToast("Every student already has a working code.")
+    await load()
+  } catch (reason) {
+    toolsError.value = errorText(reason)
+  } finally {
+    busy.value = ""
+  }
+}
+
+async function exportResults(params: Record<string, string>) {
+  busy.value = "export"
+  toolsError.value = ""
+  try {
+    await downloadReport(props.instituteId, params)
+  } catch (reason) {
+    toolsError.value = errorText(reason)
+  } finally {
+    busy.value = ""
+  }
+}
+
+async function deleteStudent(student: DirectoryStudent) {
+  if (!window.confirm(`Delete ${student.name}? Their details are removed for good. Past test results are kept but no longer linked to them. If the student has only left, use "Mark as left" instead.`)) return
+  busy.value = "delete"
+  try {
+    await instituteApi(props.instituteId, `/students/${student.id}`, { method: "DELETE", body: {} })
+    emit("open", "")
+    await load()
+    emit("changed")
+    showToast(`${student.name} deleted.`)
+  } catch (reason) {
+    showToast(errorText(reason))
+  } finally {
+    busy.value = ""
+  }
+}
+
+watch(() => props.instituteId, () => { codeQueue.value = []; toolsOpen.value = false; reportBatch.value = "" })
+watch(() => props.startAdd, (start) => {
+  if (!start) return
+  openAdd()
+  emit("started")
+}, { immediate: true })
 
 // ── Excel import ────────────────────────────────────────────────────────────
 const COLUMNS: { key: keyof StudentForm; label: string; aliases: string[]; example: string }[] = [
@@ -484,11 +598,24 @@ function printIdCards() {
 </script>
 
 <template>
-  <section class="mt-6" aria-labelledby="students-heading">
-    <div class="flex flex-wrap items-end justify-between gap-3">
+  <section :class="chosen ? '' : 'mt-6'" :aria-label="chosen ? chosen.name : 'Students'">
+    <StudentProfileView v-if="chosen" :institute-id="instituteId" :student-id="chosen.id" :student="chosen" manager @back="emit('open', '')">
+      <template #actions>
+        <button class="profile-action bg-pen text-white" @click="openEdit(chosen)"><Pencil class="h-4 w-4" aria-hidden="true" />Edit</button>
+        <button class="profile-action ring-1 ring-ink/15" @click="emit('fees', chosen.id)"><IndianRupee class="h-4 w-4" aria-hidden="true" />Fees</button>
+        <button v-if="chosen.isActive" class="profile-action ring-1 ring-ink/15" @click="openReports(chosen.id)"><FileBarChart class="h-4 w-4" aria-hidden="true" />Parent report</button>
+        <a v-if="chosen.parentPhone" :href="`tel:${chosen.parentPhone}`" class="profile-action ring-1 ring-ink/15"><Phone class="h-4 w-4" aria-hidden="true" />Call parent</a>
+        <a v-if="chosen.parentPhone" :href="whatsappLink(chosen.parentPhone, `Hello${chosen.parentName ? ` ${chosen.parentName}` : ''}, this is ${instituteName}.`)" target="_blank" rel="noopener" class="profile-action ring-1 ring-ink/15"><MessageCircle class="h-4 w-4" aria-hidden="true" />WhatsApp</a>
+        <button class="profile-action ring-1 ring-ink/15 disabled:opacity-50" :disabled="busy === 'code'" @click="newCode(chosen)"><KeyRound class="h-4 w-4" aria-hidden="true" />{{ chosen.accessCodeMasked ? "New login code" : "Make login code" }}</button>
+        <button v-if="chosen.accessCodeMasked" class="profile-action ring-1 ring-ink/15 disabled:opacity-50" :disabled="busy === 'code'" @click="revokeCode(chosen)">Stop login code</button>
+        <button class="profile-action ring-1 ring-ink/15" @click="toggleActive(chosen)">{{ chosen.isActive ? "Mark as left" : "Mark as active" }}</button>
+        <button class="profile-action text-redmargin ring-1 ring-redmargin/30 disabled:opacity-50" :disabled="busy === 'delete'" @click="deleteStudent(chosen)"><Trash2 class="h-4 w-4" aria-hidden="true" />Delete</button>
+      </template>
+    </StudentProfileView>
+    <template v-else>
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <p class="font-mono text-[10px] uppercase tracking-[0.2em] text-ink/45">People</p>
-        <h2 id="students-heading" class="mt-1 font-display text-3xl font-bold">Students <span class="text-ink/35">{{ students.length || "" }}</span></h2>
+        <h2 id="students-heading" class="font-display text-2xl font-bold">Students <span class="text-ink/35">{{ students.length || "" }}</span></h2>
       </div>
       <div class="flex flex-wrap gap-2">
         <button class="inline-flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold text-ink/75 hover:border-ink/25" @click="openImport">
@@ -499,6 +626,9 @@ function printIdCards() {
         </button>
         <button class="inline-flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold text-ink/75 hover:border-ink/25" @click="printIdCards">
           <Printer class="h-4 w-4" aria-hidden="true" />ID cards
+        </button>
+        <button class="inline-flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold text-ink/75 hover:border-ink/25" @click="toolsError = ''; toolsOpen = true">
+          <KeyRound class="h-4 w-4" aria-hidden="true" />Codes & Excel
         </button>
         <button class="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-pen px-5 text-sm font-bold text-white shadow-sm hover:bg-pen/90" @click="openAdd">
           <UserPlus class="h-4 w-4" aria-hidden="true" />Add student
@@ -547,7 +677,7 @@ function printIdCards() {
             <img v-if="student.hasPhoto" :src="photoUrl(instituteId, student.id, student.photoVersion)" alt="" loading="lazy" class="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-paper" />
             <span v-else class="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-hlyellow/70 font-display text-sm font-bold" aria-hidden="true">{{ initials(student.name) }}</span>
             <div class="min-w-0 flex-1">
-              <p class="truncate font-bold">{{ student.name }}</p>
+              <button class="block max-w-full truncate text-left font-bold hover:text-pen" @click="emit('open', student.id)">{{ student.name }}</button>
               <p class="truncate text-xs text-ink/55">Class {{ student.standard }}<template v-if="student.batch"> · {{ student.batch }}</template> · Roll {{ student.rollNumber || "—" }}</p>
               <span v-if="!student.isActive" class="mt-1 inline-block rounded-full bg-ink/[0.07] px-2 py-0.5 font-mono text-[10px] font-bold uppercase">Left</span>
             </div>
@@ -566,15 +696,43 @@ function printIdCards() {
               <Phone class="h-3.5 w-3.5" aria-hidden="true" />Student
             </a>
           </div>
+          <button class="mt-3 min-h-[44px] w-full rounded-xl bg-pen/10 text-sm font-bold text-pen hover:bg-pen/15" @click="emit('open', student.id)">Open profile</button>
         </li>
       </ul>
     </template>
+    </template>
+
+    <AppSheet :open="toolsOpen" title="Login codes and Excel" @close="toolsOpen = false">
+      <div class="space-y-6">
+        <div>
+          <h3 class="font-bold">Student login codes</h3>
+          <p class="mt-1 text-sm text-ink/65">Students sign in with a private code. Make codes for everyone whose code is missing or has expired.</p>
+          <button class="mt-3 min-h-[46px] w-full rounded-xl bg-pen text-sm font-bold text-white disabled:opacity-50" :disabled="busy === 'bulk'" @click="makeMissingCodes">{{ busy === "bulk" ? "Making codes…" : "Make missing codes" }}</button>
+          <div v-if="codeQueue.length" class="mt-3 rounded-xl bg-hlgreen/40 p-3">
+            <p class="text-sm font-bold">{{ codeQueue.length }} new code{{ codeQueue.length === 1 ? "" : "s" }}. Save them now, they are shown only once.</p>
+            <button class="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-bold" @click="downloadCodes(codeQueue)"><Download class="h-4 w-4" aria-hidden="true" />Download codes (Excel)</button>
+            <ul class="mt-2 max-h-56 divide-y divide-ink/10 overflow-auto">
+              <li v-for="code in codeQueue" :key="code.studentId" class="flex flex-wrap items-center gap-2 py-2 text-sm"><b class="min-w-0 flex-1 basis-28 break-words">{{ code.name }}</b><code class="break-all text-xs">{{ code.accessCode }}</code><button class="min-h-[40px] px-2 font-bold text-pen" @click="copyText(code.accessCode, 'Code copied')">Copy</button></li>
+            </ul>
+          </div>
+        </div>
+        <div class="border-t border-ink/10 pt-5">
+          <h3 class="font-bold">Test results in Excel</h3>
+          <button class="mt-3 min-h-[46px] w-full rounded-xl bg-white text-sm font-bold ring-1 ring-ink/15 disabled:opacity-50" :disabled="busy === 'export'" @click="exportResults({ kind: 'history' })">All students</button>
+          <div class="mt-2 flex gap-2">
+            <select v-model="reportBatch" aria-label="Batch" class="field min-w-0 flex-1"><option value="">Choose a batch</option><option v-for="batch in allBatches" :key="batch" :value="batch">{{ batch }}</option></select>
+            <button class="min-h-[46px] shrink-0 rounded-xl bg-white px-4 text-sm font-bold ring-1 ring-ink/15 disabled:opacity-40" :disabled="!reportBatch || busy === 'export'" @click="exportResults({ kind: 'batch', batch: reportBatch })">Download batch</button>
+          </div>
+        </div>
+        <p v-if="toolsError" class="rounded-xl border border-redmargin/30 bg-white p-3 text-sm text-redmargin" role="alert">{{ toolsError }}</p>
+      </div>
+    </AppSheet>
 
     <!-- Add / edit student -->
-    <AppSheet :open="formOpen" :title="created ? 'Student added' : editing ? 'Edit student' : 'Add student'" :subtitle="created ? undefined : 'Only name, class and roll number are required.'" @close="formOpen = false">
+    <AppSheet :open="formOpen" :title="created ? (replacedCode ? 'New login code' : 'Student added') : editing ? 'Edit student' : 'Add student'" :subtitle="created ? undefined : 'Only name, class and roll number are required.'" @close="formOpen = false">
       <div v-if="created" class="space-y-4">
         <div class="rounded-2xl bg-hlgreen/35 p-4">
-          <p class="font-display text-lg font-bold">{{ created.name }} is in! 🎉</p>
+          <p class="font-display text-lg font-bold">{{ replacedCode ? `New code for ${created.name}` : `${created.name} is added` }}</p>
           <p class="mt-1 text-sm text-ink/65">Share this access code with the student. It is shown only now — you can make a new one later if it's lost.</p>
           <div class="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-white p-3">
             <code class="min-w-0 flex-1 break-all font-mono text-sm font-bold">{{ created.accessCode }}</code>
@@ -646,7 +804,8 @@ function printIdCards() {
       </form>
 
       <template #footer>
-        <div v-if="created" class="flex gap-2">
+        <button v-if="created && replacedCode" class="min-h-[48px] w-full rounded-xl bg-pen text-sm font-bold text-white" @click="formOpen = false">Done</button>
+        <div v-else-if="created" class="flex gap-2">
           <button class="min-h-[48px] flex-1 rounded-xl border-2 border-ink/10 bg-white text-sm font-bold" @click="formOpen = false">Done</button>
           <button class="min-h-[48px] flex-1 rounded-xl bg-pen text-sm font-bold text-white" @click="addAnother">Add another</button>
         </div>
@@ -706,6 +865,16 @@ function printIdCards() {
 </template>
 
 <style scoped>
+.profile-action {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  padding: 0 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
 .field {
   display: block;
   width: 100%;

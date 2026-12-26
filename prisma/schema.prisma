@@ -267,6 +267,8 @@ model TeacherProfile {
   payRate            Int?
   isActive           Boolean   @default(true)
   pendingAssignments Json?
+  // Portal switches set by the owner/admin; missing keys mean allowed (src/config/teacherPermissions.ts).
+  permissions        Json?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   institute          Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
@@ -312,6 +314,8 @@ model AttendanceRecord {
   note             String?
   // When the parent was sent a WhatsApp message about this mark (Absent/Late/Leave).
   parentNotifiedAt DateTime?
+  // When the parent's phone got a push notification about this mark (Absent/Late).
+  parentPushedAt   DateTime?
   session          AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@unique([sessionId, studentProfileId])
@@ -588,4 +592,98 @@ model BankQuestion {
 
   @@unique([scope, hash])
   @@index([scope, exam, subject, chapter])
+}
+
+// One lecture in the timetable: every week on a weekday, or once on a date. batch "" means the whole class.
+model TimetableSlot {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String    @db.ObjectId
+  weekday          Int?      // 0 = Sunday … 6 = Saturday; null for a one-day lecture
+  date             DateTime?
+  startsOn         DateTime?
+  endsOn           DateTime?
+  startTime        String    // "16:00", India time
+  endTime          String
+  standard         String
+  batch            String    @default("")
+  subject          String
+  teacherProfileId String?   @db.ObjectId
+  room             String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([instituteId])
+}
+
+// A one-day change to a lecture: CANCELLED, or SUBSTITUTE with another teacher.
+model TimetableChange {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String   @db.ObjectId
+  slotId           String   @db.ObjectId
+  date             DateTime
+  status           String
+  teacherProfileId String?  @db.ObjectId
+  note             String?
+  createdAt        DateTime @default(now())
+
+  @@unique([slotId, date])
+  @@index([instituteId, date])
+}
+
+model Notice {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId     String    @db.ObjectId
+  title           String
+  body            String
+  audience        String    // ALL | TEACHERS | STUDENTS
+  standard        String?
+  batch           String?
+  pinned          Boolean   @default(false)
+  // Last day it is shown.
+  expiresOn       DateTime?
+  createdByUserId String    @db.ObjectId
+  createdByName   String
+  // Last phone notification for this notice, and how many devices got it.
+  pushedAt        DateTime?
+  pushedCount     Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([instituteId, createdAt])
+}
+
+// A phone or computer that turned notifications on (server/push.ts).
+// ownerKey: "staff:<userId>", "student:<profileId>" or "parent:<student profileId>".
+model PushSubscription {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  endpoint  String
+  p256dh    String
+  auth      String
+  ownerKey  String
+  // Parents only: the report link they used. A new link switches the old devices off.
+  linkToken String?
+  createdAt DateTime @default(now())
+
+  @@unique([endpoint, ownerKey])
+  @@index([ownerKey])
+}
+
+// Money the institute spent (rent, electricity…). Teacher pay lives in TeacherPayment. Never deleted, only voided.
+model Expense {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String    @db.ObjectId
+  category         String
+  title            String
+  amount           Int
+  mode             String
+  paidOn           DateTime
+  note             String?
+  recordedByUserId String    @db.ObjectId
+  recordedByName   String
+  voidedAt         DateTime?
+  voidReason       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([instituteId, paidOn])
 }

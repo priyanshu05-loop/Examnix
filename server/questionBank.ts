@@ -3,6 +3,7 @@ import { MembershipRole } from "../generated/prisma/index.js"
 import type { UniversalPaper, UniversalQuestion, UniversalSection } from "../src/types/index.js"
 import { prisma } from "./db.js"
 import { requireMembership, requireUser } from "./platformAuth.js"
+import { requireTeacherPermission } from "./teacherPermissions.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
 // Question bank. scope "examnix" = the Examnix library (imported from Boarddeck by
@@ -290,6 +291,7 @@ export async function dispatchQuestionBankRequest(request: PlatformRequest, path
   const params = new URL(request.url, "http://local").searchParams
   const user = await requireUser(request.headers)
   const membership = await requireMembership(user.id, instituteId, STAFF)
+  await requireTeacherPermission(user, membership, "bank")
 
   if (kind === "filters" && !questionId && method === "GET") return ok(await filters(scopeFor(params.get("scope"), instituteId)))
   if (kind === "questions" && !questionId && method === "GET") return ok(await listQuestions(scopeFor(params.get("scope"), instituteId), params))
