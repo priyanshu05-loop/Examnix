@@ -15,7 +15,7 @@ import type { NavGroup } from "@/components/workspace/types"
 import BrandHeader from "@/components/workspace/BrandHeader.vue"
 import { appBrand, belongsHere } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
-import { refreshSession, safeNextPath } from "@/lib/useSession"
+import { refreshSession, safeNextPath, SIGN_OUT_FAILED } from "@/lib/useSession"
 import { forgetPushOnSignOut } from "@/lib/push"
 
 const route = useRoute()
@@ -363,25 +363,27 @@ async function openFromHome(result: Result) {
 async function logout() {
   await forgetPushOnSignOut("student")
   try {
-    await apiJson("/student/logout", { method: "POST" })
-  } finally {
-    signedIn.value = false
-    student.value = null
-    dashboard.value = null
-    results.value = []
-    resultsCursor.value = null
-    history.value = []
-    historyCursor.value = null
-    upcomingExams.value = []
-    notes.value = []
-    notesCursor.value = null
-    selectedNote.value = null
-    selectedResult.value = null
-    accessCode.value = ""
-    attendance.value = null
-    void go("home")
-    void refreshSession()
+    await apiJson("/student/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+  } catch {
+    error.value = SIGN_OUT_FAILED
+    return
   }
+  signedIn.value = false
+  student.value = null
+  dashboard.value = null
+  results.value = []
+  resultsCursor.value = null
+  history.value = []
+  historyCursor.value = null
+  upcomingExams.value = []
+  notes.value = []
+  notesCursor.value = null
+  selectedNote.value = null
+  selectedResult.value = null
+  accessCode.value = ""
+  attendance.value = null
+  void go("home")
+  void refreshSession()
 }
 
 function dateTime(value: string | null | undefined): string {

@@ -10,17 +10,17 @@ const emit = defineEmits<{ started: [] }>()
 
 type Status = "PRESENT" | "ABSENT" | "LATE" | "LEAVE"
 type ClassOption = { standard: string; batches: string[]; subjects: string[]; studentCount: number }
-type Options = { role: string; canManage: boolean; today: string; classes: ClassOption[] }
+type Options = { role: string; canManage: boolean; today: string; classes: ClassOption[]; teachers: { id: string; name: string; isActive: boolean }[] }
 type SheetStudent = {
   id: string; name: string; rollNumber: string | null; batch: string | null; hasPhoto: boolean; photoVersion: number | null
   parentName: string | null; parentPhone: string | null; status: Status | null; note: string | null
 }
 type SessionSummary = {
-  id: string; standard: string; batch: string; subject: string; date: string; lectureNo: number; takenByName: string
+  id: string; standard: string; batch: string; subject: string; date: string; lectureNo: number; takenByName: string; taughtByName: string | null; durationMinutes: number | null
   presentCount: number; absentCount: number; lateCount: number; leaveCount: number; totalCount: number; canEdit?: boolean
   toNotify?: number
 }
-type Sheet = { session: SessionSummary | null; locked: boolean; canEdit: boolean; students: SheetStudent[] }
+type Sheet = { session: SessionSummary | null; taughtByProfileId?: string | null; durationMinutes: number; durationSaved: boolean; locked: boolean; canEdit: boolean; students: SheetStudent[] }
 type NotifyEntry = {
   studentId: string; name: string; rollNumber: string | null; status: Exclude<Status, "PRESENT">
   parentName: string | null; parentPhone: string | null; message: string; notifiedAt: string | null
@@ -81,6 +81,16 @@ const pickClass = computed(() => options.value?.classes.find((item) => item.stan
 const sheet = ref<Sheet | null>(null)
 const marks = ref<Record<string, Status>>({})
 const savedMarks = ref("")
+// Who gets the hours of this lecture. Only the owner/admin sees and chooses it.
+const taughtBy = ref("")
+const teacherChoices = computed(() => options.value?.teachers.filter((teacher) => teacher.isActive || teacher.id === sheet.value?.taughtByProfileId) ?? [])
+const LENGTHS = [45, 60, 90, 120]
+const minutes = ref<number | "">(60)
+function lengthText(value: number): string {
+  const hours = Math.floor(value / 60)
+  return [hours ? `${hours} h` : "", value % 60 ? `${value % 60} min` : ""].filter(Boolean).join(" ")
+}
+const snapshot = () => JSON.stringify([marks.value, taughtBy.value, minutes.value])
 const sheetLoading = ref(false)
 const sheetError = ref("")
 const saving = ref(false)
@@ -94,7 +104,7 @@ const unreachable = computed(() => result.value?.notify.filter((entry) => !entry
 const sentCount = computed(() => reachable.value.filter((entry) => entry.notifiedAt).length)
 const nextParent = computed(() => reachable.value.find((entry) => !entry.notifiedAt && !skipped.value.has(entry.studentId)) ?? null)
 
-const dirty = computed(() => Boolean(sheet.value) && JSON.stringify(marks.value) !== savedMarks.value)
+const dirty = computed(() => Boolean(sheet.value) && snapshot() !== savedMarks.value)
 const counts = computed(() => {
   const values = Object.values(marks.value)
   return {
@@ -152,7 +162,9 @@ async function openSheet(target?: { standard: string; batch: string; subject: st
     const loaded = await instituteApi<Sheet>(props.instituteId, `/attendance/sheet?${params}`)
     // Everyone starts Present; a saved sheet re-opens exactly as it was saved.
     marks.value = Object.fromEntries(loaded.students.map((student) => [student.id, student.status || "PRESENT"]))
-    savedMarks.value = loaded.session ? JSON.stringify(marks.value) : ""
+    taughtBy.value = loaded.taughtByProfileId || ""
+    minutes.value = loaded.durationMinutes
+    savedMarks.value = loaded.session ? snapshot() : ""
     sheet.value = loaded
     view.value = "take"
   } catch (reason) {
@@ -187,6 +199,10 @@ function markAll(status: Status) {
 
 async function saveSheet() {
   if (!sheet.value) return
+  if (options.value?.canManage && (!Number.isInteger(minutes.value) || Number(minutes.value) < 5 || Number(minutes.value) > 600)) {
+    saveError.value = "Lecture length must be from 5 to 600 minutes."
+    return
+  }
   saving.value = true
   saveError.value = ""
   try {
@@ -194,10 +210,12 @@ async function saveSheet() {
       method: "PUT",
       body: {
         ...pick.value,
+        ...(options.value?.canManage ? { durationMinutes: minutes.value } : {}),
+        ...(taughtBy.value ? { taughtByProfileId: taughtBy.value } : {}),
         records: sheet.value.students.map((student) => ({ studentId: student.id, status: marks.value[student.id] || "PRESENT" })),
       },
     })
-    savedMarks.value = JSON.stringify(marks.value)
+    savedMarks.value = snapshot()
     skipped.value = new Set()
     result.value = saved
     sheet.value = null
@@ -412,6 +430,7 @@ defineExpose({ hasUnsavedChanges: () => dirty.value })
         <div class="rounded-2xl bg-hlgreen/40 p-5">
           <p class="flex items-center gap-2 font-display text-xl font-bold"><Check class="h-6 w-6 text-correct" aria-hidden="true" />Attendance saved</p>
           <p class="mt-1 text-sm text-ink/70">Class {{ result.session.standard }} · {{ batchLabel(result.session.batch) }} · {{ result.session.subject }} · {{ prettyDate(result.session.date) }}</p>
+          <p v-if="result.session.taughtByName || result.session.durationMinutes" class="mt-1 text-sm text-ink/70"><template v-if="result.session.taughtByName">Taught by <b>{{ result.session.taughtByName }}</b></template><template v-if="result.session.taughtByName && result.session.durationMinutes"> · </template><b v-if="result.session.durationMinutes">{{ lengthText(result.session.durationMinutes) }}</b></p>
           <p class="mt-2 text-sm font-bold">{{ result.session.presentCount + result.session.lateCount }} present<template v-if="result.session.lateCount"> ({{ result.session.lateCount }} late)</template> · {{ result.session.absentCount }} absent<template v-if="result.session.leaveCount"> · {{ result.session.leaveCount }} on leave</template></p>
           <p v-if="result.pushed" class="mt-1 text-sm">{{ result.pushed }} parent{{ result.pushed === 1 ? "" : "s" }} got a phone notification.</p>
         </div>
@@ -486,6 +505,27 @@ defineExpose({ hasUnsavedChanges: () => dirty.value })
             <button class="min-h-[40px] rounded-lg border-2 border-ink/10 px-3 text-xs font-bold" @click="markAll('ABSENT')">All absent</button>
           </div>
         </div>
+        <div v-if="options.canManage && sheet.students.length" class="mt-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-ink/[0.07]">
+          <template v-if="teacherChoices.length">
+            <label class="block"><span class="field-label">Who taught this?</span>
+              <select v-model="taughtBy" class="field" aria-describedby="taught-by-hint">
+                <option value="" :disabled="Boolean(sheet.taughtByProfileId)">Choose teacher…</option>
+                <option v-for="teacher in teacherChoices" :key="teacher.id" :value="teacher.id">{{ teacher.name }}{{ teacher.isActive ? "" : " (inactive)" }}</option>
+              </select>
+            </label>
+            <p id="taught-by-hint" class="mt-1.5 text-xs text-ink/65">{{ taughtBy ? "This lecture counts in this teacher's hours and pay." : "Choose a teacher, or this lecture won't count in anyone's hours." }}</p>
+          </template>
+          <p v-else class="text-sm text-ink/65">Add teachers in the Teachers tab to count lectures in their hours.</p>
+          <div class="mt-4" role="group" aria-labelledby="length-label">
+            <p id="length-label" class="field-label">Lecture length</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <button v-for="value in LENGTHS" :key="value" type="button" class="min-h-[44px] rounded-xl border-2 px-3 text-sm font-bold" :class="minutes === value ? 'border-pen bg-pen text-white' : 'border-ink/10 hover:border-ink/25'" :aria-pressed="minutes === value" @click="minutes = value">{{ lengthText(value) }}</button>
+              <label class="flex items-center gap-2 text-sm font-semibold"><input v-model.number="minutes" type="number" min="5" max="600" step="5" inputmode="numeric" class="field !w-24" aria-label="Lecture length in minutes" />minutes</label>
+            </div>
+            <p v-if="!sheet.durationSaved" class="mt-1.5 text-xs text-ink/65">This older sheet counts as 1 hour until you save it.</p>
+          </div>
+        </div>
+        <p v-else-if="sheet.students.length" class="mt-3 rounded-xl bg-white px-4 py-3 text-sm ring-1 ring-ink/[0.07]">Lecture length: <b>{{ lengthText(sheet.durationMinutes) }}</b> <span class="text-ink/65">· set by your institute</span></p>
         <p v-if="sheet.locked" class="mt-3 rounded-xl bg-hlyellow/40 p-3 text-sm">This day is locked for teachers (more than 48 hours ago). Ask the owner or an admin to change it.</p>
         <p v-if="!sheet.students.length" class="mt-3 rounded-2xl bg-white p-6 text-center text-sm text-ink/55 ring-1 ring-ink/[0.07]">No active students in this class{{ pick.batch ? " and batch" : "" }} take {{ pick.subject }}.</p>
         <template v-else>
@@ -569,7 +609,7 @@ defineExpose({ hasUnsavedChanges: () => dirty.value })
         <li v-for="session in history" :key="session.id" class="flex items-center gap-3 px-4 py-3">
           <button class="min-w-0 flex-1 text-left" @click="openSheet({ standard: session.standard, batch: session.batch, subject: session.subject, date: session.date, lectureNo: session.lectureNo })">
             <b class="block truncate">{{ prettyDate(session.date) }} · Class {{ session.standard }} {{ session.batch }} · {{ session.subject }}<template v-if="session.lectureNo > 1"> #{{ session.lectureNo }}</template></b>
-            <small class="text-ink/50">by {{ session.takenByName }} · {{ session.canEdit ? "tap to edit" : "tap to view" }}</small>
+            <small class="text-ink/50">{{ session.taughtByName ? `taught by ${session.taughtByName} · taken` : "taken" }} by {{ session.takenByName }}<template v-if="session.durationMinutes"> · {{ lengthText(session.durationMinutes) }}</template> · {{ session.canEdit ? "tap to edit" : "tap to view" }}</small>
           </button>
           <button v-if="session.toNotify" class="shrink-0 rounded-lg bg-[#1FA45C]/10 px-2 py-1 text-xs font-bold text-[#1FA45C]" :aria-label="`Message ${session.toNotify} parents`" @click="openNotifyQueue(session)">📩 {{ session.toNotify }} to message</button>
           <span class="shrink-0 rounded-lg px-2 py-1 text-xs font-bold" :class="session.absentCount ? 'bg-redmargin/10 text-redmargin' : 'bg-hlgreen/50'">{{ session.presentCount + session.lateCount }}/{{ session.totalCount - session.leaveCount }}</span>

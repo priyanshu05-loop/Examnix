@@ -3,6 +3,7 @@ import { prisma } from "./db.js"
 import { requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 import { requireTeacherPermission } from "./teacherPermissions.js"
+import { loadLectures } from "./timetable.js"
 import { parentKey, sendPush, type PushJob } from "./push.js"
 
 type JsonRecord = Record<string, unknown>
@@ -11,6 +12,8 @@ type Assignment = { standard: string; subject: string; batch: string | null }
 type Context = { user: PlatformUser; role: MembershipRole; instituteId: string; instituteName: string; assignments: Assignment[] }
 
 export const STATUSES: AttendanceStatus[] = ["PRESENT", "ABSENT", "LATE", "LEAVE"]
+/** A sheet without a length counts as this long in teacher pay (fees.ts). */
+const DEFAULT_MINUTES = 60
 const DAY_MS = 24 * 60 * 60 * 1000
 /** Teachers can take or correct a sheet until 48 h after the lecture day ends. Owners/admins always can. */
 export const TEACHER_EDIT_WINDOW_MS = 48 * 60 * 60 * 1000
@@ -250,7 +253,52 @@ async function options(context: Context) {
     ]).filter(Boolean)
     return { standard, batches, subjects, studentCount: ofClass.length }
   })
-  return { role: context.role, canManage: isManager(context.role), today: indiaToday(), classes }
+  // Only the owner/admin chooses who taught a lecture, because it decides pay.
+  const teachers = isManager(context.role)
+    ? await prisma.teacherProfile.findMany({ where: { instituteId: context.instituteId }, select: { id: true, name: true, isActive: true }, orderBy: { name: "asc" } })
+    : []
+  return { role: context.role, canManage: isManager(context.role), today: indiaToday(), classes, teachers }
+}
+
+type SheetKey = ReturnType<typeof sheetKey>
+
+/** This lecture in the timetable, with a substitute already filled in. */
+async function plannedLecture(context: Context, key: SheetKey) {
+  const day = dayString(key.date)
+  return (await loadLectures(context.instituteId, day, day)).filter((lecture) => lecture.status === "ON" &&
+    same(lecture.standard, key.standard) && same(lecture.subject, key.subject) && (!lecture.batch || !key.batch || same(lecture.batch, key.batch)))[key.lectureNo - 1] ?? null
+}
+type Planned = Awaited<ReturnType<typeof plannedLecture>>
+
+/** Minutes from the timetable, or an hour for a lecture that is not in it. */
+export function plannedMinutes(lecture: { startTime: string; endTime: string } | null): number {
+  if (!lecture) return DEFAULT_MINUTES
+  const at = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+  const minutes = at(lecture.endTime) - at(lecture.startTime)
+  return minutes >= 5 && minutes <= 600 ? minutes : DEFAULT_MINUTES
+}
+
+/** Who gets a saved sheet's hours, or for a new sheet who most likely taught it: the timetable, else the subject's only teacher. */
+async function teacherOfLecture(context: Context, key: SheetKey, planned: Planned, session: { takenByUserId: string; taughtByProfileId: string | null } | null): Promise<string | null> {
+  if (session?.taughtByProfileId) return session.taughtByProfileId
+  const profiles = await prisma.teacherProfile.findMany({ where: { instituteId: context.instituteId }, select: { id: true, userId: true, isActive: true } })
+  if (session) return profiles.find((profile) => profile.userId === session.takenByUserId)?.id ?? null
+  const active = new Set(profiles.filter((profile) => profile.isActive).map((profile) => profile.id))
+  if (planned?.teacherProfileId) return active.has(planned.teacherProfileId) ? planned.teacherProfileId : null
+  const assigned = await prisma.teacherAssignment.findMany({ where: { instituteId: context.instituteId }, select: { userId: true, standard: true, subject: true, batch: true } })
+  const userIds = new Set(assigned.filter((item) => same(item.standard, key.standard) && same(item.subject, key.subject) &&
+    (!item.batch || !key.batch || same(item.batch, key.batch))).map((item) => item.userId))
+  const likely = profiles.filter((profile) => profile.isActive && profile.userId && userIds.has(profile.userId))
+  return likely.length === 1 ? likely[0].id : null
+}
+
+async function chosenTeacher(context: Context, value: unknown) {
+  // Left empty: nothing changes. Teachers can't give hours to anyone.
+  if (!isManager(context.role) || value === undefined || value === null || value === "") return {}
+  if (typeof value !== "string" || !/^[a-f\d]{24}$/i.test(value)) fail(400, "Choose a valid teacher.")
+  const profile = await prisma.teacherProfile.findFirst({ where: { id: value, instituteId: context.instituteId }, select: { id: true, name: true } })
+  if (!profile) fail(404, "Teacher not found.")
+  return { taughtByProfileId: profile.id, taughtByName: profile.name }
 }
 
 function sheetKey(body: JsonRecord | URLSearchParams) {
@@ -270,8 +318,9 @@ async function getSheet(context: Context, params: URLSearchParams) {
   if (!canTake(context, key.standard, key.batch, key.subject) && !(context.role === MembershipRole.VIEWER)) {
     fail(403, "You can only take attendance for the classes and subjects assigned to you.")
   }
-  const [students, session] = await Promise.all([
+  const [students, planned, session] = await Promise.all([
     classStudents(context.instituteId, key.standard, key.batch, key.subject),
+    plannedLecture(context, key),
     prisma.attendanceSession.findUnique({
       where: { instituteId_standard_batch_subject_date_lectureNo: { instituteId: context.instituteId, ...key } },
       include: { records: { select: { studentProfileId: true, status: true, note: true } } },
@@ -281,6 +330,10 @@ async function getSheet(context: Context, params: URLSearchParams) {
   const locked = !isManager(context.role) && teacherLocked(key.date)
   return {
     session: session ? sessionSummary(session) : null,
+    ...(isManager(context.role) ? { taughtByProfileId: await teacherOfLecture(context, key, planned, session) } : {}),
+    // Only the owner/admin can change the length, because it decides pay. An old sheet has none until they save it.
+    durationMinutes: session?.durationMinutes ?? (session && !isManager(context.role) ? DEFAULT_MINUTES : plannedMinutes(planned)),
+    durationSaved: !session || session.durationMinutes !== null,
     locked,
     canEdit: canTake(context, key.standard, key.batch, key.subject) && !locked,
     students: students.map((student) => ({
@@ -309,8 +362,10 @@ function sessionSummary(session: SessionRow) {
     date: dayString(session.date),
     lectureNo: session.lectureNo,
     startTime: session.startTime,
+    durationMinutes: session.durationMinutes,
     takenByName: session.takenByName,
     takenByUserId: session.takenByUserId,
+    taughtByName: session.taughtByName,
     presentCount: session.presentCount,
     absentCount: session.absentCount,
     lateCount: session.lateCount,
@@ -360,12 +415,15 @@ async function saveSheet(context: Context, body: JsonRecord) {
   }
   const startTime = text(body.startTime, "Start time", 5, false) || null
   if (startTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) fail(400, "Start time must look like 10:30.")
-  const durationMinutes = body.durationMinutes === undefined || body.durationMinutes === null || body.durationMinutes === ""
+  const durationMinutes = !isManager(context.role) || body.durationMinutes === undefined || body.durationMinutes === null || body.durationMinutes === ""
     ? null
     : Number(body.durationMinutes)
   if (durationMinutes !== null && (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 600)) {
     fail(400, "Lecture length must be between 5 and 600 minutes.")
   }
+
+  const taughtBy = await chosenTeacher(context, body.taughtByProfileId)
+  const newSheetMinutes = durationMinutes ?? plannedMinutes(await plannedLecture(context, key))
 
   if (!Array.isArray(body.records) || !body.records.length) fail(400, "Mark at least one student.")
   if (body.records.length > 1000) fail(400, "Too many students in one sheet.")
@@ -392,14 +450,14 @@ async function saveSheet(context: Context, body: JsonRecord) {
 
   const where = { instituteId_standard_batch_subject_date_lectureNo: { instituteId: context.instituteId, ...key } }
   const session = await prisma.$transaction(async (tx) => {
-    // Whoever first took the sheet stays its teacher (used for per-lecture pay), even if an admin corrects it.
+    // Whoever first took the sheet stays its teacher (used for pay) unless the owner/admin chooses who taught it.
     const saved = await tx.attendanceSession.upsert({
       where,
       create: {
-        instituteId: context.instituteId, ...key, startTime, durationMinutes,
-        takenByUserId: context.user.id, takenByName: context.user.name, ...counts,
+        instituteId: context.instituteId, ...key, startTime, durationMinutes: newSheetMinutes,
+        takenByUserId: context.user.id, takenByName: context.user.name, ...taughtBy, ...counts,
       },
-      update: { ...counts, ...(startTime ? { startTime } : {}), ...(durationMinutes ? { durationMinutes } : {}) },
+      update: { ...counts, ...taughtBy, ...(startTime ? { startTime } : {}), ...(durationMinutes ? { durationMinutes } : {}) },
     })
     // Keep "parent already messaged" for students whose mark didn't change.
     const previous = await tx.attendanceRecord.findMany({
@@ -439,6 +497,10 @@ function dateRange(params: URLSearchParams, defaultDays: number) {
   return { from, to }
 }
 
+async function ownProfileIds(context: Context): Promise<string[]> {
+  return (await prisma.teacherProfile.findMany({ where: { instituteId: context.instituteId, userId: context.user.id }, select: { id: true } })).map((profile) => profile.id)
+}
+
 async function listSessions(context: Context, params: URLSearchParams) {
   const { from, to } = dateRange(params, 30)
   const where: Prisma.AttendanceSessionWhereInput = {
@@ -450,7 +512,9 @@ async function listSessions(context: Context, params: URLSearchParams) {
   if (standard) where.standard = standard
   if (params.has("batch") && params.get("batch") !== "all") where.batch = params.get("batch")?.trim() || ""
   if (subject) where.subject = subject
-  if (context.role === MembershipRole.CONDUCTOR) where.takenByUserId = context.user.id
+  if (context.role === MembershipRole.CONDUCTOR) {
+    where.OR = [{ takenByUserId: context.user.id }, { taughtByProfileId: { in: await ownProfileIds(context) } }]
+  }
   const sessions = await prisma.attendanceSession.findMany({
     where,
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
@@ -478,7 +542,7 @@ async function listSessions(context: Context, params: URLSearchParams) {
     sessions: sessions.map((session) => ({
       ...sessionSummary(session),
       toNotify: toNotify.get(session.id) || 0,
-      canEdit: isManager(context.role) || (session.takenByUserId === context.user.id && !teacherLocked(session.date)),
+      canEdit: isManager(context.role) || (canTake(context, session.standard, session.batch, session.subject) && !teacherLocked(session.date)),
     })),
   }
 }

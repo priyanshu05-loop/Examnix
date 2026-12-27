@@ -19,8 +19,7 @@ import MyPayCard from "@/components/institute/MyPayCard.vue"
 import QuestionBankPanel from "@/components/institute/QuestionBankPanel.vue"
 import { appBrand, belongsHere, signedOutPage } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
-import { refreshSession } from "@/lib/useSession"
-import { forgetPushOnSignOut } from "@/lib/push"
+import { SIGN_OUT_FAILED, signOutStaff } from "@/lib/useSession"
 import { readTeacherPermissions, type TeacherPermissions } from "@/config/teacherPermissions"
 
 type TeacherMembership = {
@@ -88,7 +87,7 @@ const groups = computed<NavGroup[]>(() => {
       { id: "boarddeck", label: "Boarddeck", icon: BookOpenCheck, href: "/boarddeck" },
     ] },
     { label: "My account", items: [
-      ...(can.pay ? [{ id: "pay", label: "My pay", icon: Wallet }] : []),
+      ...(can.pay ? [{ id: "pay", label: "My hours & pay", short: "My pay", icon: Wallet }] : []),
       { id: "profile", label: "Profile and classes", icon: UserRound },
     ] },
   ]
@@ -468,10 +467,13 @@ async function deleteNote(note: Note) {
 
 async function signOut() {
   if (!mayLeave()) return
+  try {
+    await signOutStaff()
+  } catch {
+    error.value = SIGN_OUT_FAILED
+    return
+  }
   attendancePanel.value = null
-  await forgetPushOnSignOut("staff")
-  await apiJson("/auth/logout", { method: "POST" })
-  void refreshSession()
   await router.replace(signedOutPage)
 }
 
@@ -518,7 +520,7 @@ onBeforeUnmount(() => window.removeEventListener("message", handleCompressorMess
               <ActionTile v-if="permissions.bank" label="Paper maker" hint="PYQs and DPPs in Boarddeck" :icon="BookOpenCheck" href="/boarddeck" />
               <ActionTile label="Test results" hint="Marks from your tests" :icon="ListChecks" @open="go('tests')" />
               <ActionTile v-if="permissions.students" label="My students" hint="Results and attendance" :icon="Users" @open="go('students')" />
-              <ActionTile v-if="permissions.pay" label="My pay" hint="Lectures and pay slips" :icon="Wallet" @open="go('pay')" />
+              <ActionTile v-if="permissions.pay" label="My hours & pay" hint="Monthly hours and pay slips" :icon="Wallet" @open="go('pay')" />
             </div>
           </section>
           <PushCard :owner="{ kind: 'staff' }" about="Notices and changes to your lectures pop up right away." />

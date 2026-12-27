@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue"
 import ExcelJS from "exceljs"
 import { Check, Download, MessageCircle, Printer } from "lucide-vue-next"
 import AppSheet from "./AppSheet.vue"
+import HoursPayCard from "./HoursPayCard.vue"
 import TeacherWorkLog from "./TeacherWorkLog.vue"
 import { errorText, instituteApi, rupees, whatsappLink } from "./api"
 import { printPaySlip, type PaySlipData } from "./printDocs"
@@ -162,6 +163,7 @@ async function downloadExcel() {
 
 const workLog = ref<InstanceType<typeof TeacherWorkLog> | null>(null)
 
+const totalHours = computed(() => Math.round((data.value?.teachers.reduce((sum, teacher) => sum + teacher.suggestion.hours, 0) ?? 0) * 100) / 100)
 const unpaidCount = computed(() => data.value?.teachers.filter((teacher) => teacher.status !== "PAID" && teacher.isActive).length ?? 0)
 
 watch([() => props.instituteId, month], () => { void load() }, { immediate: true })
@@ -171,8 +173,8 @@ watch([() => props.instituteId, month], () => { void load() }, { immediate: true
   <div class="mt-4">
     <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-ink/[0.07]">
       <label class="block"><span class="sr-only">Month</span><input v-model="month" type="month" :max="indiaNow().slice(0, 7)" class="field !min-h-[42px]" /></label>
-      <p class="flex-1 text-sm">
-        <b>{{ data ? rupees(data.totalPaid) : "…" }}</b> paid
+      <p class="order-last w-full text-sm sm:order-none sm:w-auto sm:flex-1">
+        <template v-if="data"><b>{{ totalHours }} h</b> taught · </template><b>{{ data ? rupees(data.totalPaid) : "…" }}</b> paid
         <template v-if="data?.totalSuggested"> of about {{ rupees(data.totalSuggested) }}</template>
         <template v-if="unpaidCount"> · <b class="text-redmargin">{{ unpaidCount }} to pay</b></template>
       </p>
@@ -190,13 +192,13 @@ watch([() => props.instituteId, month], () => { void load() }, { immediate: true
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <h3 class="truncate font-display text-lg font-bold">{{ teacher.name }}</h3>
-            <p class="text-xs text-ink/55">{{ teacher.payRate ? `${rupees(teacher.payRate)} ${PAY_TYPE[teacher.payType || ""] || ""}` : "No pay rate" }}<template v-if="!teacher.isActive"> · inactive</template></p>
+            <p class="text-xs text-ink/65">{{ monthLabel(data.month) }}<template v-if="!teacher.isActive"> · inactive</template></p>
           </div>
           <span class="shrink-0 rounded-md px-2 py-1 text-xs font-bold" :class="STATUS[teacher.status].chip">{{ STATUS[teacher.status].label }}</span>
         </div>
-        <p class="mt-3 rounded-xl bg-paper px-3 py-2 text-sm">{{ suggestionText(teacher) }}</p>
-        <button class="mt-1 text-xs font-bold text-pen" @click="workLog?.openDays(teacher.id)">Day by day: {{ teacher.suggestion.lectures }} lectures · {{ teacher.suggestion.hours }} h →</button>
-        <p class="mt-2 text-sm">Paid this month: <b>{{ rupees(teacher.paid) }}</b></p>
+        <HoursPayCard class="mt-3" :hours="teacher.suggestion.hours" :lectures="teacher.suggestion.lectures" :pay-type="teacher.payType" :pay-rate="teacher.payRate" :total="teacher.suggestion.amount" :paid="teacher.paid" :manual-days="teacher.manualDays" />
+        <p v-if="!teacher.payRate" class="mt-2 text-sm text-ink/65">Add a pay rate in the Teachers tab.</p>
+        <button class="mt-1 min-h-[44px] text-sm font-bold text-pen" @click="workLog?.openDays(teacher.id)">See hours day by day →</button>
         <ul v-if="teacher.payments.length" class="mt-2 divide-y divide-ink/[0.05] text-sm">
           <li v-for="payment in teacher.payments" :key="payment.id" class="flex items-center gap-2 py-1.5" :class="payment.voidedAt ? 'opacity-50' : ''">
             <span class="flex-1" :class="payment.voidedAt ? 'line-through' : ''">{{ rupees(payment.amount) }} <small class="text-ink/50">· {{ PAYMENT_MODE_LABEL[payment.mode as PaymentMode] || payment.mode }} · {{ prettyDate(payment.paidOn) }}</small></span>

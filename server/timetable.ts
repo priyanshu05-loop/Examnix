@@ -130,7 +130,7 @@ async function loadSlots(instituteId: string): Promise<Slot[]> {
   }))
 }
 
-async function loadLectures(instituteId: string, from: string, to: string): Promise<Lecture[]> {
+export async function loadLectures(instituteId: string, from: string, to: string): Promise<Lecture[]> {
   const [slots, changes] = await Promise.all([
     loadSlots(instituteId),
     prisma.timetableChange.findMany({ where: { instituteId, date: { gte: parseDay(from), lte: parseDay(to) } } }),

@@ -12,14 +12,14 @@ import { useToast } from "@/components/institute/useToast"
 import { APP_NAME_MAX, DEFAULT_COLOR } from "@/config/brand"
 import type { Brand } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
-import { refreshSession } from "@/lib/useSession"
+import { SIGN_OUT_FAILED, signOutStaff } from "@/lib/useSession"
 
 // Examnix's own page: add a sold institute, hand it to its owner, pause or start it.
 type Institute = {
   brand: Brand; createdAt: string; students: number; teachers: number
   owner: { name: string; email: string; phone: string; status: "JOINED" | "WAITING" | "EXPIRED" }
 }
-type Message = { phone: string; message: string }
+type Message = { phone: string; message: string; code: string | null }
 type Result = { institutes: Institute[]; send?: Message }
 
 const router = useRouter()
@@ -28,7 +28,7 @@ const institutes = ref<Institute[]>([])
 const error = ref("")
 const busy = ref(false)
 const { toast, showToast } = useToast()
-useHead({ title: "Institutes" })
+useHead({ title: "Founder page" })
 
 async function api(path: string, method = "GET", body?: unknown): Promise<Result> {
   const response = await fetch(platformApiUrl(`/api/platform/admin/institutes${path}`), {
@@ -68,7 +68,7 @@ async function run(action: () => Promise<void>) {
 
 const image = (url: string | null) => url ? platformApiUrl(url) : ""
 const appLink = (item: Institute) => item.brand.path ? `${window.location.origin}${item.brand.path}` : ""
-const OWNER = { JOINED: "Joined", WAITING: "Waiting to join", EXPIRED: "Link expired" }
+const OWNER = { JOINED: "Joined", WAITING: "Waiting to join", EXPIRED: "Code expired" }
 
 // Add and edit
 const formOpen = ref(false)
@@ -136,8 +136,11 @@ function toggle(item: Institute) {
   })
 }
 async function signOut() {
-  await fetch(platformApiUrl("/api/platform/auth/logout"), { method: "POST", credentials: "same-origin" })
-  void refreshSession()
+  try {
+    await signOutStaff()
+  } catch {
+    return showToast(SIGN_OUT_FAILED)
+  }
   await router.replace("/platform/sign-in")
 }
 </script>
@@ -155,14 +158,14 @@ async function signOut() {
 
       <template v-else>
         <header class="flex flex-wrap items-center justify-between gap-3">
-          <h1 class="font-display text-2xl font-bold">Institutes <span class="text-ink/50">{{ institutes.length || "" }}</span></h1>
+          <h1 class="font-display text-2xl font-bold"><span class="block text-sm font-bold text-pen">Founder page</span>Institutes <span class="text-ink/50">{{ institutes.length || "" }}</span></h1>
           <div class="flex gap-2">
             <button class="action bg-pen text-white" @click="openForm(null)"><Plus class="h-4 w-4" aria-hidden="true" />Add institute</button>
             <button class="action border-2 border-ink/10 bg-white" aria-label="Sign out" @click="signOut"><LogOut class="h-4 w-4" aria-hidden="true" /></button>
           </div>
         </header>
         <p v-if="error && !formOpen && !sending" class="mt-4 rounded-xl border border-redmargin/30 bg-white p-3 text-sm text-redmargin" role="alert">{{ error }}</p>
-        <p v-if="!institutes.length" class="mt-6 rounded-2xl bg-white p-8 text-center text-ink/70 ring-1 ring-ink/[0.07]">No institutes yet. Add the first one, then send its owner their access link.</p>
+        <p v-if="!institutes.length" class="mt-6 rounded-2xl bg-white p-8 text-center text-ink/70 ring-1 ring-ink/[0.07]">No institutes yet. Add the first one, then send its owner their access code.</p>
 
         <ul class="mt-5 grid gap-4 md:grid-cols-2">
           <li v-for="item in institutes" :key="item.brand.id" class="rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]">
@@ -178,7 +181,7 @@ async function signOut() {
             <p v-if="appLink(item)" class="mt-1 flex items-center gap-1 text-sm"><a :href="appLink(item)" target="_blank" class="inline-flex min-h-[44px] min-w-0 items-center gap-1.5 text-pen underline underline-offset-2"><span class="truncate">{{ item.brand.path }}</span><ExternalLink class="h-3.5 w-3.5 shrink-0" aria-hidden="true" /></a><button class="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-paper" :aria-label="`Copy app link of ${item.brand.name}`" @click="copy(appLink(item))"><Copy class="h-4 w-4" aria-hidden="true" /></button></p>
             <p v-else class="mt-2 text-sm text-ink/65">No app yet. Add the logo with Edit.</p>
             <div class="mt-3 grid grid-cols-2 gap-2 border-t border-ink/[0.07] pt-3">
-              <button class="action col-span-2 bg-[#1C7C3C] text-white" @click="openSend(item)"><Send class="h-4 w-4" aria-hidden="true" />{{ item.owner.status === "EXPIRED" ? "Send new owner link" : "Send to owner" }}</button>
+              <button class="action col-span-2 bg-[#1C7C3C] text-white" @click="openSend(item)"><Send class="h-4 w-4" aria-hidden="true" />{{ item.owner.status === "EXPIRED" ? "Send new access code" : "Send to owner" }}</button>
               <button class="action border-2 border-ink/10" @click="openForm(item)"><Pencil class="h-4 w-4" aria-hidden="true" />Edit</button>
               <button class="action border-2 border-ink/10" :disabled="busy" @click="toggle(item)"><component :is="item.brand.stopped ? Play : Pause" class="h-4 w-4" aria-hidden="true" />{{ item.brand.stopped ? "Start" : "Stop" }}</button>
             </div>
@@ -209,12 +212,18 @@ async function signOut() {
 
     <AppSheet :open="Boolean(sending)" title="Send to owner" :subtitle="sending?.brand.name" @close="sending = null">
       <div v-if="message">
+        <div v-if="message.code" class="mb-4 rounded-xl bg-hlyellow/40 p-4 text-center">
+          <p class="text-sm font-bold">Access code</p>
+          <p class="mt-1 select-all break-words font-mono text-2xl font-bold tracking-wider">{{ message.code }}</p>
+          <button class="action mt-2 border-2 border-ink/10 bg-white" @click="copy(message.code)"><Copy class="h-4 w-4" aria-hidden="true" />Copy code</button>
+          <p class="mt-2 text-xs text-ink/70">Shown only now. You can always make a new one.</p>
+        </div>
         <p class="whitespace-pre-line break-words rounded-xl bg-white p-4 text-sm ring-1 ring-ink/[0.07]">{{ message.message }}</p>
         <a :href="whatsappLink(message.phone, message.message)" target="_blank" rel="noopener" class="action mt-4 w-full bg-[#1C7C3C] text-white"><MessageCircle class="h-4 w-4" aria-hidden="true" />Send on WhatsApp</a>
         <button class="action mt-2 w-full border-2 border-ink/10 bg-white" @click="copy(message.message)"><Copy class="h-4 w-4" aria-hidden="true" />Copy message</button>
       </div>
       <form v-else-if="sending" class="space-y-4" @submit.prevent="makeMessage">
-        <p v-if="sending.owner.status !== 'JOINED'" class="text-sm text-ink/70">This makes a new access link for 7 days. A link you sent earlier stops working.</p>
+        <p v-if="sending.owner.status !== 'JOINED'" class="text-sm text-ink/70">This makes a new access code for 7 days. A code or link you sent earlier stops working.</p>
         <label class="block"><span class="field-label">Owner's name</span><input v-model.trim="owner.ownerName" required minlength="2" maxlength="100" class="field" /></label>
         <label class="block"><span class="field-label">Owner's email</span><input v-model.trim="owner.ownerEmail" required type="email" maxlength="254" class="field" :readonly="sending.owner.status === 'JOINED'" /></label>
         <label class="block"><span class="field-label">Owner's WhatsApp number</span><input v-model.trim="owner.ownerPhone" required type="tel" maxlength="20" class="field" /></label>

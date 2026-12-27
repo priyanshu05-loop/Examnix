@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router"
 import { appBase, appBrand } from "@/lib/brand"
+import { toolRedirect } from "@/lib/useSession"
 
 const Home = () => import("@/pages/Home.vue")
 const Extract = () => import("@/pages/Extract.vue")
@@ -44,11 +45,18 @@ export const router = createRouter({
   },
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
+  const name = String(to.name)
   // A paused app shows only its first page. A test that was already running can still be finished.
   if (appBrand?.stopped && !["home", "test", "results", "shared-results"].includes(String(to.name))) return { name: "home", replace: true }
   if (to.name === "results" && sessionStorage.getItem("rpdf2cbt-shared-submitted") === "1") {
     return { name: "shared-results", replace: true }
+  }
+  // PDF to CBT is for the institute's staff. A test opened from a link stays open to everyone.
+  const linkedTest = Boolean(to.query.exam || to.query.paper || new URLSearchParams(to.hash.slice(1)).get("exam"))
+  if (name === "extract" || name === "review" || (name === "test" && !linkedTest)) {
+    const instead = await toolRedirect(name === "extract" ? "extract" : "review", name === "extract" ? "/extract" : "/review")
+    if (instead) return instead
   }
   // Guard review/test need data in localStorage/IDB — light check, allow but warn
   if ((to.name === "review" || to.name === "test") && typeof window !== "undefined") {

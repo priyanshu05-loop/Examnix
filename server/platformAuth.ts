@@ -67,6 +67,31 @@ function cookie(token: string, name: string, maxAgeSeconds: number): string {
   return `${name}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`
 }
 
+export function validateRequestOrigin(headers: IncomingHttpHeaders): void {
+  const refuse = (message: string): never => { throw Object.assign(new Error(message), { status: 403 }) }
+  const origin = headers.origin
+  if (!origin) return
+  const host = String(headers["x-forwarded-host"] || headers.host || "").split(",")[0].trim()
+  let originHost = ""
+  try { originHost = new URL(origin).host } catch { refuse("Invalid request origin.") }
+  if (originHost !== host) refuse("Cross-origin requests are not allowed.")
+}
+
+// Someone who opened a test link has no login. This lets them use the AI tutor on their result for a while, nothing else.
+const TEST_GUEST_COOKIE = "examnix_test_guest"
+const TEST_GUEST_SECONDS = 12 * 60 * 60
+const guestDigest = (until: string) => createHmac("sha256", authSecret()).update(`test-guest:${until}`).digest("hex")
+/** Empty when sign-in is not set up on this server: the test must open anyway. */
+export function testGuestHeaders(): Record<string, string> {
+  if (getEnv("AUTH_SECRET").length < 32) return {}
+  const until = String(Date.now() + TEST_GUEST_SECONDS * 1000)
+  return { "Set-Cookie": cookie(`${until}.${guestDigest(until)}`, TEST_GUEST_COOKIE, TEST_GUEST_SECONDS) }
+}
+export function isTestGuest(headers: IncomingHttpHeaders): boolean {
+  const [until = "", signature = ""] = (cookieValue(headers, TEST_GUEST_COOKIE) ?? "").split(".")
+  return /^\d{13}$/.test(until) && /^[a-f\d]{64}$/.test(signature) && Number(until) > Date.now() && equalHex(signature, guestDigest(until))
+}
+
 export function sessionCookie(token: string, maxAgeSeconds: number): string {
   return cookie(token, SESSION_COOKIE, maxAgeSeconds)
 }
@@ -103,6 +128,9 @@ export function noStudentWhenStopped(error: unknown): null {
 export async function requireRunning(instituteId: string): Promise<void> {
   if ((await prisma.institute.findUnique({ where: { id: instituteId }, select: { stoppedAt: true } }))?.stoppedAt) stopped()
 }
+
+/** Leaves out memberships whose user was deleted from the database: selecting `user` on one of those fails the whole list. */
+export const WITH_USER = { user: { is: { email: { contains: "@" } } } } as const
 
 /** Where this person works. Paused institutes are left out; stoppedRole tells that there was one. */
 export async function staffMemberships(userId: string) {

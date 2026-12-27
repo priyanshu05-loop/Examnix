@@ -3,10 +3,10 @@ import { getEnv } from "./core.js"
 import { prisma } from "./db.js"
 import { appChanges } from "./instituteApp.js"
 import { BRAND_SELECT, logoChanges, profileChanges, publicBrand } from "./instituteProfile.js"
-import { invitationOrigin, invitationUrl, newInvitation, saveInvitation } from "./invitations.js"
+import { invitationOrigin, newOwnerInvitation } from "./invitations.js"
 import { optionalEmail, optionalPhone } from "./people.js"
 import { newInstituteTrialFields } from "./plans.js"
-import { currentUser, normalizeEmail, type PlatformUser } from "./platformAuth.js"
+import { currentUser, normalizeEmail, WITH_USER, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
 /* Examnix's own page (/admin): add an institute that was sold, hand it to its owner, pause it.
@@ -32,7 +32,7 @@ const SELECT = { ...BRAND_SELECT, createdAt: true, ownerName: true, ownerPhone: 
 async function listInstitutes() {
   const [rows, owners, invitations, students, teachers] = await Promise.all([
     prisma.institute.findMany({ select: SELECT, orderBy: { createdAt: "desc" } }),
-    prisma.membership.findMany({ where: { role: MembershipRole.OWNER, status: "ACTIVE" }, select: { instituteId: true, user: { select: { name: true, email: true } } }, orderBy: { createdAt: "asc" } }),
+    prisma.membership.findMany({ where: { role: MembershipRole.OWNER, status: "ACTIVE", ...WITH_USER }, select: { instituteId: true, user: { select: { name: true, email: true } } }, orderBy: { createdAt: "asc" } }),
     prisma.invitation.findMany({ where: { role: MembershipRole.OWNER }, select: { instituteId: true, email: true, expiresAt: true }, orderBy: { createdAt: "desc" } }),
     prisma.studentProfile.groupBy({ by: ["instituteId"], where: { isActive: true }, _count: { _all: true } }),
     prisma.membership.groupBy({ by: ["instituteId"], where: { role: MembershipRole.CONDUCTOR, status: "ACTIVE" }, _count: { _all: true } }),
@@ -65,15 +65,17 @@ function ownerFields(body: JsonRecord) {
 }
 
 type Institute = Parameters<typeof publicBrand>[0]
-function ownerMessage(request: PlatformRequest, institute: Institute, owner: { name: string; email: string; phone: string }, token: string | null) {
+function ownerMessage(request: PlatformRequest, institute: Institute, owner: { name: string; email: string; phone: string }, code: string | null) {
   const { path, name } = publicBrand(institute)
   const app = `${invitationOrigin(request.headers).origin}${path ?? ""}`
-  const access = token
-    ? `Open your owner access here within 7 days, and sign in with ${owner.email}:\n${invitationUrl(request.headers, path, token)}`
-    : `Sign in as the owner with ${owner.email}:\n${app}`
+  const signIn = `${app}/platform/sign-in`
+  const access = code
+    ? `1. Open ${signIn}\n2. Sign in with ${owner.email} and the code we email you\n3. Enter your access code: ${code}\n\nThe access code works for 7 days, only with this email. You need it only once.`
+    : `Sign in as the owner with ${owner.email}:\n${signIn}`
   return {
     phone: owner.phone,
-    message: `Hello ${owner.name}! Your ${name} app is ready.\n\n${access}${token ? `\n\nApp link for your students, parents and teachers:\n${app}` : ""}\n\nAfter signing in, open Settings > Our app to send the app to everyone.`,
+    code,
+    message: `Hello ${owner.name}! Your ${name} app is ready.\n\n${access}${code ? `\n\nApp link for your students, parents and teachers:\n${app}` : ""}\n\nAfter signing in, open Settings > Our app to send the app to everyone.`,
   }
 }
 
@@ -87,24 +89,25 @@ async function addInstitute(request: PlatformRequest, admin: PlatformUser, body:
     ...logoChanges({ dataUrl: body.dataUrl, iconDataUrl: body.iconDataUrl ?? null }),
     slug: await uniqueSlug(name!), ...newInstituteTrialFields(),
   }
-  const { institute, token } = await prisma.$transaction(async (tx) => {
+  const { institute, code } = await prisma.$transaction(async (tx) => {
     const institute = await tx.institute.create({ data, select: SELECT })
-    const invitation = newInvitation({ instituteId: institute.id, email: owner.email, role: MembershipRole.OWNER, createdById: admin.id })
+    const invitation = newOwnerInvitation({ instituteId: institute.id, email: owner.email, createdById: admin.id })
     await tx.invitation.create({ data: invitation.data })
-    return { institute, token: invitation.token }
+    return { institute, code: invitation.code }
   })
-  return { id: institute.id, send: ownerMessage(request, institute, owner, token) }
+  return { id: institute.id, send: ownerMessage(request, institute, owner, code) }
 }
 
-/** The message for the owner. Before they join it holds a fresh link, and older links stop working. */
+/** The message for the owner. Before they join it holds a fresh access code, and older codes and links stop working. */
 async function ownerLink(request: PlatformRequest, admin: PlatformUser, institute: Institute, body: JsonRecord) {
   const owner = ownerFields(body)
-  const joined = await prisma.membership.findFirst({ where: { instituteId: institute.id, role: MembershipRole.OWNER, status: "ACTIVE" }, select: { user: { select: { email: true } } }, orderBy: { createdAt: "asc" } })
+  const joined = await prisma.membership.findFirst({ where: { instituteId: institute.id, role: MembershipRole.OWNER, status: "ACTIVE", ...WITH_USER }, select: { user: { select: { email: true } } }, orderBy: { createdAt: "asc" } })
   await prisma.institute.update({ where: { id: institute.id }, data: { ownerName: owner.name, ownerPhone: owner.phone } })
   if (joined) return { send: ownerMessage(request, institute, { ...owner, email: joined.user.email }, null) }
   await prisma.invitation.updateMany({ where: { instituteId: institute.id, role: MembershipRole.OWNER, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } })
-  const { token } = await saveInvitation({ instituteId: institute.id, email: owner.email, role: MembershipRole.OWNER, createdById: admin.id })
-  return { send: ownerMessage(request, institute, owner, token) }
+  const { code, data } = newOwnerInvitation({ instituteId: institute.id, email: owner.email, createdById: admin.id })
+  await prisma.invitation.create({ data })
+  return { send: ownerMessage(request, institute, owner, code) }
 }
 
 export async function dispatchAdminRequest(request: PlatformRequest, path: string, body: JsonRecord, uniqueSlug: (name: string) => Promise<string>): Promise<PlatformResponse | null> {

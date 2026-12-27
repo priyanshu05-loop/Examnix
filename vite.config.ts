@@ -7,6 +7,8 @@ import { readFile } from 'node:fs/promises'
 import { appPage } from './server/instituteApp.js'
 import { createSharedExam, readSharedExam } from './server/sharedExam.js'
 import { dispatchPlatformRequest } from './server/platform.js'
+import { testGuestHeaders } from './server/platformAuth.js'
+import { refuseTool } from './server/toolAccess.js'
 import { MAX_STUDY_MATERIAL_BYTES } from './server/teacherMaterials.js'
 
 // Dev shim — runs Vercel serverless functions locally so /api/* works on `pnpm dev`.
@@ -114,13 +116,17 @@ function vercelApiDev() {
           try {
             const url = new URL(req.url, 'http://localhost')
             if (req.method === 'GET') {
-              send(await readSharedExam(url.searchParams.get('id') || ''))
+              const shared = await readSharedExam(url.searchParams.get('id') || '')
+              if (shared.status === 200) for (const [name, value] of Object.entries(testGuestHeaders())) res.setHeader(name, value)
+              send(shared)
               return
             }
             if (req.method !== 'POST') {
               send({ status: 405, json: { error: 'GET or POST only' } })
               return
             }
+            const refused = await refuseTool(req.headers, 'review')
+            if (refused) return send(refused)
             const chunks: Buffer[] = []
             let size = 0
             for await (const chunk of req) {
@@ -150,6 +156,8 @@ function vercelApiDev() {
           res.end(JSON.stringify(o.json))
         }
         try {
+          const refused = await refuseTool(req.headers, req.url.startsWith('/api/agent/ocr') ? 'extract' : req.url.startsWith('/api/agent/health') ? 'review' : 'ai')
+          if (refused) return send(refused)
           if (req.url.startsWith('/api/agent/chat')) {
             const parsed = JSON.parse(body.toString('utf8') || '{}')
             send(await core.handleChat({ ...parsed, authHeader: (req.headers.authorization as string) || '' }))

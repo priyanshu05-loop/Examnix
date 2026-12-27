@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import {
-  BookOpenCheck, Building2, CalendarCheck, CalendarDays, FileText, GraduationCap, House, IndianRupee, Library, ListChecks, Megaphone, ReceiptText, ShieldCheck, Smartphone, Trophy, Users,
+  BookOpenCheck, Building2, CalendarCheck, CalendarDays, FileText, GraduationCap, House, IndianRupee, KeyRound, Library, ListChecks, Megaphone, ReceiptText, ShieldCheck, Smartphone, Trophy, Users,
 } from "lucide-vue-next"
 import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue"
 import ActionTile from "@/components/workspace/ActionTile.vue"
@@ -16,6 +16,7 @@ import InstituteHome from "@/components/institute/InstituteHome.vue"
 import StudentsPanel from "@/components/institute/StudentsPanel.vue"
 import StudentResultsPanel from "@/components/institute/StudentResultsPanel.vue"
 import TeachersPanel from "@/components/institute/TeachersPanel.vue"
+import AccessCodeForm from "@/components/institute/AccessCodeForm.vue"
 import AttendancePanel from "@/components/institute/AttendancePanel.vue"
 import ExamsPanel from "@/components/institute/ExamsPanel.vue"
 import QuestionBankPanel from "@/components/institute/QuestionBankPanel.vue"
@@ -30,13 +31,15 @@ import TeamPanel from "@/components/institute/TeamPanel.vue"
 import { appBrand, belongsHere, signedOutPage } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
 import { BILLING_ENABLED } from "@/config/features"
-import { refreshSession } from "@/lib/useSession"
-import { forgetPushOnSignOut } from "@/lib/push"
+import { refreshSession, SIGN_OUT_FAILED, signOutStaff, useSession } from "@/lib/useSession"
+import PortalToast from "@/components/workspace/PortalToast.vue"
+import { useToast } from "@/components/institute/useToast"
 
 type Role = "OWNER" | "ADMIN" | "CONDUCTOR" | "VIEWER"
 type SessionInfo = {
   user: { id: string; email: string; name: string }
   memberships: { id: string; role: Role; institute: { id: string; name: string; slug: string } }[]
+  needsCode?: boolean
 }
 
 const MANAGER_MENU: NavGroup[] = [
@@ -64,8 +67,11 @@ const membership = computed(() => session.value?.memberships.find((item) => item
 const instituteName = computed(() => membership.value?.institute.name || "")
 const isManager = computed(() => membership.value?.role === "OWNER" || membership.value?.role === "ADMIN")
 const isTeacher = computed(() => membership.value?.role === "CONDUCTOR")
+const { isFounder } = useSession()
 const groups = computed<NavGroup[]>(() => {
-  if (isManager.value) return MANAGER_MENU
+  if (isManager.value) return isFounder.value && !appBrand
+    ? [...MANAGER_MENU, { label: "Examnix", items: [{ id: "founder", label: "Founder page", icon: KeyRound, href: "/admin" }] }]
+    : MANAGER_MENU
   return [
     { items: [
       { id: "home", label: "Home", icon: House }, { id: "exams", label: "Exams & results", short: "Results", icon: ListChecks },
@@ -122,12 +128,15 @@ async function loadSession() {
   }
 }
 
+const { toast, showToast } = useToast()
 async function signOut() {
   if (!mayLeave()) return
+  try {
+    await signOutStaff()
+  } catch {
+    return showToast(SIGN_OUT_FAILED)
+  }
   attendancePanel.value = null
-  await forgetPushOnSignOut("staff")
-  await fetch(platformApiUrl("/api/platform/auth/logout"), { method: "POST", credentials: "same-origin" })
-  void refreshSession()
   await router.replace(signedOutPage)
 }
 
@@ -156,8 +165,14 @@ onMounted(loadSession)
     @sign-out="signOut"
     @change-institute="changeInstitute"
   >
+    <PortalToast :message="toast" />
     <div v-if="loading" class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true" aria-label="Loading your institute"><div v-for="n in 4" :key="n" class="h-32 animate-pulse rounded-2xl bg-white ring-1 ring-ink/[0.05]" /></div>
     <div v-else-if="error" class="mt-6 rounded-2xl bg-white p-5 ring-1 ring-redmargin/30" role="alert"><p class="text-sm text-redmargin">{{ error }}</p><button class="mt-3 min-h-[44px] rounded-xl bg-pen px-5 text-sm font-bold text-white" @click="loadSession">Try again</button></div>
+    <section v-else-if="!membership && session?.needsCode" class="mx-auto mt-6 max-w-lg rounded-2xl bg-white p-6 ring-1 ring-ink/[0.07]">
+      <h2 class="font-display text-2xl font-bold">Enter your access code</h2>
+      <p class="mb-5 mt-1 text-sm text-ink/70">Type the access code you got from Examnix to open your institute. You need it only this once.</p>
+      <AccessCodeForm @joined="loadSession" />
+    </section>
     <p v-else-if="!membership" class="mt-6 rounded-2xl bg-white p-6 text-ink/70 ring-1 ring-ink/[0.07]"><template v-if="appBrand">This account is not from {{ appBrand.name }}. Sign out and use another email, or ask the institute to invite</template><template v-else>You are not a member of an institute. Ask an institute owner to invite</template> this email: {{ session?.user.email }}</p>
 
     <template v-else-if="isManager">

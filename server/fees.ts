@@ -178,25 +178,27 @@ export function combineStatuses(statuses: FeeStatus[]): Omit<FeeStatus, "lines" 
   }
 }
 
-export type WorkDay = { date: string; source: "MANUAL" | "ATTENDANCE"; lectures: number; hours: number; logId?: string; note?: string | null; subject?: string | null; standard?: string | null }
+export type WorkDay = { date: string; source: "MANUAL" | "ATTENDANCE"; lectures: number; hours: number; logId?: string; note?: string | null; subject?: string | null; standard?: string | null; classes?: string[] }
 export type MonthWork = { lectures: number; hours: number; manualDays: number; days: WorkDay[] }
 
 const roundHours = (hours: number) => Math.round(hours * 100) / 100
 
 /**
  * A teacher's lectures/hours for a month, day by day. A day the owner logged by hand uses that entry;
- * every other day counts the attendance sheets the teacher took (a sheet without a length counts as 1 hour).
+ * every other day counts the attendance sheets of lectures the teacher taught (a sheet without a length counts as 1 hour).
  */
 export function monthWork(
-  sessions: { date: Date; durationMinutes: number | null }[],
+  sessions: { date: Date; durationMinutes: number | null; subject?: string; standard?: string }[],
   logs: { id?: string; date: Date; lectures: number; hours: number; note?: string | null; subject?: string | null; standard?: string | null }[],
 ): MonthWork {
   const days = new Map<string, WorkDay>()
   for (const session of sessions) {
     const date = dayString(session.date)
-    const day = days.get(date) ?? { date, source: "ATTENDANCE" as const, lectures: 0, hours: 0 }
+    const day: WorkDay = days.get(date) ?? { date, source: "ATTENDANCE", lectures: 0, hours: 0 }
     day.lectures += 1
     day.hours += (session.durationMinutes ?? 60) / 60
+    const label = [session.subject, session.standard && `Class ${session.standard}`].filter(Boolean).join(" · ")
+    if (label && !day.classes?.includes(label)) day.classes = [...(day.classes ?? []), label]
     days.set(date, day)
   }
   for (const log of logs) {
@@ -716,11 +718,13 @@ async function pushReminders(context: Context) {
 
 // ── Teacher pay ──────────────────────────────────────────────────────────────
 
-async function lectureSessions(instituteId: string, userIds: string[], month: string) {
-  if (!userIds.length) return []
+/** Lectures of these teachers: the ones the owner/admin gave them, and the sheets they took themselves. */
+async function lectureSessions(instituteId: string, profiles: { id: string; userId: string | null }[], month: string) {
+  if (!profiles.length) return []
+  const userIds = profiles.map((profile) => profile.userId).filter((id): id is string => Boolean(id))
   return prisma.attendanceSession.findMany({
-    where: { instituteId, takenByUserId: { in: userIds }, date: monthRange(month) },
-    select: { takenByUserId: true, durationMinutes: true, date: true },
+    where: { instituteId, date: monthRange(month), OR: [{ taughtByProfileId: { in: profiles.map((profile) => profile.id) } }, { takenByUserId: { in: userIds } }] },
+    select: { takenByUserId: true, taughtByProfileId: true, durationMinutes: true, date: true, subject: true, standard: true },
   })
 }
 
@@ -732,7 +736,7 @@ const WORK_LOG_SELECT = {
 /** Month work (attendance + manual log) for each teacher profile, keyed by profile id. */
 async function workByTeacher(instituteId: string, profiles: { id: string; userId: string | null }[], month: string) {
   const [sessions, logs] = await Promise.all([
-    lectureSessions(instituteId, profiles.map((profile) => profile.userId).filter((id): id is string => Boolean(id)), month),
+    lectureSessions(instituteId, profiles, month),
     profiles.length
       ? prisma.teacherWorkLog.findMany({
         where: { instituteId, teacherProfileId: { in: profiles.map((profile) => profile.id) }, date: monthRange(month) },
@@ -743,7 +747,7 @@ async function workByTeacher(instituteId: string, profiles: { id: string; userId
   const result = new Map<string, MonthWork>()
   for (const profile of profiles) {
     result.set(profile.id, monthWork(
-      profile.userId ? sessions.filter((session) => session.takenByUserId === profile.userId) : [],
+      sessions.filter((session) => session.taughtByProfileId ? session.taughtByProfileId === profile.id : session.takenByUserId === profile.userId),
       logs.filter((log) => log.teacherProfileId === profile.id),
     ))
   }
@@ -836,25 +840,34 @@ async function voidTeacherPayment(context: Context, paymentId: string) {
 }
 
 /** A teacher's own pay (teacher portal). Never shows anyone else's. */
-async function myPay(request: PlatformRequest, instituteId: string) {
+async function myPay(request: PlatformRequest, instituteId: string, params: URLSearchParams) {
   const user = await requireUser(request.headers)
   const membership = await requireMembership(user.id, instituteId, [MembershipRole.CONDUCTOR, MembershipRole.OWNER, MembershipRole.ADMIN])
   await requireTeacherPermission(user, membership, "pay")
   const profile = await prisma.teacherProfile.findFirst({ where: { instituteId, userId: user.id } })
-  const month = indiaToday().slice(0, 7)
-  if (!profile) return { month, profile: null, thisMonth: null, payments: [] }
-  const [{ work }, payments] = await Promise.all([
+  const current = indiaToday().slice(0, 7)
+  const month = params.get("month") ? parseMonth(params.get("month")) : current
+  if (month > current) fail(400, "This month has not started yet.")
+  if (!profile) return { month, profile: null, summary: null, days: [], payments: [] }
+  const [{ work }, paidThatMonth, payments] = await Promise.all([
     workByTeacher(instituteId, [profile], month),
+    prisma.teacherPayment.findMany({ where: { instituteId, teacherProfileId: profile.id, month }, select: { amount: true, voidedAt: true } }),
     prisma.teacherPayment.findMany({ where: { instituteId, teacherProfileId: profile.id }, select: TEACHER_PAYMENT_SELECT, orderBy: { paidOn: "desc" }, take: 36 }),
   ])
   const valid = payments.filter((payment) => !payment.voidedAt)
+  const monthly = work.get(profile.id)!
   return {
     month,
     profile: { name: profile.name, payType: profile.payType, payRate: profile.payRate },
-    thisMonth: {
-      ...teacherPaySuggestion(profile.payType, profile.payRate, work.get(profile.id)!),
-      paid: valid.filter((payment) => payment.month === month).reduce((sum, payment) => sum + payment.amount, 0),
+    summary: {
+      ...teacherPaySuggestion(profile.payType, profile.payRate, monthly),
+      paid: paidThatMonth.filter((payment) => !payment.voidedAt).reduce((sum, payment) => sum + payment.amount, 0),
     },
+    // The office's own note on a day stays with the office.
+    days: monthly.days.map(({ date, source, lectures, hours, subject, standard, classes }) => ({
+      date, source, lectures, hours,
+      classes: classes ?? [[subject, standard && `Class ${standard}`].filter(Boolean).join(" · ")].filter(Boolean),
+    })),
     payments: valid.map((payment) => {
       const paidOn = dayString(payment.paidOn)
       return { ...payment, paidOn, slip: paySlipData(membership.institute.name, profile, { ...payment, paidOn }) }
@@ -933,7 +946,7 @@ export async function dispatchFeesRequest(
   const mine = /^\/institutes\/([a-f\d]{24})\/teacher-pay\/mine$/.exec(path)
   if (mine) {
     if (method !== "GET") fail(405, "Method not allowed.")
-    return ok(await myPay(request, mine[1]))
+    return ok(await myPay(request, mine[1], new URL(request.url, "http://localhost").searchParams))
   }
   const route = FEES_ROUTE.exec(path)
   if (!route) return null

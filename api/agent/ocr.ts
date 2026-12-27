@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node"
 import { getEnv } from "../../server/core.js"
+import { refuseTool } from "../../server/toolAccess.js"
 
 export const config = { api: { bodyParser: false } }
 export const maxDuration = 60
@@ -22,12 +23,11 @@ async function readPdf(req: VercelRequest): Promise<Buffer> {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader("Access-Control-Allow-Origin", "*")
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS")
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
-  if (req.method === "OPTIONS") return res.status(204).end()
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" })
+
+  const refused = await refuseTool(req.headers, "extract")
+  if (refused) return res.status(refused.status).json(refused.json)
 
   const key = getEnv("MISTRAL_API_KEY")
   if (!key) return res.status(401).json({ error: "Missing MISTRAL_API_KEY" })

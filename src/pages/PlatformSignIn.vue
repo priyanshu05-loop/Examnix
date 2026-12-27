@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import AppNav from "@/components/AppNav.vue"
+import AccessCodeForm, { type JoinedMembership } from "@/components/institute/AccessCodeForm.vue"
 import BrandHeader from "@/components/workspace/BrandHeader.vue"
 import { appBrand, belongsHere } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
@@ -19,6 +20,8 @@ const challengeId = ref("")
 const busy = ref(false)
 const error = ref("")
 const sent = ref(false)
+const needsCode = ref(false)
+const memberships = ref<JoinedMembership[]>([])
 // Once Examnix adds institutes itself, the server says signing up is closed.
 const signupOpen = ref(false)
 onMounted(async () => {
@@ -62,6 +65,10 @@ async function requestCode() {
   }
 }
 
+async function openPortal(list: JoinedMembership[]) {
+  await router.replace(staffHome(list.filter((item) => belongsHere(item.institute.id))))
+}
+
 async function verifyCode() {
   busy.value = true
   error.value = ""
@@ -71,10 +78,20 @@ async function verifyCode() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ challengeId: challengeId.value, code: code.value, name: name.value }),
     })
-    const result = await readApiResponse<{ error?: string; admin?: boolean; memberships?: { role: string; institute: { id: string } }[] }>(response)
+    const result = await readApiResponse<{ error?: string; admin?: boolean; needsCode?: boolean; memberships?: JoinedMembership[] }>(response)
     if (!response.ok) throw new Error(result.error || "Could not verify the code.")
-    // Came from Priza or Boarddeck? Go back there. Only those same-site paths, never an outside URL.
+    memberships.value = result.memberships ?? []
+    if (result.needsCode) {
+      void refreshSession()
+      needsCode.value = true
+      return
+    }
+    // Came from Priza, Boarddeck or PDF to CBT? Go back there. Only those same-site paths, never an outside URL.
     const next = safeNextPath(route.query.next)
+    if (/^\/(?:extract|review)/.test(next)) {
+      void refreshSession()
+      return void await router.replace(next)
+    }
     if (next) {
       window.location.assign(next)
       return
@@ -82,7 +99,7 @@ async function verifyCode() {
     void refreshSession()
     // Each role lands on its own page: owners/admins → Institute, teachers → Teacher Portal.
     if (result.admin && !result.memberships?.length) return void await router.replace("/admin")
-    await router.replace(staffHome(result.memberships?.filter((item) => belongsHere(item.institute.id))))
+    await openPortal(memberships.value)
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
@@ -99,10 +116,15 @@ async function verifyCode() {
       <section class="relative overflow-hidden rounded-2xl bg-white/95 p-6 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] sm:p-8">
         <span v-if="!appBrand" class="paper-sticker absolute right-6 top-5 text-2xl" aria-hidden="true">✉️</span>
         <p v-if="!appBrand" class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">Examnix · Institute workspace</p>
-        <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ invitationToken ? "Accept your invitation" : mode === "signup" ? "Create your institute" : appBrand ? "Teacher and staff sign in" : "Institute team sign in" }}</h1>
-        <p class="mt-2 max-w-md text-sm leading-relaxed text-ink/60">{{ appBrand ? "" : "Sign in to manage institute assessments, student access and results. " }}We’ll email you a one-time verification code.</p>
+        <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight">{{ needsCode ? "Enter your access code" : invitationToken ? "Accept your invitation" : mode === "signup" ? "Create your institute" : appBrand ? "Teacher and staff sign in" : "Institute team sign in" }}</h1>
+        <p v-if="needsCode" class="mt-2 max-w-md text-sm leading-relaxed text-ink/70">Your email is verified. Type the access code you got from Examnix. You need it only this once.</p>
+        <p v-else class="mt-2 max-w-md text-sm leading-relaxed text-ink/60">{{ appBrand ? "" : "Sign in to manage institute assessments, student access and results. " }}We’ll email you a one-time verification code.</p>
 
-        <div v-if="!sent" class="mt-6 grid gap-4">
+        <div v-if="needsCode" class="mt-6 grid gap-4">
+          <AccessCodeForm @joined="openPortal" />
+          <button v-if="memberships.length" class="min-h-[44px] text-sm font-semibold text-pen underline underline-offset-4" @click="openPortal(memberships)">Do this later</button>
+        </div>
+        <div v-else-if="!sent" class="mt-6 grid gap-4">
           <label v-if="mode === 'signup' || invitationToken" class="grid gap-1.5 text-sm font-semibold">
             Your name
             <input v-model.trim="name" required maxlength="100" autocomplete="name" class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-pen/40" />

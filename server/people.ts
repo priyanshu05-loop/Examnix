@@ -3,7 +3,7 @@ import type { IncomingHttpHeaders } from "node:http"
 import { MembershipRole, Prisma } from "../generated/prisma/index.js"
 import { prisma } from "./db.js"
 import { assertCanAdd } from "./plans.js"
-import { hashOpaqueToken, normalizeEmail, requireMembership, requireUser } from "./platformAuth.js"
+import { hashOpaqueToken, normalizeEmail, requireMembership, requireUser, WITH_USER } from "./platformAuth.js"
 import { permissionsFromBody, requireTeacherPermission } from "./teacherPermissions.js"
 import { readTeacherPermissions } from "../src/config/teacherPermissions.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
@@ -245,7 +245,7 @@ export async function linkTeacherProfileOnJoin(instituteId: string, userId: stri
 
 export async function teacherDirectory(instituteId: string) {
   const conductors = await prisma.membership.findMany({
-    where: { instituteId, role: MembershipRole.CONDUCTOR },
+    where: { instituteId, role: MembershipRole.CONDUCTOR, ...WITH_USER },
     select: { id: true, status: true, user: { select: { id: true, name: true, email: true } } },
   })
   // Teachers who joined before profiles existed get a profile automatically.
