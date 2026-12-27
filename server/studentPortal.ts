@@ -637,6 +637,7 @@ export async function dispatchStudentPortalRequest(
         marksObtained: true,
         maximumMarks: true,
         percentage: true,
+        correctCount: true,
         exam: { select: { id: true, title: true, subject: true, standard: true, startsAt: true } },
       },
     })

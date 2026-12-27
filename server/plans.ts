@@ -65,11 +65,14 @@ function startOfMonth(now = new Date()): Date {
 }
 
 export async function instituteUsage(instituteId: string) {
-  const [students, examsThisMonth] = await Promise.all([
+  const thisMonth = { instituteId, createdAt: { gte: startOfMonth() } }
+  // Paper tests are free. They are subtracted because older exams have no mode at all.
+  const [students, exams, paperTests] = await Promise.all([
     prisma.studentProfile.count({ where: { instituteId, isActive: true } }),
-    prisma.exam.count({ where: { instituteId, createdAt: { gte: startOfMonth() } } }),
+    prisma.exam.count({ where: thisMonth }),
+    prisma.exam.count({ where: { ...thisMonth, mode: "PAPER" } }),
   ])
-  return { students, examsThisMonth }
+  return { students, examsThisMonth: exams - paperTests }
 }
 
 export async function loadInstituteBilling(instituteId: string) {

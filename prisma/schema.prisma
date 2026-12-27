@@ -393,6 +393,10 @@ model Exam {
   paperHash        String?
   paperVersion     Int           @default(1)
   status           ExamStatus    @default(DRAFT)
+  // "PAPER" = written on paper, marks typed by staff (server/paperTests.ts). Empty = online test.
+  mode             String?
+  // Paper tests only: marks the test is out of.
+  maximumMarks     Float?
   archivedAt       DateTime?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -434,6 +438,8 @@ model ExamAttempt {
   incorrectCount       Int?
   unattemptedCount     Int?
   resultDetails        Json?
+  // When the family got a phone notification about this result.
+  resultPushedAt       DateTime?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
   exam                 Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)

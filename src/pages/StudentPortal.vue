@@ -386,6 +386,15 @@ async function logout() {
   void refreshSession()
 }
 
+/** A paper test has marks only: no answer counts, duration or time of day. */
+function isPaper(result: Result): boolean {
+  return (result.status ?? "SUBMITTED") === "SUBMITTED" && result.correctCount == null
+}
+
+function resultDate(result: Result): string {
+  return isPaper(result) && result.submittedAt ? new Date(result.submittedAt).toLocaleDateString(undefined, { timeZone: "UTC" }) : dateTime(result.submittedAt || result.exam.startsAt)
+}
+
 function dateTime(value: string | null | undefined): string {
   return value ? new Date(value).toLocaleString() : "—"
 }
@@ -464,7 +473,7 @@ onMounted(loadCurrentStudent)
                 <div class="flex items-center justify-between gap-3"><h2 class="font-display text-xl font-bold">Recent results</h2><button class="text-sm font-bold text-pen" @click="go('results')">All results →</button></div>
                 <div v-if="dashboard.recentResults.length" class="mt-3 divide-y divide-ink/[0.07]">
                   <button v-for="result in dashboard.recentResults" :key="result.id" class="flex w-full items-center justify-between gap-3 py-3 text-left" @click="openFromHome(result)">
-                    <span class="min-w-0"><b class="block truncate">{{ result.exam.title }}</b><small class="text-ink/50">{{ result.exam.subject }} · {{ dateTime(result.submittedAt) }}</small></span>
+                    <span class="min-w-0"><b class="block truncate">{{ result.exam.title }}</b><small class="text-ink/50">{{ result.exam.subject }} · {{ resultDate(result) }}</small></span>
                     <span class="shrink-0 text-right"><b class="block tabular-nums">{{ result.percentage ?? 0 }}%</b><small class="text-ink/50">{{ result.marksObtained ?? 0 }} / {{ result.maximumMarks ?? 0 }}</small></span>
                   </button>
                   <div class="mt-4 flex h-24 items-end gap-2" role="img" aria-label="Recent test score percentages">
@@ -519,15 +528,17 @@ onMounted(loadCurrentStudent)
           <p class="mt-1 text-sm text-ink/55">Only your submitted results are shown. Answer keys are not exposed in the student portal.</p>
           <div v-if="selectedResult" class="mt-4 rounded-xl border border-pen/15 bg-paper/60 p-4">
             <div class="flex flex-wrap items-start justify-between gap-3">
-              <div><p class="font-mono text-[10px] uppercase tracking-wider text-pen">Result details</p><h3 class="font-display text-xl font-bold">{{ selectedResult.exam.title }}</h3><p class="text-sm text-ink/50">{{ selectedResult.exam.subject }} · {{ dateTime(selectedResult.submittedAt) }}</p></div>
+              <div><p class="font-mono text-[10px] uppercase tracking-wider text-pen">Result details</p><h3 class="font-display text-xl font-bold">{{ selectedResult.exam.title }}</h3><p class="text-sm text-ink/50">{{ selectedResult.exam.subject }} · {{ resultDate(selectedResult) }}</p></div>
               <button class="text-sm font-bold text-ink/50 underline" @click="selectedResult = null">Close</button>
             </div>
             <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div class="rounded-lg bg-white p-3"><small class="text-ink/50">Score</small><b class="mt-1 block">{{ selectedResult.marksObtained ?? 0 }} / {{ selectedResult.maximumMarks ?? 0 }}</b></div>
               <div class="rounded-lg bg-white p-3"><small class="text-ink/50">Percentage</small><b class="mt-1 block">{{ selectedResult.percentage ?? 0 }}%</b></div>
-              <div class="rounded-lg bg-white p-3"><small class="text-ink/50">Duration</small><b class="mt-1 block">{{ selectedResult.exam.durationMinutes }} min</b></div>
-              <div class="rounded-lg bg-white p-3"><small class="text-ink/50">Attempt</small><b class="mt-1 block">#{{ selectedResult.attemptNumber }}</b></div>
+              <div v-if="!isPaper(selectedResult)" class="rounded-lg bg-white p-3"><small class="text-ink/50">Duration</small><b class="mt-1 block">{{ selectedResult.exam.durationMinutes }} min</b></div>
+              <div v-if="!isPaper(selectedResult)" class="rounded-lg bg-white p-3"><small class="text-ink/50">Attempt</small><b class="mt-1 block">#{{ selectedResult.attemptNumber }}</b></div>
             </div>
+            <p v-if="isPaper(selectedResult)" class="mt-3 text-sm text-ink/60">This test was written on paper, so only the marks are shown.</p>
+            <template v-else>
             <p class="mt-3 text-sm text-ink/60">{{ selectedResult.correctCount ?? 0 }} correct · {{ selectedResult.incorrectCount ?? 0 }} incorrect · {{ selectedResult.unattemptedCount ?? 0 }} unattempted · {{ selectedResult.accuracy ?? 0 }}% accuracy</p>
             <section v-if="selectedResult.subjectPerformance.length" class="mt-5">
               <h4 class="font-display font-bold">Subject-wise performance</h4>
@@ -558,10 +569,11 @@ onMounted(loadCurrentStudent)
               </div>
             </div>
             <p v-if="!resultItems(selectedResult.resultDetails).length" class="mt-2 text-sm text-ink/50">Question-level review is not available for this result.</p>
+            </template>
           </div>
           <div v-else-if="results.length" class="mt-3 divide-y divide-ink/[0.07]">
             <button v-for="result in results" :key="result.id" class="flex w-full flex-wrap items-center justify-between gap-2 py-4 text-left" @click="openResult(result)">
-              <span class="min-w-0"><b class="block break-words">{{ result.exam.title }}</b><small class="text-ink/50">{{ result.exam.subject }} · {{ dateTime(result.submittedAt) }} · Attempt {{ result.attemptNumber }}</small></span>
+              <span class="min-w-0"><b class="block break-words">{{ result.exam.title }}</b><small class="text-ink/50">{{ result.exam.subject }} · {{ resultDate(result) }} · {{ isPaper(result) ? "Paper test" : `Attempt ${result.attemptNumber}` }}</small></span>
               <span class="shrink-0 text-right"><b class="block">{{ result.percentage ?? 0 }}%</b><small class="text-ink/50">{{ result.marksObtained ?? 0 }} / {{ result.maximumMarks ?? 0 }} marks</small></span>
             </button>
           </div>
@@ -580,7 +592,7 @@ onMounted(loadCurrentStudent)
           </div>
           <div v-if="history.length" class="mt-4 divide-y divide-ink/[0.07]">
             <article v-for="attempt in history" :key="attempt.id" class="flex flex-wrap items-center justify-between gap-2 py-3">
-              <span class="min-w-0"><b class="block">{{ attempt.exam.title }}</b><small class="text-ink/50">{{ attempt.exam.subject }} · {{ dateTime(attempt.submittedAt || attempt.exam.startsAt) }} · {{ attempt.status }}</small></span>
+              <span class="min-w-0"><b class="block">{{ attempt.exam.title }}</b><small class="text-ink/50">{{ attempt.exam.subject }} · {{ resultDate(attempt) }} · {{ isPaper(attempt) ? "Paper test" : attempt.status }}</small></span>
               <span class="font-bold">{{ attempt.percentage == null ? "Result pending" : `${attempt.percentage}%` }}</span>
             </article>
           </div>

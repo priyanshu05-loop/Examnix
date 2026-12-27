@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRouter } from "vue-router"
-import { BookOpenCheck, CalendarCheck, CalendarDays, FilePlus2, FileText, GraduationCap, House, Library, ListChecks, Megaphone, UserRound, Users, Wallet } from "lucide-vue-next"
+import { BookOpenCheck, CalendarCheck, CalendarDays, ClipboardPen, FilePlus2, FileText, GraduationCap, House, Library, ListChecks, Megaphone, UserRound, Users, Wallet } from "lucide-vue-next"
 import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue"
 import StatCard from "@/components/workspace/StatCard.vue"
 import ActionTile from "@/components/workspace/ActionTile.vue"
@@ -100,6 +100,7 @@ function mayLeave(): boolean {
 }
 const { tab, detail, go, clear } = useWorkspaceTab(pages, mayLeave)
 const studentId = detail("student")
+const action = detail("action")
 const noteView = computed(() => detail("view").value === "upload" && permissions.value.notes ? "upload" : "manage")
 const lectureQuery = { standard: detail("standard"), batch: detail("batch"), subject: detail("subject"), date: detail("date") }
 const startWith = computed(() => lectureQuery.standard.value && lectureQuery.subject.value && lectureQuery.date.value
@@ -516,6 +517,7 @@ onBeforeUnmount(() => window.removeEventListener("message", handleCompressorMess
               <ActionTile v-if="permissions.attendance" label="Take attendance" hint="Mark today's lecture" :icon="CalendarCheck" @open="go('attendance')" />
               <ActionTile v-if="permissions.notes" label="Upload notes" hint="Share a PDF with a class" :icon="FileText" @open="go('notes', { view: 'upload' })" />
               <ActionTile v-if="permissions.tests" label="Create test" hint="From a question paper" :icon="FilePlus2" to="/extract" />
+              <ActionTile v-if="permissions.tests" label="Add test marks" hint="For a test on paper" :icon="ClipboardPen" @open="go('tests', { action: 'add' })" />
               <ActionTile v-if="permissions.bank" label="Question bank" hint="Pick questions, make a test" :icon="Library" @open="go('bank')" />
               <ActionTile v-if="permissions.bank" label="Paper maker" hint="PYQs and DPPs in Boarddeck" :icon="BookOpenCheck" href="/boarddeck" />
               <ActionTile label="Test results" hint="Marks from your tests" :icon="ListChecks" @open="go('tests')" />
@@ -530,7 +532,7 @@ onBeforeUnmount(() => window.removeEventListener("message", handleCompressorMess
         <TimetablePanel v-else-if="tab === 'timetable'" :institute-id="activeMembership.institute.id" @attendance="takeAttendance" />
         <NoticesPanel v-else-if="tab === 'notices'" :institute-id="activeMembership.institute.id" />
         <StudentResultsPanel v-else-if="tab === 'students'" :institute-id="activeMembership.institute.id" teacher :attendance-allowed="permissions.attendance" :student-id="studentId" @open="(id) => go('students', id ? { student: id } : {})" />
-        <ExamsPanel v-else-if="tab === 'tests'" :institute-id="activeMembership.institute.id" :can-publish="permissions.tests" />
+        <ExamsPanel v-else-if="tab === 'tests'" :institute-id="activeMembership.institute.id" :can-publish="permissions.tests" :start-add="action === 'add'" @started="clear('action')" />
         <QuestionBankPanel v-else-if="tab === 'bank'" :institute-id="activeMembership.institute.id" :can-delete="false" />
         <MyPayCard v-else-if="tab === 'pay'" class="mt-6" :institute-id="activeMembership.institute.id" />
         <template v-else-if="tab === 'notes'">

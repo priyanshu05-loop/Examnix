@@ -181,13 +181,15 @@ function addSummarySheets(workbook: ExcelJS.Workbook, rows: AttemptRow[]) {
   ]
   for (const [subject, group] of subjects) {
     const submitted = group.filter((row) => row.status === AttemptStatus.SUBMITTED)
+    // Paper tests have no accuracy.
+    const accuracies = submitted.flatMap((row) => row.accuracy ?? [])
     analytics.addRow({
       subject,
       exams: new Set(group.map((row) => row.exam.id)).size,
       attempts: group.length,
       submitted: submitted.length,
       average: submitted.length ? submitted.reduce((sum, row) => sum + (row.percentage || 0), 0) / submitted.length : 0,
-      accuracy: submitted.length ? submitted.reduce((sum, row) => sum + (row.accuracy || 0), 0) / submitted.length : 0,
+      accuracy: accuracies.length ? accuracies.reduce((sum, item) => sum + item, 0) / accuracies.length : "",
     })
   }
   analytics.getColumn("average").numFmt = '0.00"%"'

@@ -56,6 +56,8 @@ const publishBatch = ref("")
 const publishMaxAttempts = ref(1)
 const publishStartsAt = ref("")
 const publishEndsAt = ref("")
+const publishNotify = ref(true)
+const publishNote = ref("")
 const centralPublishingAvailable = computed(() => publishMemberships.value.some((membership) =>
   ["OWNER", "ADMIN", "CONDUCTOR"].includes(membership.role),
 ))
@@ -140,6 +142,7 @@ function toggleDiagram(idx: number) {
 function createStudentLink() {
   shareError.value = ""
   shareUrl.value = ""
+  publishNote.value = ""
   shareCopyState.value = ""
   centralPublishing.value = false
   const duration = paper.value?.meta.durationMinutes || 180
@@ -271,12 +274,16 @@ async function publishCentralExam() {
         startsAt: startsAt.toISOString(),
         endsAt: endsAt.toISOString(),
         paper: snapshot,
+        notify: publishNotify.value,
       }),
     })
-    const result = await response.json() as { url?: string; error?: string }
+    const result = await response.json() as { url?: string; error?: string; devices?: number | null }
     if (!response.ok) throw new Error(result.error || `Could not publish the exam (${response.status}).`)
     if (!result.url) throw new Error("The publishing service did not return a student link.")
     shareUrl.value = new URL(result.url, window.location.origin).href
+    publishNote.value = result.devices == null ? ""
+      : result.devices ? `Alert sent to ${result.devices} phone${result.devices === 1 ? "" : "s"} or computers.`
+        : "No alert was sent, because no student or parent of this class has notifications on. Please share the link yourself."
   } catch (error) {
     shareError.value = error instanceof Error ? error.message : String(error)
   } finally {
@@ -970,6 +977,10 @@ function esc(s: string) {
                     <input v-model="publishEndsAt" type="datetime-local" required class="min-h-[44px] rounded-lg border border-ink/15 bg-paper px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-ink" />
                   </label>
                 </div>
+                <label class="flex min-h-[44px] cursor-pointer items-start gap-3 text-sm">
+                  <input v-model="publishNotify" type="checkbox" class="mt-1 accent-pen" />
+                  <span><strong>Tell students and parents</strong><span class="mt-0.5 block text-xs text-ink/60">Sends an alert to everyone in this class who has notifications on.</span></span>
+                </label>
                 <div v-if="platformUser" class="rounded-lg bg-paper px-3 py-2.5 text-xs text-ink/60">
                   Verified conductor: <strong>{{ platformUser.name }}</strong> · {{ platformUser.email }}
                 </div>
@@ -981,6 +992,7 @@ function esc(s: string) {
               </template>
               </div>
               <div v-if="shareUrl" class="space-y-2">
+                <p v-if="publishNote" class="rounded-lg bg-paper px-3 py-2.5 text-sm text-ink/70" role="status">{{ publishNote }}</p>
                 <label for="student-share-url" class="text-xs font-bold uppercase tracking-wider text-ink/50">{{ t('review.share.linkLabel') }}</label>
                 <input id="student-share-url" :value="shareUrl" readonly class="w-full rounded-lg border border-ink/15 bg-paper px-3 py-2.5 font-mono text-xs text-ink focus:outline-none focus:ring-2 focus:ring-pen/40" @focus="($event.target as HTMLInputElement).select()" />
                 <p v-if="shareUrl.length > 8000" class="text-xs leading-relaxed text-redmargin">{{ t('review.share.longLink') }}</p>

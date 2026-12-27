@@ -17,7 +17,7 @@ const props = withDefaults(defineProps<{
 }>(), { attendanceAllowed: true })
 const emit = defineEmits<{ back: [] }>()
 
-type Attempt = { id: string; status: string; submittedAt: string | null; marksObtained: number | null; maximumMarks: number | null; percentage: number | null; exam: { id: string; title: string; subject: string } }
+type Attempt = { id: string; status: string; submittedAt: string | null; marksObtained: number | null; maximumMarks: number | null; percentage: number | null; correctCount: number | null; exam: { id: string; title: string; subject: string } }
 type History = {
   name: string; standard: string; batch: string | null; rollNumber: string | null
   totalExamsAttempted: number; averagePercentage: number; averageMarks: number; highestMarks: number; latestMarks: number | null
@@ -173,7 +173,7 @@ async function exportHistory() {
             <h4 class="text-sm font-bold">All tests</h4>
             <ul class="mt-1 divide-y divide-ink/[0.07]">
               <li v-for="attempt in trend" :key="attempt.id" class="flex items-center justify-between gap-3 py-3 text-sm">
-                <span class="min-w-0"><b class="block break-words">{{ attempt.exam.title }}</b><small class="text-ink/65">{{ attempt.exam.subject }} · {{ dateTime(attempt.submittedAt) }}</small></span>
+                <span class="min-w-0"><b class="block break-words">{{ attempt.exam.title }}</b><small class="text-ink/65">{{ attempt.exam.subject }} · {{ attempt.status === "SUBMITTED" && attempt.correctCount == null ? shortDate(attempt.submittedAt) : dateTime(attempt.submittedAt) }}</small></span>
                 <span class="shrink-0 text-right"><b class="block tabular-nums">{{ attempt.percentage == null ? attempt.status : `${attempt.percentage}%` }}</b><small class="text-ink/65">{{ attempt.marksObtained ?? "—" }} / {{ attempt.maximumMarks ?? "—" }}</small><small v-if="attempt.change != null" class="block font-bold" :class="attempt.change >= 0 ? 'text-correct' : 'text-redmargin'">{{ attempt.change >= 0 ? "+" : "" }}{{ attempt.change }} from last</small></span>
               </li>
             </ul>
