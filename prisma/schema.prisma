@@ -162,6 +162,9 @@ model Invitation {
   email       String
   role        MembershipRole
   tokenHash   String         @unique
+  // New owners type an access code from Examnix instead of opening a link (server/invitations.ts).
+  codeHash     String?
+  codeAttempts Int?
   expiresAt   DateTime
   acceptedAt  DateTime?
   createdById String         @db.ObjectId
@@ -303,6 +306,9 @@ model AttendanceSession {
   durationMinutes Int?
   takenByUserId   String    @db.ObjectId
   takenByName     String
+  // TeacherProfile that gets the hours, chosen by the owner/admin. Empty = whoever took the sheet taught it.
+  taughtByProfileId String? @db.ObjectId
+  taughtByName      String?
   presentCount    Int       @default(0)
   absentCount     Int       @default(0)
   lateCount       Int       @default(0)

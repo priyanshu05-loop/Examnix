@@ -11,7 +11,7 @@ import { dispatchTeacherMaterialBinaryUpload, dispatchTeacherMaterialsRequest } 
 import { isEmailConfigured, sendTransactionalEmail } from "./email.js"
 import { dispatchBillingRequest } from "./billing.js"
 import { newInstituteTrialFields } from "./plans.js"
-import { dispatchPeopleRequest, linkTeacherProfileOnJoin } from "./people.js"
+import { dispatchPeopleRequest } from "./people.js"
 import { dispatchAttendanceRequest } from "./attendance.js"
 import { dispatchFeesRequest } from "./fees.js"
 import { dispatchTimetableRequest } from "./timetable.js"
@@ -24,7 +24,8 @@ import { BRAND_SELECT, dispatchInstituteProfileRequest, publicBrand } from "./in
 import { dispatchInstituteAppRequest } from "./instituteApp.js"
 import { dispatchAdminRequest, isAdminEmail, signupOpen } from "./admin.js"
 import { dispatchAppInvitesRequest } from "./appInvites.js"
-import { invitationOrigin, invitationUrl, saveInvitation } from "./invitations.js"
+import { acceptInvitation, invitationOrigin, invitationUrl, saveInvitation, useOwnerCode, waitingOwnerCodes } from "./invitations.js"
+import { staffTools } from "./toolAccess.js"
 import { noStudentWhenStopped, staffMemberships, stoppedMessage } from "./platformAuth.js"
 import {
   consumeChallenge,
@@ -40,7 +41,10 @@ import {
   revokeSession,
   sendVerificationCode,
   sessionCookie,
+  testGuestHeaders,
   unconsumedChallengeFilter,
+  validateRequestOrigin,
+  WITH_USER,
 } from "./platformAuth.js"
 
 export type PlatformRequest = {
@@ -72,18 +76,6 @@ function text(value: unknown, label: string, maxLength: number): string {
   const result = value.trim()
   if (!result || result.length > maxLength) fail(400, `${label} must be between 1 and ${maxLength} characters.`)
   return result
-}
-
-export function validateRequestOrigin(headers: IncomingHttpHeaders): void {
-  const origin = headers.origin
-  if (!origin) return
-  const host = String(headers["x-forwarded-host"] || headers.host || "").split(",")[0].trim()
-  try {
-    if (new URL(origin).host !== host) fail(403, "Cross-origin requests are not allowed.")
-  } catch (error) {
-    if (error instanceof Error && "status" in error) throw error
-    fail(403, "Invalid request origin.")
-  }
 }
 
 function slugBase(name: string): string {
@@ -162,6 +154,7 @@ async function verifyCode(body: Record<string, unknown>) {
   const code = text(body.code, "Verification code", 6)
   const challenge = await consumeChallenge(challengeId, code)
   let user = await prisma.user.findUnique({ where: { email: challenge.email } })
+  const waiting = await waitingOwnerCodes(challenge.email)
 
   if (challenge.purpose === "SIGN_UP") {
     if (!signupOpen()) fail(403, SIGNUP_CLOSED)
@@ -191,19 +184,12 @@ async function verifyCode(body: Record<string, unknown>) {
       const name = text(body.name, "Name", 100)
       user = await prisma.user.create({ data: { email: challenge.email, name, emailVerifiedAt: new Date() } })
     }
-    await prisma.$transaction(async (tx) => {
-      await tx.membership.upsert({
-        where: { instituteId_userId: { instituteId: invitation.instituteId, userId: user!.id } },
-        create: { instituteId: invitation.instituteId, userId: user!.id, role: invitation.role },
-        update: { role: invitation.role, status: "ACTIVE" },
-      })
-      // Links sent again earlier must not let someone back in after they are removed.
-      await tx.invitation.updateMany({ where: { instituteId: invitation.instituteId, email: invitation.email, id: { not: invitation.id }, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } })
-      await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } })
-    })
-    await linkTeacherProfileOnJoin(invitation.instituteId, user.id, challenge.email, invitation.role)
+    await acceptInvitation(invitation, user.id)
   } else if (!user && isAdminEmail(challenge.email)) {
     user = await prisma.user.create({ data: { email: challenge.email, name: "Examnix admin", emailVerifiedAt: new Date() } })
+  } else if (!user && waiting.length) {
+    // A new owner: the access code Examnix gave them comes next.
+    user = await prisma.user.create({ data: { email: challenge.email, name: waiting[0].institute.ownerName || "Owner", emailVerifiedAt: new Date() } })
   } else if (!user) {
     fail(401, "No account exists for this email. Create an institute account first or use an invitation.")
   }
@@ -215,6 +201,7 @@ async function verifyCode(body: Record<string, unknown>) {
     user: { id: user.id, email: user.email, name: user.name },
     memberships,
     admin: isAdminEmail(user.email),
+    needsCode: challenge.purpose === "SIGN_IN" && waiting.length > 0,
     cookie: sessionCookie(session.token, session.maxAge),
   }
 }
@@ -263,7 +250,8 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       if (!request.rawBody) fail(400, "The PDF upload body is missing.")
       return await dispatchTeacherMaterialBinaryUpload(request, request.rawBody)
     }
-    const body = method === "GET" ? {} : objectBody(request.body)
+    // Vercel gives undefined for a request without a body (sign out, for example); the dev server gives {}.
+    const body = method === "GET" ? {} : objectBody(request.body === undefined || request.body === null || request.body === "" ? {} : request.body)
 
     if (path === "/auth/request-code" && method === "POST") {
       return { status: 202, headers: { "Cache-Control": "no-store" }, json: await requestCode(body) }
@@ -273,8 +261,13 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       return {
         status: 200,
         headers: { "Cache-Control": "no-store", "Set-Cookie": verified.cookie },
-        json: { user: verified.user, memberships: verified.memberships, admin: verified.admin },
+        json: { user: verified.user, memberships: verified.memberships, admin: verified.admin, needsCode: verified.needsCode },
       }
+    }
+    if (path === "/auth/access-code" && method === "POST") {
+      const user = await requireUser(request.headers)
+      await useOwnerCode(user, body.code)
+      return { status: 200, headers: { "Cache-Control": "no-store" }, json: { memberships: (await staffMemberships(user.id)).memberships } }
     }
     if (path === "/auth/logout" && method === "POST") {
       await revokeSession(request.headers)
@@ -289,7 +282,7 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       if (!user) fail(401, "Sign in is required.")
       const { memberships, stoppedRole } = await staffMemberships(user.id)
       if (!memberships.length && stoppedRole && !isAdminEmail(user.email)) fail(403, stoppedMessage(stoppedRole))
-      return { status: 200, headers: { "Cache-Control": "no-store" }, json: { user, memberships } }
+      return { status: 200, headers: { "Cache-Control": "no-store" }, json: { user, memberships, needsCode: !memberships.length && (await waitingOwnerCodes(user.email)).length > 0 } }
     }
     if (path === "/session" && method === "GET") {
       // Who is signed in on this browser (staff and/or access-code student). Always 200 so pages can probe it quietly.
@@ -299,7 +292,7 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
         status: 200,
         headers: { "Cache-Control": "no-store" },
         json: {
-          staff: user ? { user, memberships, admin: isAdminEmail(user.email) } : null,
+          staff: user ? { user, memberships, admin: isAdminEmail(user.email), tools: await staffTools(user) } : null,
           student: student ? { id: student.id, name: student.name, institute: student.institute } : null,
         },
       }
@@ -331,7 +324,7 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       const user = await requireUser(request.headers)
       await requireMembership(user.id, membersMatch[1], [MembershipRole.OWNER, MembershipRole.ADMIN])
       const members = await prisma.membership.findMany({
-        where: { instituteId: membersMatch[1] },
+        where: { instituteId: membersMatch[1], ...WITH_USER },
         select: {
           id: true, role: true, status: true, createdAt: true,
           user: { select: { id: true, email: true, name: true, emailVerifiedAt: true } },
@@ -442,7 +435,7 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
     const result = await dispatchExamRequest(request, path, body)
     return {
       status: method === "POST" && path.match(/^\/institutes\/[a-f\d]{24}\/(?:exams|students)$/) ? 201 : 200,
-      headers: { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "no-store", ...(method === "GET" && /^\/public\/exams\/[^/]+$/.test(path) ? testGuestHeaders() : {}) },
       json: result,
     }
   } catch (error) {

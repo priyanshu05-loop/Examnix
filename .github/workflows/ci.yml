@@ -26,6 +26,10 @@ jobs:
       - name: Install deps
         run: pnpm install --frozen-lockfile
 
+      # generated/ is not in git, and the server types come from it.
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
       - name: Typecheck
         run: pnpm exec vue-tsc -b --noEmit
 
