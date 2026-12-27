@@ -13,6 +13,7 @@ export const MAX_LOGO_BYTES = 200 * 1024
 const MANAGERS = [MembershipRole.OWNER, MembershipRole.ADMIN]
 const MEMBERS = [...MANAGERS, MembershipRole.CONDUCTOR, MembershipRole.VIEWER]
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
+const UPI_ID = /^[a-z\d][a-z\d._-]{1,100}@[a-z][a-z\d]{1,60}$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function fail(status: number, message: string): never {
@@ -68,10 +69,10 @@ export function iconBytes(dataUrl: unknown): Buffer {
 }
 
 export const PROFILE_SELECT = {
-  ...BRAND_SELECT, address: true, contactPhone: true, contactEmail: true, gstin: true,
+  ...BRAND_SELECT, address: true, contactPhone: true, contactEmail: true, gstin: true, upiId: true, showFeesToStudents: true,
 } as const
 
-type ProfileRow = BrandRow & { address: string | null; contactPhone: string | null; contactEmail: string | null; gstin: string | null }
+type ProfileRow = BrandRow & { address: string | null; contactPhone: string | null; contactEmail: string | null; gstin: string | null; upiId: string | null; showFeesToStudents: boolean | null }
 
 export function publicProfile(row: ProfileRow) {
   return {
@@ -80,14 +81,17 @@ export function publicProfile(row: ProfileRow) {
     phone: row.contactPhone ?? null,
     email: row.contactEmail ?? null,
     gstin: row.gstin ?? null,
+    upiId: row.upiId ?? null,
+    showFeesToStudents: row.showFeesToStudents !== false,
     logoUrl: logoUrl(row.id, row.logoUpdatedAt),
     app: publicBrand(row),
   }
 }
 
 /** Validates a PATCH body; only the keys present are changed. Empty string clears a field. */
-export function profileChanges(body: JsonRecord): Record<string, string | null> {
-  const data: Record<string, string | null> = {}
+type ProfileChanges = { name?: string; address?: string | null; contactPhone?: string | null; contactEmail?: string | null; gstin?: string | null; upiId?: string | null; showFeesToStudents?: boolean }
+export function profileChanges(body: JsonRecord): ProfileChanges {
+  const data: ProfileChanges = {}
   const str = (key: string) => (typeof body[key] === "string" ? (body[key] as string).trim() : body[key] == null ? "" : String(body[key]).trim())
   if ("name" in body) {
     const name = str("name")
@@ -114,6 +118,12 @@ export function profileChanges(body: JsonRecord): Record<string, string | null> 
     if (gstin && !GSTIN.test(gstin)) fail(400, "GSTIN should be 15 characters, like 27ABCDE1234F1Z5.")
     data.gstin = gstin || null
   }
+  if ("upiId" in body) {
+    const upiId = str("upiId").replace(/\s/g, "").toLowerCase()
+    if (upiId && !UPI_ID.test(upiId)) fail(400, "UPI ID should look like name@bank, for example 98xxxxxxxx@ybl.")
+    data.upiId = upiId || null
+  }
+  if (typeof body.showFeesToStudents === "boolean") data.showFeesToStudents = body.showFeesToStudents
   if (!Object.keys(data).length) fail(400, "Nothing to update.")
   return data
 }
@@ -155,9 +165,15 @@ export async function dispatchInstituteProfileRequest(request: PlatformRequest, 
   if (kind === "profile" && method === "GET") {
     await requireMembership(user.id, instituteId, MEMBERS)
   } else {
-    await requireMembership(user.id, instituteId, MANAGERS)
+    const { role } = await requireMembership(user.id, instituteId, MANAGERS)
     if (kind === "profile" && method === "PATCH") {
-      await prisma.institute.update({ where: { id: instituteId }, data: profileChanges(body) })
+      const data = profileChanges(body)
+      if (data.upiId !== undefined && role !== MembershipRole.OWNER) {
+        // Fees are paid to this ID, so an admin may not redirect them.
+        const current = await prisma.institute.findUnique({ where: { id: instituteId }, select: { upiId: true } })
+        if ((current?.upiId ?? null) !== data.upiId) fail(403, "Only the institute owner can change the UPI ID.")
+      }
+      await prisma.institute.update({ where: { id: instituteId }, data })
     } else if (kind === "logo" && method === "PUT") {
       await prisma.institute.update({ where: { id: instituteId }, data: logoChanges(body) })
     } else if (kind === "logo" && method === "DELETE") {

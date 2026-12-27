@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import {
-  BookOpenCheck, CalendarCheck, CalendarDays, ClipboardPen, FilePlus2, GraduationCap, IndianRupee, Library, Megaphone, ReceiptText, Trophy, UserPlus, Users,
+  BookOpenCheck, CalendarCheck, CalendarDays, ClipboardPen, FilePlus2, GraduationCap, IndianRupee, Library, Megaphone, PhoneCall, ReceiptText, Trophy, UserPlus, Users,
 } from "lucide-vue-next"
 import ActionTile from "@/components/workspace/ActionTile.vue"
 import StatCard from "@/components/workspace/StatCard.vue"
@@ -14,7 +14,7 @@ const props = defineProps<{ instituteId: string }>()
 const emit = defineEmits<{ open: [page: string, extra?: Record<string, string>] }>()
 
 type Attendance = { sessions: { presentCount: number; lateCount: number; absentCount: number }[] }
-type Fees = { collected: number; pending: number; overdueCount: number; students: number }
+type Fees = { collected: number; pending: number; overdueCount: number; students: number; toCheck: number }
 const students = ref<{ active: number; left: number } | null>(null)
 const teachers = ref<{ active: number; invited: number } | null>(null)
 const attendance = ref<{ sheets: number; present: number; absent: number } | null>(null)
@@ -60,7 +60,7 @@ const attendanceNote = computed(() => {
       <StatCard label="Students" :value="students?.active ?? null" :note="students ? (students.left ? `${students.left} left` : 'Active now') : undefined" :icon="Users" tone="blue" @open="emit('open', 'students')" />
       <StatCard label="Teachers" :value="teachers?.active ?? null" :note="teachers ? (teachers.invited ? `${teachers.invited} still to join` : 'All joined') : undefined" :icon="GraduationCap" tone="green" @open="emit('open', 'teachers')" />
       <StatCard label="Present today" :value="attendance ? (attendance.sheets ? attendance.present : 0) : null" :note="attendanceNote" :alert="Boolean(attendance?.absent)" :icon="CalendarCheck" tone="yellow" @open="emit('open', 'attendance')" />
-      <StatCard label="Fees pending" :value="fees ? rupees(fees.pending) : null" :note="fees ? (fees.overdueCount ? `${fees.overdueCount} overdue` : fees.students ? `${rupees(fees.collected)} collected this month` : 'Set up a fee plan') : undefined" :alert="Boolean(fees?.overdueCount)" :icon="IndianRupee" tone="pink" @open="emit('open', 'fees')" />
+      <StatCard label="Fees pending" :value="fees ? rupees(fees.pending) : null" :note="fees ? (fees.toCheck ? `${fees.toCheck} UPI payment${fees.toCheck === 1 ? '' : 's'} to check` : fees.overdueCount ? `${fees.overdueCount} overdue` : fees.students ? `${rupees(fees.collected)} collected this month` : 'Set up a fee plan') : undefined" :alert="Boolean(fees?.overdueCount || fees?.toCheck)" :icon="IndianRupee" tone="pink" @open="emit('open', 'fees')" />
     </div>
 
     <section class="mt-6" aria-labelledby="quick-heading">
@@ -69,6 +69,7 @@ const attendanceNote = computed(() => {
         <ActionTile label="Take attendance" hint="Mark today's lecture" :icon="CalendarCheck" @open="emit('open', 'attendance')" />
         <ActionTile label="Collect fee" hint="Record and print receipt" :icon="IndianRupee" @open="emit('open', 'fees')" />
         <ActionTile label="Add student" hint="New admission" :icon="UserPlus" @open="emit('open', 'students', { action: 'add' })" />
+        <ActionTile label="Add enquiry" hint="Someone asked about admission" :icon="PhoneCall" @open="emit('open', 'enquiries', { action: 'add' })" />
         <ActionTile label="Add teacher" hint="Send an invite" :icon="GraduationCap" @open="emit('open', 'teachers', { action: 'add' })" />
         <ActionTile label="Create test" hint="From a question paper" :icon="FilePlus2" to="/extract" />
         <ActionTile label="Add test marks" hint="For a test on paper" :icon="ClipboardPen" @open="emit('open', 'exams', { action: 'add' })" />

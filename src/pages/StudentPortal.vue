@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue"
-import { useRoute } from "vue-router"
-import { BookOpenCheck, CalendarCheck, CalendarDays, Clock3, FileText, House, ListChecks, Megaphone, Sparkles, Star, UserRound } from "lucide-vue-next"
+import { useRoute, useRouter } from "vue-router"
+import { BookOpenCheck, CalendarCheck, CalendarDays, Clock3, FileText, House, IndianRupee, ListChecks, Megaphone, Sparkles, Star, UserRound } from "lucide-vue-next"
 import AppNav from "@/components/AppNav.vue"
 import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue"
 import StatCard from "@/components/workspace/StatCard.vue"
@@ -14,15 +14,20 @@ import { useWorkspaceTab } from "@/components/workspace/useWorkspaceTab"
 import type { NavGroup } from "@/components/workspace/types"
 import BrandHeader from "@/components/workspace/BrandHeader.vue"
 import { appBrand, belongsHere } from "@/lib/brand"
+import LiveTests, { type LiveExam } from "@/components/workspace/LiveTests.vue"
+import MyFees from "@/components/workspace/MyFees.vue"
 import { platformApiUrl } from "@/lib/platformApi"
 import { refreshSession, safeNextPath, SIGN_OUT_FAILED } from "@/lib/useSession"
 import { forgetPushOnSignOut } from "@/lib/push"
 
 const route = useRoute()
+const router = useRouter()
 // Came from Boarddeck (or Priza) to sign in? Send the student straight back once signed in.
 function goToNext(): boolean {
   const next = safeNextPath(route.query.next)
-  if (next) window.location.assign(next)
+  // A test is inside this app (and its institute's own address); the sibling apps are separate pages.
+  if (next.startsWith("/give-exam")) void router.replace(next)
+  else if (next) window.location.assign(next)
   return !!next
 }
 
@@ -35,7 +40,7 @@ type Student = {
   subjects: string[]
   rollNumber: string | null
   accessCodeMasked: string
-  institute: { id: string; name: string; logoUpdatedAt?: string | null }
+  institute: { id: string; name: string; logoUpdatedAt?: string | null; showFeesToStudents?: boolean | null }
 }
 type Result = {
   id: string
@@ -80,7 +85,7 @@ type Note = {
   teacher: { name: string }
   fileUrl: string
 }
-const groups: NavGroup[] = [
+const groups = computed<NavGroup[]>(() => [
   { items: [{ id: "home", label: "Home", icon: House }] },
   { label: "My classes", items: [
     { id: "timetable", label: "Timetable", icon: CalendarDays }, { id: "attendance", label: "Attendance", icon: CalendarCheck },
@@ -88,12 +93,15 @@ const groups: NavGroup[] = [
   ] },
   { label: "My tests", items: [{ id: "results", label: "My results", short: "Results", icon: ListChecks }, { id: "history", label: "Test history", icon: Clock3 }] },
   { label: "Practice", items: [{ id: "boarddeck", label: "Boarddeck", icon: BookOpenCheck, href: "/boarddeck" }, { id: "priza", label: "Priza AI tutor", icon: Sparkles, href: "/priza" }] },
-  { label: "My account", items: [{ id: "profile", label: "Profile", icon: UserRound }] },
-]
-const pages = computed(() => groups.flatMap((group) => group.items).filter((item) => !item.href).map((item) => item.id))
+  { label: "My account", items: [
+    ...(student.value?.institute.showFeesToStudents === false ? [] : [{ id: "fees", label: "My fees", icon: IndianRupee }]),
+    { id: "profile", label: "Profile", icon: UserRound },
+  ] },
+])
+const student = ref<Student | null>(null)
+const pages = computed(() => groups.value.flatMap((group) => group.items).filter((item) => !item.href).map((item) => item.id))
 const { tab, go } = useWorkspaceTab(pages)
 const accessCode = ref("")
-const student = ref<Student | null>(null)
 const signedIn = ref(false)
 const busy = ref(false)
 const loading = ref(false)
@@ -104,6 +112,7 @@ const dashboard = ref<{
   averageScore: number
   highestScore: number
   recentResults: Result[]
+  liveExams: LiveExam[]
   upcomingExams: { id: string; title: string; subject: string; startsAt: string; endsAt: string }[]
   recentNotes: Note[]
 } | null>(null)
@@ -112,6 +121,7 @@ const resultsCursor = ref<string | null>(null)
 const history = ref<Result[]>([])
 const historyCursor = ref<string | null>(null)
 const upcomingExams = ref<{ id: string; title: string; subject: string; startsAt: string; endsAt: string; standard: string | null; batch: string | null }[]>([])
+const liveExams = ref<LiveExam[]>([])
 const notes = ref<Note[]>([])
 const notesCursor = ref<string | null>(null)
 const selectedResult = ref<(Result & {
@@ -248,10 +258,12 @@ async function loadHistory(append = false) {
       attempts: Result[]
       nextCursor: string | null
       upcomingExams: typeof upcomingExams.value
+      liveExams: LiveExam[]
     }>(`/student/test-history?${params.toString()}`)
     history.value = append ? [...history.value, ...result.attempts] : result.attempts
     historyCursor.value = result.nextCursor
     upcomingExams.value = result.upcomingExams
+    liveExams.value = result.liveExams
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
@@ -376,6 +388,7 @@ async function logout() {
   history.value = []
   historyCursor.value = null
   upcomingExams.value = []
+  liveExams.value = []
   notes.value = []
   notesCursor.value = null
   selectedNote.value = null
@@ -452,6 +465,7 @@ onMounted(loadCurrentStudent)
           </div>
           <div v-if="loading && !dashboard" class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4"><div v-for="n in 4" :key="n" class="h-28 animate-pulse rounded-2xl bg-white ring-1 ring-ink/[0.05]" /></div>
           <template v-else-if="dashboard">
+            <LiveTests :exams="dashboard.liveExams" />
             <div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard label="Attendance" :value="attendance?.overall.percent != null ? `${attendance.overall.percent}%` : null" :note="attendance?.overall.lectures ? `${attendance.overall.lectures} lectures` : 'Not marked yet'" :alert="(attendance?.overall.percent ?? 100) < 75" :icon="CalendarCheck" tone="green" @open="go('attendance')" />
               <StatCard label="Average score" :value="`${dashboard.averageScore}%`" :note="`${dashboard.totalResults} results`" :icon="ListChecks" tone="blue" @open="go('results')" />
@@ -503,6 +517,7 @@ onMounted(loadCurrentStudent)
         </template>
         <TimetablePanel v-else-if="tab === 'timetable'" :institute-id="null" hide-class />
         <NoticesPanel v-else-if="tab === 'notices'" :institute-id="null" />
+        <MyFees v-else-if="tab === 'fees'" />
         <template v-else-if="tab === 'attendance'">
             <section v-if="attendance && attendance.overall.lectures" class="mt-6 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5" aria-labelledby="my-attendance">
               <div class="flex flex-wrap items-end justify-between gap-3">
@@ -582,6 +597,7 @@ onMounted(loadCurrentStudent)
         </section>
 
         <section v-else-if="tab === 'history'" class="mt-6 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07] sm:p-5">
+          <LiveTests :exams="liveExams" class="mb-6 !mt-0" />
           <h2 class="font-display text-2xl font-bold">Test history</h2>
           <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <input v-model.trim="search" placeholder="Search test name" class="min-h-10 rounded-lg border border-ink/15 bg-paper px-3 text-sm" />

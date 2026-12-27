@@ -6,6 +6,7 @@ import { BRAND_SELECT, logoChanges, profileChanges, publicBrand } from "./instit
 import { invitationOrigin, newOwnerInvitation } from "./invitations.js"
 import { optionalEmail, optionalPhone } from "./people.js"
 import { newInstituteTrialFields } from "./plans.js"
+import { enforceRateLimit } from "./studentPortal.js"
 import { currentUser, normalizeEmail, WITH_USER, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
@@ -110,10 +111,36 @@ async function ownerLink(request: PlatformRequest, admin: PlatformUser, institut
   return { send: ownerMessage(request, institute, owner, code) }
 }
 
+/** "Free demo" on the home page. Anyone can send it, so it is limited and stores only what the form asks. */
+async function askForDemo(request: PlatformRequest, body: JsonRecord) {
+  const field = (key: string, label: string) => {
+    const value = typeof body[key] === "string" ? (body[key] as string).trim().replace(/\s+/g, " ") : ""
+    if (value.length < 2 || value.length > 100) fail(400, `Enter ${label}.`)
+    return value
+  }
+  const data = { name: field("name", "your name"), institute: field("institute", "your institute's name"), city: field("city", "your city") }
+  const phone = (optionalPhone(body.phone, "Phone number") ?? "").replace(/^(\+91|91|0)(?=\d{10}$)/, "")
+  if (!/^[6-9]\d{9}$/.test(phone)) fail(400, "Enter a 10-digit mobile number.")
+  await enforceRateLimit(request.headers, "demo", 5, "You have sent this a few times already. We will call you soon.")
+  // The same person asking again updates the waiting request.
+  const waiting = await prisma.demoRequest.updateMany({ where: { phone, doneAt: null }, data })
+  // doneAt is written as null (not left out) so the filter above matches it in MongoDB.
+  if (!waiting.count) await prisma.demoRequest.create({ data: { ...data, phone, doneAt: null } })
+  return { ok: true }
+}
+
+const listDemos = async () => ({
+  demos: await prisma.demoRequest.findMany({ orderBy: { createdAt: "desc" }, take: 200, select: { id: true, name: true, institute: true, phone: true, city: true, doneAt: true, createdAt: true } }),
+})
+
 export async function dispatchAdminRequest(request: PlatformRequest, path: string, body: JsonRecord, uniqueSlug: (name: string) => Promise<string>): Promise<PlatformResponse | null> {
   if (path === "/public/signup" && request.method.toUpperCase() === "GET") return ok({ open: signupOpen() })
-  if (!path.startsWith("/admin/")) return null
   const method = request.method.toUpperCase()
+  if (path === "/public/demo") {
+    if (method !== "POST") fail(405, "Method not allowed.")
+    return ok(await askForDemo(request, body), 201)
+  }
+  if (!path.startsWith("/admin/")) return null
   const admin = await currentUser(request.headers)
   if (!admin) fail(401, "Sign in is required.")
   if (!isAdminEmail(admin.email)) fail(404, "Page not found.")
@@ -122,6 +149,13 @@ export async function dispatchAdminRequest(request: PlatformRequest, path: strin
   if (path === "/admin/institutes" && method === "POST") {
     const added = await addInstitute(request, admin, body, uniqueSlug)
     return ok({ ...added, institutes: await listInstitutes() }, 201)
+  }
+  if (path === "/admin/demos" && method === "GET") return ok(await listDemos())
+  const demo = /^\/admin\/demos\/([a-f\d]{24})$/.exec(path)
+  if (demo && method === "PATCH") {
+    const updated = await prisma.demoRequest.updateMany({ where: { id: demo[1] }, data: { doneAt: body.done === false ? null : new Date() } })
+    if (!updated.count) fail(404, "This request was not found.")
+    return ok(await listDemos())
   }
   const route = /^\/admin\/institutes\/([a-f\d]{24})(\/owner-link)?$/.exec(path)
   if (!route) fail(404, "Page not found.")
@@ -133,7 +167,7 @@ export async function dispatchAdminRequest(request: PlatformRequest, path: strin
   }
   if (!route[2] && method === "PATCH") {
     const data = {
-      ...("name" in body ? profileChanges({ name: body.name }) as { name: string } : {}),
+      ...("name" in body ? profileChanges({ name: body.name }) : {}),
       ...("appName" in body || "color" in body ? appChanges({ ...("appName" in body ? { appName: body.appName } : {}), ...("color" in body ? { color: body.color } : {}) }) : {}),
       ...("dataUrl" in body ? logoChanges({ dataUrl: body.dataUrl, iconDataUrl: body.iconDataUrl ?? null }) : {}),
       ...(typeof body.stopped === "boolean" ? { stoppedAt: body.stopped ? new Date() : null } : {}),

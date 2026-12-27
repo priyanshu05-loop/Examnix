@@ -53,7 +53,7 @@ router.beforeEach(async (to) => {
     return { name: "shared-results", replace: true }
   }
   // PDF to CBT is for the institute's staff. A test opened from a link stays open to everyone.
-  const linkedTest = Boolean(to.query.exam || to.query.paper || new URLSearchParams(to.hash.slice(1)).get("exam"))
+  const linkedTest = Boolean(to.query.exam || to.query.test || to.query.paper || new URLSearchParams(to.hash.slice(1)).get("exam"))
   if (name === "extract" || name === "review" || (name === "test" && !linkedTest)) {
     const instead = await toolRedirect(name === "extract" ? "extract" : "review", name === "extract" ? "/extract" : "/review")
     if (instead) return instead

@@ -40,6 +40,10 @@ type Ledger = {
   fees: LedgerFee[]; payments: LedgerPayment[]
 }
 type PlanOption = { id: string; name: string; kind: string; isActive: boolean }
+type Claim = {
+  id: string; amount: number; reference: string; createdAt: string; day: string; studentId: string; name: string; standard: string; batch: string | null
+  parentPhone: string | null; receiptNo: number | null
+}
 type SaveResult = { receipt: ReceiptData; parentPhone: string | null; whatsappMessage: string; studentBalance: number }
 
 const STATE_INFO: Record<FeeState, { label: string; chip: string }> = {
@@ -80,19 +84,22 @@ const filter = ref<"due" | "overdue" | "all">("due")
 const classFilter = ref("all")
 const query = ref("")
 const plans = ref<PlanOption[]>([])
+const claims = ref<Claim[]>([])
 
 async function loadAll() {
   loading.value = true
   loadError.value = ""
   try {
-    const [dues, sum, planList] = await Promise.all([
+    const [dues, sum, planList, claimList] = await Promise.all([
       instituteApi<{ students: DueRow[] }>(props.instituteId, "/fees/dues"),
       instituteApi<Summary>(props.instituteId, "/fees/summary"),
       instituteApi<{ plans: PlanOption[] }>(props.instituteId, "/fees/plans"),
+      instituteApi<{ claims: Claim[] }>(props.instituteId, "/fees/claims"),
     ])
     rows.value = dues.students
     summary.value = sum
     plans.value = planList.plans
+    claims.value = claimList.claims
   } catch (reason) {
     loadError.value = errorText(reason)
   } finally {
@@ -195,6 +202,27 @@ const paySaving = ref(false)
 const payError = ref("")
 const saved = ref<SaveResult | null>(null)
 
+// "I have paid" from a parent: check the bank app, then save it as a payment. Nothing is counted before that.
+const payClaim = ref<Claim | null>(null)
+async function checkClaim(claim: Claim) {
+  openPay()
+  payClaim.value = claim
+  await pickPayStudent(claim.studentId)
+  // Closed, or another one opened, while this student was loading.
+  if (payClaim.value?.id !== claim.id) return
+  Object.assign(payForm.value, { amount: String(claim.amount), mode: "UPI", reference: claim.reference, paidOn: claim.day })
+}
+async function rejectClaim(claim: Claim) {
+  if (!window.confirm(`Mark ${rupees(claim.amount)} from ${claim.name}'s parent as not received? The parent will see this on their page.`)) return
+  try {
+    await instituteApi(props.instituteId, `/fees/claims/${claim.id}/reject`, { method: "POST", body: {} })
+    showToast("Marked as not received")
+  } catch (reason) {
+    showToast(errorText(reason))
+  }
+  await loadAll()
+}
+
 const payMatches = computed(() => {
   const q = payQuery.value.trim().toLowerCase()
   const list = q
@@ -223,6 +251,7 @@ function chooseFee(fee: LedgerFee) {
 watch(() => props.studentId, (id) => { if (id) void openLedger(id) }, { immediate: true })
 
 function openPay(studentId?: string) {
+  payClaim.value = null
   saved.value = null
   payError.value = ""
   payQuery.value = ""
@@ -258,6 +287,7 @@ async function savePayment() {
       body: {
         studentFeeId: payFee.value.id, amount: payForm.value.amount, mode: payForm.value.mode, paidOn: payForm.value.paidOn,
         reference: payForm.value.mode === "CASH" ? "" : payForm.value.reference, allowAdvance: payForm.value.allowAdvance,
+        ...(payClaim.value ? { claimId: payClaim.value.id } : {}),
       },
     })
     void loadAll()
@@ -374,6 +404,7 @@ watch(() => props.instituteId, () => {
   rows.value = []
   summary.value = null
   ledger.value = null
+  claims.value = []
   void loadAll()
 }, { immediate: true })
 </script>
@@ -419,6 +450,25 @@ watch(() => props.instituteId, () => {
         <button class="inline-flex min-h-[48px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold" @click="plansOpen = true"><ListChecks class="h-4 w-4" aria-hidden="true" />Fee plans</button>
         <button class="inline-flex min-h-[48px] items-center gap-2 rounded-xl border-2 border-ink/10 bg-white px-4 text-sm font-bold" :disabled="downloading || !rows.length" @click="downloadExcel"><Download class="h-4 w-4" aria-hidden="true" />{{ downloading ? "Preparing…" : "Excel" }}</button>
       </div>
+
+      <section v-if="claims.length" class="mt-4 rounded-2xl bg-hlyellow/40 p-4" aria-labelledby="claims-heading">
+        <h3 id="claims-heading" class="font-display text-lg font-bold">Check these payments ({{ claims.length }})</h3>
+        <p class="text-sm text-ink/75">Parents say they have paid by UPI. Find the reference number in your bank or UPI app, then confirm.</p>
+        <ul class="mt-3 space-y-2">
+          <li v-for="claim in claims" :key="claim.id" class="rounded-xl bg-white p-3">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0"><b class="block break-words">{{ claim.name }}</b><small class="text-ink/65">{{ classLabel(claim) }} · {{ prettyDate(claim.day) }}</small></div>
+              <b class="shrink-0 tabular-nums">{{ rupees(claim.amount) }}</b>
+            </div>
+            <p class="mt-1 text-sm">UPI ref. <span class="select-all font-mono font-bold">{{ claim.reference }}</span></p>
+            <p v-if="claim.receiptNo" class="mt-1 text-sm font-bold text-redmargin">Receipt #{{ claim.receiptNo }} already has this number. Don't save it twice.</p>
+            <div class="mt-2 flex gap-2">
+              <button class="min-h-[44px] flex-1 rounded-xl bg-pen px-4 text-sm font-bold text-white" @click="checkClaim(claim)">Money received</button>
+              <button class="min-h-[44px] flex-1 rounded-xl border-2 border-ink/10 px-4 text-sm font-bold" @click="rejectClaim(claim)">Not received</button>
+            </div>
+          </li>
+        </ul>
+      </section>
 
       <p v-if="loadError" class="mt-4 rounded-xl border border-redmargin/30 bg-white p-4 text-sm text-redmargin" role="alert">{{ loadError }} <button class="font-bold underline" @click="loadAll">Try again</button></p>
 
@@ -571,7 +621,7 @@ watch(() => props.instituteId, () => {
 
       <!-- Step 2: amount + mode -->
       <form v-else class="space-y-4" @submit.prevent="savePayment">
-        <button type="button" class="text-sm font-bold text-pen" @click="payStudent = null">← Change student</button>
+        <button v-if="!payClaim" type="button" class="text-sm font-bold text-pen" @click="payStudent = null">← Change student</button>
         <p v-if="!payStudent.fees.length" class="rounded-xl bg-hlyellow/40 p-3 text-sm">This student has no fee plan. Add one from their fee page first.</p>
         <div v-if="payStudent.fees.length > 1">
           <span class="field-label">Fee plan</span>

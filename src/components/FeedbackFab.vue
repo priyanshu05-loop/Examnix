@@ -52,7 +52,7 @@ async function submit() {
         <div v-if="sent" class="mt-4 rounded-xl bg-correct/[0.08] border border-correct/20 p-4 text-center">
           <div class="text-2xl">🙏</div>
           <div class="font-bold text-sm mt-1">Thank you — got it!</div>
-          <div class="text-xs text-ink/55">If webhook not set, it’s saved locally; we also opened GitHub as backup.</div>
+          <div class="text-xs text-ink/55">Your note helps us decide what to fix next.</div>
         </div>
         <template v-else>
           <div class="mt-4 flex gap-1.5">
@@ -80,7 +80,6 @@ async function submit() {
           </div>
           <p v-if="err" class="text-xs text-redmargin mt-2">{{ err }}</p>
           <button @click="submit" :disabled="loading" class="mt-3 w-full py-3 rounded-xl bg-pen text-white text-sm font-bold hover:bg-pen/90 disabled:opacity-50 transition-colors">{{ loading ? 'Sending…' : 'Send — 1 tap' }}</button>
-          <p class="text-[10px] text-ink/35 text-center mt-2">No signup · Free-tier: if you don’t set <code class="bg-paper px-1 rounded border border-ink/10">FEEDBACK_WEBHOOK_URL</code>, we save locally + open GitHub issue fallback.</p>
         </template>
       </div>
     </Transition>

@@ -8,6 +8,7 @@ import { appBase, appBrand, brand, brandLogo, clearBrand, forgetParentReport, re
 import { isInstalled, isIos } from "@/lib/push"
 import { platformApiUrl } from "@/lib/platformApi"
 import PushCard from "@/components/workspace/PushCard.vue"
+import UpiPayCard, { type UpiInfo } from "@/components/workspace/UpiPayCard.vue"
 import { inr, PAYMENT_MODE_LABEL, type PaymentMode } from "@/config/money"
 
 // Public page a parent opens from WhatsApp. No login: the link itself is the key.
@@ -28,6 +29,7 @@ type Report = {
     nextDue: { dueDate: string; amount: number; label: string } | null; plans: string[]
     payments: { receiptNo: number; amount: number; mode: string; paidOn: string; planName: string }[]
   } | null
+  upi: UpiInfo | null
   notices: { id: string; title: string; body: string; createdAt: string }[]
   remark: { text: string; at: string | null; by: string | null } | null
   generatedAt: string
@@ -242,6 +244,7 @@ onMounted(async () => {
           <p v-else-if="report.fees.dueNow > 0" class="mt-3 rounded-lg bg-hlyellow/40 px-3 py-2 text-sm font-bold">{{ inr(report.fees.dueNow) }} is due now.</p>
           <p v-else-if="report.fees.nextDue" class="mt-3 text-sm text-ink/65">Next: {{ inr(report.fees.nextDue.amount) }} ({{ report.fees.nextDue.label }}) on {{ prettyDate(report.fees.nextDue.dueDate) }}</p>
           <p v-else class="mt-3 text-sm font-bold text-correct">All fees paid. Thank you!</p>
+          <UpiPayCard v-if="report.upi && (report.fees.balance > 0 || report.upi.claims.length)" :token="token" :upi="report.upi" :balance="report.fees.balance" :suggested="report.fees.dueNow || report.fees.nextDue?.amount || report.fees.balance" :payee="report.instituteName" :student="report.student.name" class="print:hidden" />
           <ul v-if="report.fees.payments.length" class="mt-3 divide-y divide-ink/[0.06] text-sm">
             <li v-for="payment in report.fees.payments" :key="payment.receiptNo" class="flex justify-between gap-3 py-2">
               <span>{{ prettyDate(payment.paidOn) }} <small class="text-ink/50">· {{ PAYMENT_MODE_LABEL[payment.mode as PaymentMode] || payment.mode }} · receipt #{{ payment.receiptNo }}</small></span>

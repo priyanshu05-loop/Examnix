@@ -756,7 +756,7 @@ const grade = computed(() => {
         <!-- inline 10s feedback — free-tier: posts to /api/feedback, or saves locally -->
         <div v-if="!isSharedExamResult" class="no-print mt-6 rounded-2xl bg-white p-4 lg:p-5 ring-1 ring-ink/[0.06] shadow-[0_14px_40px_-18px_rgba(27,30,60,0.15)]">
           <div v-if="inlineSent" class="text-center py-2">
-            <div class="text-xl">🙏</div><div class="font-bold text-sm mt-1">Thanks — we read every reply!</div><div class="text-xs text-ink/50">Open-source, no data sold. Your note is saved locally + forwarded if webhook set.</div>
+            <div class="text-xl">🙏</div><div class="font-bold text-sm mt-1">Thanks — we read every reply!</div><div class="text-xs text-ink/50">Your note helps us decide what to fix next.</div>
           </div>
           <template v-else>
             <div class="font-display font-bold text-sm">Help us — what should we fix next? <span class="font-hand font-normal text-ink/50">10s</span></div>
@@ -770,7 +770,6 @@ const grade = computed(() => {
                 <button @click="submitInlineFeedback" :disabled="inlineLoading" class="shrink-0 px-5 py-2.5 rounded-xl bg-pen text-white text-sm font-bold hover:bg-pen/90 disabled:opacity-50">{{ inlineLoading ? '…' : 'Send' }}</button>
               </div>
             </div>
-            <p class="text-[10px] text-ink/35 mt-2">Free-tier open-source: set <code class="bg-paper px-1 rounded border border-ink/10">FEEDBACK_WEBHOOK_URL</code> or <code class="bg-paper px-1 rounded border border-ink/10">FEEDBACK_TELEGRAM_BOT_TOKEN</code> on Vercel to get DMs; otherwise saved in your browser + GitHub fallback.</p>
           </template>
         </div>
 

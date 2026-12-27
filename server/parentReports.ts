@@ -4,7 +4,7 @@ import { prisma } from "./db.js"
 import { randomToken, requireMembership, requireRunning, requireUser, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 import { studentAttendanceSummary } from "./attendance.js"
-import { studentFeeSummary } from "./fees.js"
+import { claimPayment, studentClaims, studentFeeSummary } from "./fees.js"
 import { studentClassRank } from "./centralExams.js"
 import { studentNotices } from "./notices.js"
 import { forgetPushOwners, parentKey } from "./push.js"
@@ -165,7 +165,7 @@ async function saveRemark(context: Context, studentId: string, body: JsonRecord)
 
 const round = (value: number) => Math.round(value * 10) / 10
 
-export async function publicReport(token: string) {
+async function linkedStudent(token: string) {
   if (!/^[\w-]{20,64}$/.test(token)) fail(404, INVALID_LINK)
   const link = await prisma.parentReportLink.findUnique({ where: { token } })
   if (!link || link.expiresAt <= new Date()) fail(404, INVALID_LINK)
@@ -175,8 +175,12 @@ export async function publicReport(token: string) {
     select: { ...STUDENT_SELECT, instituteId: true },
   })
   if (!student) fail(404, INVALID_LINK)
+  return { link, student }
+}
 
-  const [institute, attempts, rank, attendance, fees, notices] = await Promise.all([
+export async function publicReport(token: string) {
+  const { link, student } = await linkedStudent(token)
+  const [institute, attempts, rank, attendance, fees, notices, claims] = await Promise.all([
     prisma.institute.findUnique({ where: { id: link.instituteId }, select: PROFILE_SELECT }),
     prisma.examAttempt.findMany({
       where: { studentProfileId: student.id, status: AttemptStatus.SUBMITTED, exam: { is: { instituteId: link.instituteId } } },
@@ -188,6 +192,7 @@ export async function publicReport(token: string) {
     studentAttendanceSummary(link.instituteId, student.id),
     studentFeeSummary(link.instituteId, student.id),
     studentNotices(student, 5),
+    studentClaims(link.instituteId, student.id),
   ])
   await prisma.parentReportLink.update({ where: { id: link.id }, data: { lastViewedAt: new Date(), viewCount: { increment: 1 } } })
 
@@ -220,6 +225,8 @@ export async function publicReport(token: string) {
       recentAbsences: attendance.recentAbsences,
     },
     fees,
+    // How to pay by UPI, and the payments this family has reported.
+    upi: fees && institute?.upiId ? { id: institute.upiId, claims } : null,
     notices,
     remark: student.reportRemark ? { text: student.reportRemark, at: student.reportRemarkAt, by: student.reportRemarkBy } : null,
     generatedAt: new Date().toISOString(),
@@ -229,7 +236,7 @@ export async function publicReport(token: string) {
 // ── Router ───────────────────────────────────────────────────────────────────
 
 const OWNER_ROUTE = /^\/institutes\/([a-f\d]{24})\/parent-reports(?:\/(links|sent)|\/([a-f\d]{24})\/remark)?$/
-const PUBLIC_ROUTE = /^\/public\/parent-report\/([^/]+?)(\/manifest)?$/
+const PUBLIC_ROUTE = /^\/public\/parent-report\/([^/]+?)(\/manifest|\/claims)?$/
 
 export async function dispatchParentReportRequest(
   request: PlatformRequest,
@@ -239,6 +246,11 @@ export async function dispatchParentReportRequest(
 ): Promise<PlatformResponse | null> {
   const method = request.method.toUpperCase()
   const publicRoute = PUBLIC_ROUTE.exec(path)
+  if (publicRoute?.[2] === "/claims") {
+    if (method !== "POST") fail(405, "Method not allowed.")
+    const { student } = await linkedStudent(decodeURIComponent(publicRoute[1]))
+    return ok(await claimPayment(student.instituteId, student.id, body))
+  }
   if (publicRoute) {
     if (method !== "GET") fail(405, "Method not allowed.")
     if (publicRoute[2]) {

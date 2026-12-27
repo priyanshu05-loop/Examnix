@@ -12,6 +12,8 @@ export type InstituteBrand = {
   phone: string | null
   email: string | null
   gstin: string | null
+  upiId: string | null
+  showFeesToStudents: boolean
   app: Brand
 }
 

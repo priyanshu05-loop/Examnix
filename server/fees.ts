@@ -536,13 +536,14 @@ async function summary(context: Context, params: URLSearchParams) {
   const valid = payments.filter((payment) => !payment.voidedAt)
   const byMode: Record<string, number> = {}
   for (const payment of valid) byMode[payment.mode] = (byMode[payment.mode] || 0) + payment.amount
-  const { summary: duesSummary } = await dues(context, new URLSearchParams())
+  const [{ summary: duesSummary }, { claims }] = await Promise.all([dues(context, new URLSearchParams()), openClaims(context)])
   return {
     month,
     collected: valid.reduce((sum, payment) => sum + payment.amount, 0),
     collectedToday: valid.filter((payment) => dayString(payment.paidOn) === today).reduce((sum, payment) => sum + payment.amount, 0),
     payments: valid.length,
     byMode,
+    toCheck: claims.length,
     ...duesSummary,
   }
 }
@@ -566,7 +567,9 @@ async function nextReceiptNo(instituteId: string): Promise<number> {
   return (last?.receiptNo || 0) + 1
 }
 
+/** With `claimId`, this is the owner confirming a parent's "I have paid": claim and payment are saved together, once. */
 async function recordPayment(context: Context, body: JsonRecord) {
+  const claimId = body.claimId ? objectId(body.claimId, "payment") : null
   const feeId = objectId(body.studentFeeId, "fee")
   const amount = wholeNumber(body.amount, "Amount", 1, MAX_AMOUNT)
   const mode = paymentMode(body.mode)
@@ -588,20 +591,35 @@ async function recordPayment(context: Context, body: JsonRecord) {
       : `That is ${inr(amount - item.status.balance)} more than the balance of ${inr(item.status.balance)}.`)
   }
 
+  if (claimId) {
+    const claim = await prisma.paymentClaim.findFirst({ where: { id: claimId, instituteId: context.instituteId }, select: { studentProfileId: true } })
+    if (!claim || claim.studentProfileId !== student.id) fail(404, "This payment message was not found.")
+  }
+
   // Receipt numbers are 1, 2, 3… per institute; the unique index stops two payments taking the same number.
   let payment: PaymentRow | null = null
   for (let attempt = 0; attempt < 4 && !payment; attempt += 1) {
     try {
-      payment = await prisma.feePayment.create({
-        data: {
-          instituteId: context.instituteId, studentFeeId: feeId, studentProfileId: student.id, amount, mode, reference,
-          receiptNo: await nextReceiptNo(context.instituteId), paidOn: parseDay(paidOn), note,
-          recordedByUserId: context.user.id, recordedByName: context.user.name, voidedAt: null, voidReason: null,
-        },
-        select: PAYMENT_SELECT,
-      })
+      const data = {
+        instituteId: context.instituteId, studentFeeId: feeId, studentProfileId: student.id, amount, mode, reference,
+        receiptNo: await nextReceiptNo(context.instituteId), paidOn: parseDay(paidOn), note,
+        recordedByUserId: context.user.id, recordedByName: context.user.name, voidedAt: null, voidReason: null,
+      }
+      payment = !claimId
+        ? await prisma.feePayment.create({ data, select: PAYMENT_SELECT })
+        : await prisma.$transaction(async (tx) => {
+          const taken = await tx.paymentClaim.updateMany({
+            where: { id: claimId, instituteId: context.instituteId, status: "PENDING" },
+            data: { status: "CONFIRMED", checkedByName: context.user.name, checkedAt: new Date() },
+          })
+          if (!taken.count) fail(409, "This payment was already checked.")
+          const created = await tx.feePayment.create({ data, select: PAYMENT_SELECT })
+          await tx.paymentClaim.update({ where: { id: claimId }, data: { paymentId: created.id } })
+          return created
+        })
     } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") || attempt === 3) throw error
+      // P2034: someone else saved at the same moment. Try again with fresh numbers.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2002" || error.code === "P2034")) || attempt === 3) throw error
     }
   }
   if (!payment) fail(500, "Could not save the payment. Please try again.")
@@ -692,6 +710,80 @@ async function listPayments(context: Context, params: URLSearchParams) {
       }
     }),
   }
+}
+
+// ── "I have paid" from parents ───────────────────────────────────────────────
+
+const MAX_OPEN_CLAIMS = 3
+
+/** The latest "I have paid" messages of a student, for the parent's page. */
+export async function studentClaims(instituteId: string, studentId: string) {
+  const claims = await prisma.paymentClaim.findMany({
+    where: { instituteId, studentProfileId: studentId, status: { in: ["PENDING", "REJECTED"] } },
+    orderBy: { createdAt: "desc" }, take: 5,
+    select: { id: true, amount: true, reference: true, status: true, createdAt: true },
+  })
+  return claims
+}
+
+/** A parent's word only: the balance stays the same until the owner checks the bank and saves the payment. */
+export async function claimPayment(instituteId: string, studentId: string, body: JsonRecord) {
+  const amount = wholeNumber(body.amount, "Amount", 1, MAX_AMOUNT)
+  const reference = text(body.reference, "UPI reference number", 40).replace(/\s/g, "")
+  if (!/^\d{12}$/.test(reference)) fail(400, "Type the 12-digit UPI reference number (UTR). It is in your payment app, in the payment details.")
+  const [institute, fees, open, known] = await Promise.all([
+    prisma.institute.findUnique({ where: { id: instituteId }, select: { upiId: true } }),
+    studentFeeSummary(instituteId, studentId),
+    prisma.paymentClaim.count({ where: { instituteId, studentProfileId: studentId, status: "PENDING" } }),
+    prisma.paymentClaim.findFirst({ where: { instituteId, reference }, select: { id: true, studentProfileId: true, status: true } }),
+  ])
+  if (!institute?.upiId || !fees) fail(400, "Please pay at the institute's office.")
+  if (known && (known.studentProfileId !== studentId || known.status !== "REJECTED")) fail(409, "This UPI reference number was already sent. Please check it, or contact the institute.")
+  if (open >= MAX_OPEN_CLAIMS) fail(429, "The institute is still checking your earlier payments. Please wait for that.")
+  if (known) {
+    // Sent again after "not received", for example with a corrected amount.
+    await prisma.paymentClaim.updateMany({ where: { id: known.id, status: "REJECTED" }, data: { status: "PENDING", amount, createdAt: new Date(), checkedAt: null, checkedByName: null } })
+  } else {
+    try {
+      await prisma.paymentClaim.create({ data: { instituteId, studentProfileId: studentId, amount, reference, status: "PENDING" } })
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") fail(409, "This UPI reference number was already sent.")
+      throw error
+    }
+  }
+  return { claims: await studentClaims(instituteId, studentId) }
+}
+
+/** Payments the owner has to look up in the bank app. */
+async function openClaims(context: Context) {
+  const claims = await prisma.paymentClaim.findMany({ where: { instituteId: context.instituteId, status: "PENDING" }, orderBy: { createdAt: "asc" }, take: 200 })
+  if (!claims.length) return { claims: [] }
+  const [students, payments] = await Promise.all([
+    prisma.studentProfile.findMany({ where: { instituteId: context.instituteId, id: { in: claims.map((claim) => claim.studentProfileId) } }, select: STUDENT_SELECT }),
+    prisma.feePayment.findMany({ where: { instituteId: context.instituteId, reference: { in: claims.map((claim) => claim.reference) } }, select: { reference: true, receiptNo: true, voidedAt: true } }),
+  ])
+  return {
+    claims: claims.flatMap((claim) => {
+      const student = students.find((item) => item.id === claim.studentProfileId)
+      if (!student) return []
+      return [{
+        id: claim.id, amount: claim.amount, reference: claim.reference, createdAt: claim.createdAt,
+        day: dayString(new Date(claim.createdAt.getTime() + 5.5 * 60 * 60 * 1000)),
+        studentId: student.id, name: student.name, standard: student.standard, batch: student.batch, parentPhone: student.parentPhone,
+        // The same number is already on a receipt: probably paid once, reported twice.
+        receiptNo: payments.find((payment) => payment.reference === claim.reference && !payment.voidedAt)?.receiptNo ?? null,
+      }]
+    }),
+  }
+}
+
+async function rejectClaim(context: Context, claimId: string) {
+  const updated = await prisma.paymentClaim.updateMany({
+    where: { id: claimId, instituteId: context.instituteId, status: "PENDING" },
+    data: { status: "REJECTED", checkedByName: context.user.name, checkedAt: new Date() },
+  })
+  if (!updated.count) fail(409, "This payment was already checked.")
+  return { ok: true }
 }
 
 async function markReminded(context: Context, body: JsonRecord) {
@@ -935,7 +1027,7 @@ async function deleteWorkLog(context: Context, logId: string) {
 
 // ── Router ───────────────────────────────────────────────────────────────────
 
-const FEES_ROUTE = /^\/institutes\/([a-f\d]{24})\/fees\/(plans|assign|student-fees|dues|students|payments|summary|reminded|notify|teacher-pay|work-log)(?:\/([a-f\d]{24})(?:\/(void|receipt))?)?$/
+const FEES_ROUTE = /^\/institutes\/([a-f\d]{24})\/fees\/(plans|assign|student-fees|dues|students|payments|summary|reminded|notify|claims|teacher-pay|work-log)(?:\/([a-f\d]{24})(?:\/(void|receipt|reject))?)?$/
 
 export async function dispatchFeesRequest(
   request: PlatformRequest,
@@ -973,6 +1065,10 @@ export async function dispatchFeesRequest(
     if (!itemId && method === "POST") return ok(await recordPayment(context, body), 201)
     if (itemId && action === "void" && method === "POST") return ok(await voidPayment(context, itemId, body))
     if (itemId && action === "receipt" && method === "GET") return ok(await receiptFor(context, itemId))
+  }
+  if (section === "claims") {
+    if (!itemId && method === "GET") return ok(await openClaims(context))
+    if (itemId && action === "reject" && method === "POST") return ok(await rejectClaim(context, itemId))
   }
   if (section === "teacher-pay") {
     if (!itemId && method === "GET") return ok(await teacherPayMonth(context, params))

@@ -14,6 +14,8 @@ import {
 } from "./platformAuth.js"
 import type { PlatformRequest } from "./platform.js"
 import { studentAttendanceSummary } from "./attendance.js"
+import { startStudentAttempt, studentExam } from "./centralExams.js"
+import { studentFeeSummary } from "./fees.js"
 
 type JsonRecord = Record<string, unknown>
 type PortalResponse = {
@@ -61,14 +63,13 @@ function requestAddress(headers: PlatformRequest["headers"]): string {
   return address?.trim() || "unknown"
 }
 
-export async function enforceStudentCodeRateLimit(headers: PlatformRequest["headers"]): Promise<void> {
+/** Allows `max` tries in 15 minutes from one internet address, counted separately for each kind. */
+export async function enforceRateLimit(headers: PlatformRequest["headers"], kind: string, max: number, message: string): Promise<void> {
   const now = new Date()
-  const id = createHash("sha256").update(`student-code:${requestAddress(headers)}`).digest("hex")
+  const id = createHash("sha256").update(`${kind}:${requestAddress(headers)}`).digest("hex")
   const windowMs = 15 * 60 * 1000
   const existing = await prisma.studentLoginThrottle.findUnique({ where: { id } })
-  if (existing?.blockedUntil && existing.blockedUntil > now) {
-    fail(429, "Too many student code attempts. Please wait before trying again.")
-  }
+  if (existing?.blockedUntil && existing.blockedUntil > now) fail(429, message)
   if (!existing) {
     try {
       await prisma.studentLoginThrottle.create({
@@ -81,7 +82,7 @@ export async function enforceStudentCodeRateLimit(headers: PlatformRequest["head
   }
 
   const current = await prisma.studentLoginThrottle.findUnique({ where: { id } })
-  if (!current) fail(503, "Student code verification is temporarily unavailable.")
+  if (!current) fail(503, "This is temporarily unavailable. Please try again.")
   if (now.getTime() - current.windowStartedAt.getTime() >= windowMs) {
     await prisma.studentLoginThrottle.update({
       where: { id },
@@ -93,13 +94,17 @@ export async function enforceStudentCodeRateLimit(headers: PlatformRequest["head
     where: { id },
     data: { attempts: { increment: 1 } },
   })
-  if (updated.attempts > 60) {
+  if (updated.attempts > max) {
     await prisma.studentLoginThrottle.update({
       where: { id },
       data: { blockedUntil: new Date(now.getTime() + windowMs) },
     })
-    fail(429, "Too many student code attempts. Please wait before trying again.")
+    fail(429, message)
   }
+}
+
+export async function enforceStudentCodeRateLimit(headers: PlatformRequest["headers"]): Promise<void> {
+  await enforceRateLimit(headers, "student-code", 60, "Too many student code attempts. Please wait before trying again.")
 }
 
 export async function resetStudentCodeRateLimit(headers: PlatformRequest["headers"]): Promise<void> {
@@ -129,6 +134,44 @@ function publicStudent(student: Awaited<ReturnType<typeof currentStudent>>) {
     accessCodeMasked: student.accessCodeLastFour ? `EX-••••${student.accessCodeLastFour}` : "EX-••••••••",
     institute: student.institute,
   }
+}
+
+type Student = NonNullable<Awaited<ReturnType<typeof currentStudent>>>
+
+/** Published tests for this student's class, batch and subjects. */
+function examWhereForStudent(student: Student): Prisma.ExamWhereInput {
+  return {
+    instituteId: student.instituteId,
+    status: ExamStatus.PUBLISHED,
+    AND: [
+      { OR: [{ standard: null }, { standard: { equals: student.standard, mode: "insensitive" } }] },
+      { OR: [{ batch: null }, ...(student.batch ? [{ batch: { equals: student.batch, mode: "insensitive" as const } }] : [])] },
+      ...(student.subjects.length
+        ? [{ OR: student.subjects.map((value) => ({ subject: { equals: value, mode: "insensitive" as const } })) }]
+        : []),
+    ],
+  }
+}
+
+/** Online tests this student can start or continue right now. */
+async function liveExams(student: Student) {
+  const now = new Date()
+  const exams = (await prisma.exam.findMany({
+    where: { ...examWhereForStudent(student), startsAt: { lte: now }, endsAt: { gt: now } },
+    orderBy: { endsAt: "asc" },
+    take: 50,
+    select: { id: true, title: true, subject: true, startsAt: true, endsAt: true, durationMinutes: true, maxAttempts: true, mode: true, paperBlobPath: true },
+  })).filter((exam) => exam.mode !== "PAPER" && exam.paperBlobPath)
+  if (!exams.length) return []
+  const attempts = await prisma.examAttempt.findMany({
+    where: { studentProfileId: student.id, examId: { in: exams.map((exam) => exam.id) } },
+    select: { examId: true, status: true, deadlineAt: true },
+  })
+  return exams.flatMap(({ mode: _mode, paperBlobPath: _paper, maxAttempts, ...exam }) => {
+    const mine = attempts.filter((attempt) => attempt.examId === exam.id)
+    const running = mine.some((attempt) => attempt.status === AttemptStatus.IN_PROGRESS && attempt.deadlineAt > now)
+    return running || mine.length < maxAttempts ? [{ ...exam, running }] : []
+  })
 }
 
 function materialWhereForStudent(student: NonNullable<Awaited<ReturnType<typeof currentStudent>>>) {
@@ -440,6 +483,22 @@ export async function dispatchStudentPortalRequest(
     return { status: 200, headers: { "Cache-Control": "no-store" }, json: await studentAttendanceSummary(student.instituteId, student.id) }
   }
 
+  const testMatch = /^\/student\/exams\/([a-f\d]{24})(\/attempts)?$/.exec(path)
+  if (testMatch && (testMatch[2] ? method === "POST" : method === "GET")) {
+    const student = await authenticatedStudent(request.headers)
+    return {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+      json: testMatch[2] ? await startStudentAttempt(testMatch[1], student, body) : await studentExam(testMatch[1], student),
+    }
+  }
+
+  if (path === "/student/fees" && method === "GET") {
+    const student = await authenticatedStudent(request.headers)
+    if (student.institute.showFeesToStudents === false) fail(403, "Your institute has not turned on fees here. Please ask at the office.")
+    return { status: 200, headers: { "Cache-Control": "no-store" }, json: { fees: await studentFeeSummary(student.instituteId, student.id) } }
+  }
+
   if (path === "/student/dashboard" && method === "GET") {
     const student = await authenticatedStudent(request.headers)
     const now = new Date()
@@ -472,18 +531,7 @@ export async function dispatchStudentPortalRequest(
       select: { examId: true, percentage: true },
     })
     const upcomingExams = await prisma.exam.findMany({
-      where: {
-        instituteId: student.instituteId,
-        status: ExamStatus.PUBLISHED,
-        startsAt: { gt: now },
-        AND: [
-          { OR: [{ standard: null }, { standard: { equals: student.standard, mode: "insensitive" } }] },
-          { OR: [{ batch: null }, ...(student.batch ? [{ batch: { equals: student.batch, mode: "insensitive" as const } }] : [])] },
-          ...(student.subjects.length
-            ? [{ OR: student.subjects.map((value) => ({ subject: { equals: value, mode: "insensitive" as const } })) }]
-            : []),
-        ],
-      },
+      where: { ...examWhereForStudent(student), startsAt: { gt: now } },
       orderBy: { startsAt: "asc" },
       take: 5,
       select: { id: true, title: true, subject: true, startsAt: true, endsAt: true },
@@ -500,6 +548,7 @@ export async function dispatchStudentPortalRequest(
         averageScore: scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length * 100) / 100 : 0,
         highestScore: scores.length ? Math.max(...scores) : 0,
         recentResults: attempts,
+        liveExams: await liveExams(student),
         upcomingExams,
         recentNotes: notesResult.notes,
       },
@@ -644,18 +693,7 @@ export async function dispatchStudentPortalRequest(
     const hasMore = attempts.length > limit
     const page = attempts.slice(0, limit)
     const upcomingExams = await prisma.exam.findMany({
-      where: {
-        instituteId: student.instituteId,
-        status: ExamStatus.PUBLISHED,
-        startsAt: { gt: new Date() },
-        AND: [
-          { OR: [{ standard: null }, { standard: { equals: student.standard, mode: "insensitive" } }] },
-          { OR: [{ batch: null }, ...(student.batch ? [{ batch: { equals: student.batch, mode: "insensitive" as const } }] : [])] },
-          ...(student.subjects.length
-            ? [{ OR: student.subjects.map((value) => ({ subject: { equals: value, mode: "insensitive" as const } })) }]
-            : []),
-        ],
-      },
+      where: { ...examWhereForStudent(student), startsAt: { gt: new Date() } },
       orderBy: { startsAt: "asc" },
       take: 100,
       select: { id: true, title: true, subject: true, startsAt: true, endsAt: true, standard: true, batch: true },
@@ -666,6 +704,7 @@ export async function dispatchStudentPortalRequest(
       json: {
         attempts: page,
         nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
+        liveExams: await liveExams(student),
         upcomingExams,
       },
     }
