@@ -13,6 +13,7 @@ import { dispatchBillingRequest } from "./billing.js"
 import { newInstituteTrialFields } from "./plans.js"
 import { dispatchPeopleRequest } from "./people.js"
 import { dispatchAttendanceRequest } from "./attendance.js"
+import { dispatchPaperTestsRequest } from "./paperTests.js"
 import { dispatchFeesRequest } from "./fees.js"
 import { dispatchTimetableRequest } from "./timetable.js"
 import { dispatchNoticesRequest } from "./notices.js"
@@ -431,6 +432,9 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
 
     const teacherMaterialsResult = await dispatchTeacherMaterialsRequest(request, path, body)
     if (teacherMaterialsResult) return teacherMaterialsResult
+
+    const paperTestsResult = await dispatchPaperTestsRequest(request, path, body)
+    if (paperTestsResult) return paperTestsResult
 
     const result = await dispatchExamRequest(request, path, body)
     return {

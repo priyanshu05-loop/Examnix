@@ -6,7 +6,8 @@ import { captureExamQuestions } from "./questionBank.js"
 import { getEnv } from "./core.js"
 import { hashOpaqueToken, requireMembership, requireRunning, requireUser, type PlatformUser } from "./platformAuth.js"
 import { requireTeacherPermission } from "./teacherPermissions.js"
-import { forgetPushOwners, parentKey, studentKey } from "./push.js"
+import { familyKeys, forgetPushOwners, parentKey, sendPush, studentKey } from "./push.js"
+import { studentsOfSubject } from "./paperTests.js"
 import { prisma } from "./db.js"
 import { assertCanAdd } from "./plans.js"
 import { createStudentRecord } from "./people.js"
@@ -225,6 +226,27 @@ function objectId(value: string): boolean {
   return /^[a-f\d]{24}$/i.test(value)
 }
 
+/** Tells the class about a new online test. Returns how many devices got it. The exam is already saved, so nothing here may fail it. */
+async function pushNewExam(exam: { id: string; instituteId: string; instituteName: string; title: string; subject: string; standard: string | null; batch: string | null }, startsAt: Date, endsAt: Date, url: string): Promise<number> {
+  if (endsAt <= new Date()) return 0
+  try {
+    const students = await prisma.studentProfile.findMany({
+      where: { instituteId: exam.instituteId, isActive: true, ...(exam.standard ? { standard: exam.standard } : {}), ...(exam.batch ? { batch: exam.batch } : {}) },
+      select: { id: true, subjects: true },
+    })
+    const when = (date: Date) => date.toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })
+    const { devices } = await sendPush([{
+      to: familyKeys(studentsOfSubject(students, exam.subject)), instituteId: exam.instituteId, title: exam.instituteName,
+      body: `New test: ${exam.title} (${exam.subject}). ${startsAt <= new Date() ? `Open now, until ${when(endsAt)}.` : `Starts ${when(startsAt)}.`}`,
+      url, tag: `exam-${exam.id}`,
+    }])
+    return devices
+  } catch (error) {
+    console.error("Could not send the new test to phones.", error)
+    return 0
+  }
+}
+
 export async function publishExam(input: {
   instituteId: string
   user: PlatformUser
@@ -289,6 +311,7 @@ export async function publishExam(input: {
   }
   // Keep the gradable questions in the institute's own question bank (never blocks publishing).
   await captureExamQuestions({ instituteId: membership.instituteId, examId: exam.id, paper, subject, standard: exam.standard })
+  const url = `/give-exam?exam=${encodeURIComponent(token)}`
   return {
     id: exam.id,
     title,
@@ -296,7 +319,8 @@ export async function publishExam(input: {
     status: ExamStatus.PUBLISHED,
     startsAt,
     endsAt,
-    url: `/give-exam?exam=${encodeURIComponent(token)}`,
+    url,
+    devices: input.body.notify === true ? await pushNewExam(exam, startsAt, endsAt, url) : null,
   }
 }
 
@@ -543,6 +567,7 @@ type LeaderboardAttempt = {
   examId: string
   marksObtained: number | null
   correctCount: number | null
+  percentage: number | null
   submittedAt: Date | null
 }
 
@@ -551,6 +576,12 @@ type LeaderboardProfile = {
   name: string
   standard: string
   batch: string | null
+}
+
+/** 1 XP per correct answer. A paper test has only marks, so it gives 1 XP per 5% scored (at most 20). */
+function scorePoints(attempt: LeaderboardAttempt): number {
+  if (attempt.correctCount !== null) return Math.max(0, attempt.correctCount)
+  return Math.min(20, Math.max(0, Math.round((attempt.percentage ?? 0) / 5)))
 }
 
 function rankLeaderboard(
@@ -581,7 +612,7 @@ function rankLeaderboard(
       ...profile,
       completedExams: bestAttempts.length,
       correctAnswers,
-      points: bestAttempts.length * 10 + correctAnswers,
+      points: bestAttempts.reduce((sum, attempt) => sum + 10 + scorePoints(attempt), 0),
     }]
   }).sort((left, right) =>
     right.points - left.points ||
@@ -618,6 +649,7 @@ async function instituteLeaderboard(instituteId: string) {
       examId: true,
       marksObtained: true,
       correctCount: true,
+      percentage: true,
       submittedAt: true,
     },
   })
@@ -970,6 +1002,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
         id: true, title: true, subject: true, standard: true, batch: true,
         conductorName: true, conductorEmail: true, durationMinutes: true, startsAt: true,
         endsAt: true, maxAttempts: true, status: true, archivedAt: true, createdAt: true,
+        mode: true, maximumMarks: true,
         _count: { select: { attempts: true } },
       },
     })
@@ -993,7 +1026,7 @@ export async function dispatchExamRequest(request: PlatformRequest, path: string
         batch: true, email: true, attemptNumber: true, status: true, startedAt: true,
         deadlineAt: true, submittedAt: true, marksObtained: true, maximumMarks: true,
         percentage: true, accuracy: true, correctCount: true, incorrectCount: true,
-        unattemptedCount: true, timeSpent: true, resultDetails: true,
+        unattemptedCount: true, timeSpent: true, resultDetails: true, resultPushedAt: true,
       },
     })
     return { exam: { id: exam.id, title: exam.title, subject: exam.subject }, attempts }

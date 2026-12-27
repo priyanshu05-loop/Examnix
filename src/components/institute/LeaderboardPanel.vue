@@ -45,7 +45,7 @@ watch(() => props.instituteId, () => {
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="font-display text-2xl font-bold">Student leaderboard</h2>
-              <p class="mt-1 max-w-2xl text-sm text-ink/55">Earn 10 XP the first time you complete an exam, plus 1 XP per correct answer from your best attempt. Retries can improve your score but do not let points be farmed.</p>
+              <p class="mt-1 max-w-2xl text-sm text-ink/55">Earn 10 XP the first time you complete an exam, plus 1 XP per correct answer from your best attempt. A paper test gives 10 XP plus 1 XP for every 5% scored. Retries can improve your score but do not let points be farmed.</p>
             </div>
             <button :disabled="loadingLeaderboard" class="min-h-[44px] rounded-lg border border-ink/15 px-3 py-2 text-sm font-bold disabled:opacity-50" @click="loadLeaderboard">{{ loadingLeaderboard ? "Refreshing…" : "Refresh" }}</button>
           </div>

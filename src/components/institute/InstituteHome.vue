@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import {
-  BookOpenCheck, CalendarCheck, CalendarDays, FilePlus2, GraduationCap, IndianRupee, Library, Megaphone, ReceiptText, Trophy, UserPlus, Users,
+  BookOpenCheck, CalendarCheck, CalendarDays, ClipboardPen, FilePlus2, GraduationCap, IndianRupee, Library, Megaphone, ReceiptText, Trophy, UserPlus, Users,
 } from "lucide-vue-next"
 import ActionTile from "@/components/workspace/ActionTile.vue"
 import StatCard from "@/components/workspace/StatCard.vue"
@@ -71,6 +71,7 @@ const attendanceNote = computed(() => {
         <ActionTile label="Add student" hint="New admission" :icon="UserPlus" @open="emit('open', 'students', { action: 'add' })" />
         <ActionTile label="Add teacher" hint="Send an invite" :icon="GraduationCap" @open="emit('open', 'teachers', { action: 'add' })" />
         <ActionTile label="Create test" hint="From a question paper" :icon="FilePlus2" to="/extract" />
+        <ActionTile label="Add test marks" hint="For a test on paper" :icon="ClipboardPen" @open="emit('open', 'exams', { action: 'add' })" />
         <ActionTile label="Post notice" hint="Tell students and teachers" :icon="Megaphone" @open="emit('open', 'notices', { action: 'add' })" />
         <ActionTile label="Timetable" hint="Weekly lectures" :icon="CalendarDays" @open="emit('open', 'timetable')" />
         <ActionTile label="Add expense" hint="Rent, bills and more" :icon="ReceiptText" @open="emit('open', 'expenses', { action: 'add' })" />

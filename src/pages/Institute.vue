@@ -182,7 +182,7 @@ onMounted(loadSession)
       <AttendancePanel v-else-if="tab === 'attendance'" ref="attendancePanel" :institute-id="instituteId" :institute-name="instituteName" />
       <TimetablePanel v-else-if="tab === 'timetable'" :institute-id="instituteId" />
       <NoticesPanel v-else-if="tab === 'notices'" :institute-id="instituteId" :start-add="adding" @started="clear('action')" />
-      <ExamsPanel v-else-if="tab === 'exams'" :institute-id="instituteId" can-publish />
+      <ExamsPanel v-else-if="tab === 'exams'" :institute-id="instituteId" can-publish :start-add="adding" @started="clear('action')" />
       <QuestionBankPanel v-else-if="tab === 'bank'" :institute-id="instituteId" can-delete />
       <LeaderboardPanel v-else-if="tab === 'leaderboard'" :institute-id="instituteId" />
       <MaterialsPanel v-else-if="tab === 'notes'" :institute-id="instituteId" />

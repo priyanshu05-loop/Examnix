@@ -2,6 +2,7 @@ import { MembershipRole, type Prisma } from "../generated/prisma/index.js"
 import { prisma } from "./db.js"
 import { requireMembership, requireUser, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
+import type { TeacherPermission } from "../src/config/teacherPermissions.js"
 import { requireTeacherPermission } from "./teacherPermissions.js"
 import { loadLectures } from "./timetable.js"
 import { parentKey, sendPush, type PushJob } from "./push.js"
@@ -9,7 +10,7 @@ import { parentKey, sendPush, type PushJob } from "./push.js"
 type JsonRecord = Record<string, unknown>
 export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "LEAVE"
 type Assignment = { standard: string; subject: string; batch: string | null }
-type Context = { user: PlatformUser; role: MembershipRole; instituteId: string; instituteName: string; assignments: Assignment[] }
+export type Context = { user: PlatformUser; role: MembershipRole; instituteId: string; instituteName: string; assignments: Assignment[] }
 
 export const STATUSES: AttendanceStatus[] = ["PRESENT", "ABSENT", "LATE", "LEAVE"]
 /** A sheet without a length counts as this long in teacher pay (fees.ts). */
@@ -181,12 +182,12 @@ async function markNotified(context: Context, sessionId: string, body: JsonRecor
   return { ok: true, marked: updated.count }
 }
 
-async function loadContext(request: PlatformRequest, instituteId: string): Promise<Context> {
+export async function loadContext(request: PlatformRequest, instituteId: string, permission: TeacherPermission = "attendance"): Promise<Context> {
   const user = await requireUser(request.headers)
   const membership = await requireMembership(user.id, instituteId, [
     MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.CONDUCTOR, MembershipRole.VIEWER,
   ])
-  await requireTeacherPermission(user, membership, "attendance")
+  await requireTeacherPermission(user, membership, permission)
   const assignments = membership.role === MembershipRole.CONDUCTOR
     ? await prisma.teacherAssignment.findMany({
       where: { instituteId, userId: user.id },
@@ -201,7 +202,7 @@ function compareRoll(a: { rollNumber: string | null; name: string }, b: { rollNu
 }
 
 /** Active students of a class (and batch, when given) who study this subject. */
-async function classStudents(instituteId: string, standard: string, batch: string, subject: string | null) {
+export async function classStudents(instituteId: string, standard: string, batch: string, subject: string | null) {
   const students = await prisma.studentProfile.findMany({
     where: { instituteId, standard, isActive: true, ...(batch ? { batch } : {}) },
     select: {
@@ -219,7 +220,7 @@ function uniqueSorted(values: (string | null | undefined)[]): string[] {
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }))
 }
 
-async function options(context: Context) {
+export async function options(context: Context) {
   const students = await prisma.studentProfile.findMany({
     where: { instituteId: context.instituteId, isActive: true },
     select: { standard: true, batch: true, subjects: true },

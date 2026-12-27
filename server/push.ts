@@ -111,7 +111,7 @@ export async function sendPush(jobs: PushJob[]): Promise<PushResult> {
           if (waiting) { waiting.owners.push(owner); continue }
           const brand = brands.get(job.instituteId)
           if (brand?.stopped) continue
-          const page = row.linkToken ? `/parent/report/${row.linkToken}` : owner.startsWith("student:") ? `/student/portal${job.url || ""}` : job.url?.startsWith("/") ? job.url : `/institute${job.url || ""}`
+          const page = row.linkToken ? `/parent/report/${row.linkToken}` : job.url?.startsWith("/") ? job.url : owner.startsWith("student:") ? `/student/portal${job.url || ""}` : `/institute${job.url || ""}`
           queue.set(key, { row, owners: [owner], payload: JSON.stringify({ title: job.title.slice(0, 120), body: job.body.slice(0, 240), url: `${brand?.path ?? ""}${page}`, tag: job.tag, icon: brand?.iconUrl ? publicApiUrl(brand.iconUrl) : undefined }) })
         }
       }

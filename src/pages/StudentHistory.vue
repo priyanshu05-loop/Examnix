@@ -64,8 +64,10 @@ async function loadHistory() {
   }
 }
 
-function dateTime(value: string): string {
-  return new Date(value).toLocaleString()
+/** A paper test has marks only: no answer counts and no time of day. */
+const isPaper = (result: StudentResult) => result.correctCount == null
+function resultDate(result: StudentResult): string {
+  return isPaper(result) ? new Date(result.submittedAt).toLocaleDateString(undefined, { timeZone: "UTC" }) : new Date(result.submittedAt).toLocaleString()
 }
 </script>
 
@@ -115,7 +117,7 @@ function dateTime(value: string): string {
               <p v-else class="mt-1 text-sm text-ink/60">Submit an institute exam to earn your first points.</p>
               <p v-if="history.leaderboardRank === 1" class="mt-2 text-sm font-bold text-correct">You're at the top — keep it up!</p>
               <p v-else-if="history.pointsToNextRank > 0" class="mt-2 text-sm text-ink/60">{{ history.pointsToNextRank }} more XP to pass the next rank.</p>
-              <p class="mt-3 text-xs leading-relaxed text-ink/50">Earn 10 XP for each exam completed once, plus 1 XP per correct answer on your best attempt. Retries can improve your best score. Other students appear as Learner #rank.</p>
+              <p class="mt-3 text-xs leading-relaxed text-ink/50">Earn 10 XP for each exam completed once, plus 1 XP per correct answer on your best attempt. A paper test gives 1 XP for every 5% scored instead. Retries can improve your best score. Other students appear as Learner #rank.</p>
             </div>
             <div>
               <h2 class="font-display text-lg font-bold">Class leaderboard</h2>
@@ -147,11 +149,11 @@ function dateTime(value: string): string {
             <article v-for="result in history.attempts" :key="result.id" class="flex flex-col items-start justify-between gap-2 py-4 sm:flex-row sm:items-center sm:gap-3">
               <div class="min-w-0">
                 <h3 class="break-words font-display text-lg font-bold">{{ result.exam.title }}</h3>
-                <p class="text-xs leading-relaxed text-ink/55">{{ result.exam.subject }} · Attempt {{ result.attemptNumber }} · {{ dateTime(result.submittedAt) }}</p>
+                <p class="text-xs leading-relaxed text-ink/55">{{ result.exam.subject }} · {{ isPaper(result) ? "Paper test" : `Attempt ${result.attemptNumber}` }} · {{ resultDate(result) }}</p>
               </div>
               <div class="min-w-0 text-left sm:text-right">
                 <p class="font-display text-lg font-bold tabular-nums">{{ result.marksObtained }} / {{ result.maximumMarks }} <span class="text-sm text-ink/55">({{ result.percentage }}%)</span></p>
-                <p class="text-xs leading-relaxed text-ink/55">{{ result.correctCount }} correct · {{ result.incorrectCount }} incorrect · {{ result.unattemptedCount }} unattempted · {{ result.accuracy }}% accuracy</p>
+                <p v-if="!isPaper(result)" class="text-xs leading-relaxed text-ink/55">{{ result.correctCount }} correct · {{ result.incorrectCount }} incorrect · {{ result.unattemptedCount }} unattempted · {{ result.accuracy }}% accuracy</p>
               </div>
             </article>
           </div>
