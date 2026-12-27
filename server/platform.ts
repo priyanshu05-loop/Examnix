@@ -18,6 +18,7 @@ import { dispatchFeesRequest } from "./fees.js"
 import { dispatchTimetableRequest } from "./timetable.js"
 import { dispatchNoticesRequest } from "./notices.js"
 import { dispatchExpensesRequest } from "./expenses.js"
+import { dispatchEnquiriesRequest } from "./enquiries.js"
 import { dispatchPushRequest } from "./push.js"
 import { dispatchParentReportRequest } from "./parentReports.js"
 import { dispatchQuestionBankRequest } from "./questionBank.js"
@@ -405,6 +406,9 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
 
     const expensesResult = await dispatchExpensesRequest(request, path, body)
     if (expensesResult) return expensesResult
+
+    const enquiriesResult = await dispatchEnquiriesRequest(request, path, body)
+    if (enquiriesResult) return enquiriesResult
 
     const pushResult = await dispatchPushRequest(request, path, body)
     if (pushResult) return pushResult

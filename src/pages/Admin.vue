@@ -19,30 +19,35 @@ type Institute = {
   brand: Brand; createdAt: string; students: number; teachers: number
   owner: { name: string; email: string; phone: string; status: "JOINED" | "WAITING" | "EXPIRED" }
 }
+type Demo = { id: string; name: string; institute: string; phone: string; city: string; doneAt: string | null; createdAt: string }
 type Message = { phone: string; message: string; code: string | null }
-type Result = { institutes: Institute[]; send?: Message }
+type Result = { institutes?: Institute[]; demos?: Demo[]; send?: Message }
 
 const router = useRouter()
 const state = ref<"loading" | "ready" | "missing" | "error">("loading")
 const institutes = ref<Institute[]>([])
+const demos = ref<Demo[]>([])
+const showDone = ref(false)
+const waiting = computed(() => demos.value.filter((demo) => !demo.doneAt))
 const error = ref("")
 const busy = ref(false)
 const { toast, showToast } = useToast()
 useHead({ title: "Founder page" })
 
 async function api(path: string, method = "GET", body?: unknown): Promise<Result> {
-  const response = await fetch(platformApiUrl(`/api/platform/admin/institutes${path}`), {
+  const response = await fetch(platformApiUrl(`/api/platform/admin${path}`), {
     method, credentials: "same-origin", ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
   })
   const result = await response.json().catch(() => ({})) as Result & { error?: string }
   if (!response.ok) throw Object.assign(new Error(result.error || `Something went wrong (${response.status}). Please try again.`), { status: response.status })
-  institutes.value = result.institutes
+  if (result.institutes) institutes.value = result.institutes
+  if (result.demos) demos.value = result.demos
   return result
 }
 async function load() {
   state.value = "loading"
   try {
-    await api("")
+    await Promise.all([api("/institutes"), api("/demos")])
     state.value = "ready"
   } catch (reason) {
     const status = (reason as { status?: number }).status
@@ -95,10 +100,10 @@ const save = () => run(async () => {
   if (!editing.value && !logo.value) throw new Error("Add the institute's logo.")
   const { name, appName, color } = form.value
   if (editing.value) {
-    await api(`/${editing.value.brand.id}`, "PATCH", { name, appName, color, ...logo.value })
+    await api(`/institutes/${editing.value.brand.id}`, "PATCH", { name, appName, color, ...logo.value })
     showToast("Saved")
   } else {
-    const result = await api("", "POST", { ...form.value, ...logo.value })
+    const result = await api("/institutes", "POST", { ...form.value, ...logo.value })
     message.value = result.send ?? null
     sending.value = institutes.value[0] ?? null
   }
@@ -116,7 +121,7 @@ function openSend(item: Institute) {
   owner.value = { ownerName: item.owner.name, ownerEmail: item.owner.email, ownerPhone: item.owner.phone }
 }
 const makeMessage = () => run(async () => {
-  message.value = (await api(`/${sending.value!.brand.id}/owner-link`, "POST", owner.value)).send ?? null
+  message.value = (await api(`/institutes/${sending.value!.brand.id}/owner-link`, "POST", owner.value)).send ?? null
 })
 async function copy(text: string) {
   try {
@@ -131,10 +136,12 @@ function toggle(item: Institute) {
   const stop = !item.brand.stopped
   if (stop && !window.confirm(`Stop ${item.brand.name}? The owner, teachers, students and parents can't open the app until you start it again. Nothing is deleted.`)) return
   void run(async () => {
-    await api(`/${item.brand.id}`, "PATCH", { stopped: stop })
+    await api(`/institutes/${item.brand.id}`, "PATCH", { stopped: stop })
     showToast(`${item.brand.name} is ${stop ? "stopped" : "running again"}`)
   })
 }
+const demoMessage = (demo: Demo) => `Hello ${demo.name}! You asked for a free demo of Examnix for ${demo.institute}. When can we show it to you?`
+const setDone = (demo: Demo) => run(async () => { await api(`/demos/${demo.id}`, "PATCH", { done: !demo.doneAt }) })
 async function signOut() {
   try {
     await signOutStaff()
@@ -165,6 +172,20 @@ async function signOut() {
           </div>
         </header>
         <p v-if="error && !formOpen && !sending" class="mt-4 rounded-xl border border-redmargin/30 bg-white p-3 text-sm text-redmargin" role="alert">{{ error }}</p>
+        <section v-if="demos.length" class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]" aria-labelledby="demos-heading">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="demos-heading" class="font-display text-lg font-bold">Demo requests <span class="text-ink/50">{{ waiting.length || "" }}</span></h2>
+            <button v-if="demos.length > waiting.length" class="min-h-[44px] text-sm font-bold text-pen" @click="showDone = !showDone">{{ showDone ? "Hide done" : "Show done" }}</button>
+          </div>
+          <p v-if="!waiting.length && !showDone" class="mt-1 text-sm text-ink/65">Nobody is waiting for a call.</p>
+          <ul class="divide-y divide-ink/[0.07]">
+            <li v-for="demo in showDone ? demos : waiting" :key="demo.id" class="flex flex-wrap items-center gap-2 py-3">
+              <div class="min-w-0 flex-1 basis-56"><b class="block break-words">{{ demo.institute }}</b><p class="break-words text-sm text-ink/65">{{ demo.name }} · {{ demo.city }} · <a :href="`tel:${demo.phone}`" class="text-pen underline">{{ demo.phone }}</a> · {{ shortDate(demo.createdAt) }}</p></div>
+              <a :href="whatsappLink(demo.phone, demoMessage(demo))" target="_blank" rel="noopener" class="action bg-[#1C7C3C] text-white"><MessageCircle class="h-4 w-4" aria-hidden="true" />WhatsApp</a>
+              <button class="action border-2 border-ink/10" :disabled="busy" @click="setDone(demo)">{{ demo.doneAt ? "Not done" : "Done" }}</button>
+            </li>
+          </ul>
+        </section>
         <p v-if="!institutes.length" class="mt-6 rounded-2xl bg-white p-8 text-center text-ink/70 ring-1 ring-ink/[0.07]">No institutes yet. Add the first one, then send its owner their access code.</p>
 
         <ul class="mt-5 grid gap-4 md:grid-cols-2">

@@ -19,6 +19,7 @@
           <div class="hidden md:flex items-center gap-7 text-[15px] font-medium text-ink/60">
             <a href="#how" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.how') }}</a>
             <a href="#features" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.features') }}</a>
+            <a href="#demo" class="hover:text-ink transition-colors nb-anchor">Free demo</a>
             <a href="#faq" class="hover:text-ink transition-colors nb-anchor">{{ t('home.nav.faq') }}</a>
             <a v-if="session.signedIn.value" href="/boarddeck" class="hover:text-ink transition-colors">Boarddeck</a>
             <a href="/priza" class="inline-flex items-center gap-1.5 hover:text-ink transition-colors"><img src="/images/priza-avatar.svg" alt="" aria-hidden="true" class="h-6 w-6 rounded-full" />{{ t('nav.priza') }}</a>
@@ -133,36 +134,6 @@
               <img src="/images/notebook/doodle-arrow.webp" alt="" loading="lazy" decoding="async" class="w-20 pointer-events-none select-none" style="filter: drop-shadow(0 4px 10px rgba(27,30,60,0.08));" />
             </div>
             <span ref="note2" class="absolute -bottom-9 right-2 font-hand text-xl text-pen rotate-2 opacity-0">↑ ready for your next cohort</span>
-          </div>
-        </div>
-      </section>
-
-      <section id="testimonials" class="paper relative border-y-2 border-ink/[0.07] py-16 lg:py-20" aria-labelledby="testimonials-title">
-        <div class="mx-auto max-w-6xl px-5">
-          <div class="mx-auto max-w-2xl text-center">
-            <p class="font-mono text-[11px] uppercase tracking-[0.3em] text-ink/45">Institute feedback · sample copy</p>
-            <h2 id="testimonials-title" class="mt-3 font-display text-3xl font-extrabold tracking-tight text-ink md:text-5xl">A clearer exam experience for every team.</h2>
-            <p class="mt-4 text-sm leading-relaxed text-ink/60">These fictional placeholders show how institute feedback could appear. They are not real customer testimonials; replace them with verified feedback before publishing.</p>
-          </div>
-          <div class="mt-9 grid gap-5 md:grid-cols-3">
-            <article class="relative rounded-xl bg-white p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.22)] ring-1 ring-ink/[0.06]">
-              <div class="tape" aria-hidden="true"></div>
-              <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-pen">Illustrative sample</p>
-              <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"We can prepare an assessment, publish it for a class, and review submissions from one workspace."</blockquote>
-              <p class="mt-5 border-t border-dashed border-ink/10 pt-3 text-xs font-semibold text-ink/55">Sample institute administrator</p>
-            </article>
-            <article class="relative rounded-xl bg-hlyellow/45 p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.22)]">
-              <div class="tape" aria-hidden="true"></div>
-              <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-ink/65">Illustrative sample</p>
-              <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"Students join with an institute link and access code, while our team keeps track of each exam."</blockquote>
-              <p class="mt-5 border-t border-dashed border-ink/15 pt-3 text-xs font-semibold text-ink/60">Sample exam coordinator</p>
-            </article>
-            <article class="relative rounded-xl bg-hlgreen/55 p-5 pt-8 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.22)]">
-              <div class="tape" aria-hidden="true"></div>
-              <p class="font-mono text-[9px] uppercase tracking-[0.2em] text-ink/65">Illustrative sample</p>
-              <blockquote class="mt-3 font-display text-lg font-bold leading-snug text-ink">"Student histories and subject reports give our academic team a useful view after each assessment."</blockquote>
-              <p class="mt-5 border-t border-dashed border-ink/15 pt-3 text-xs font-semibold text-ink/60">Sample academic lead</p>
-            </article>
           </div>
         </div>
       </section>
@@ -345,6 +316,8 @@
         </div>
       </section>
 
+      <DemoForm />
+
       <!-- ═══════════ FAQ ═══════════ -->
       <section id="faq" class="relative bg-white border-t-2 border-ink/[0.07] py-16 lg:py-24 md:py-32">
         <div class="mx-auto max-w-3xl px-5">
@@ -431,6 +404,7 @@ import { ArrowRight, ArrowUp, Plus } from 'lucide-vue-next'
 import { t } from '@/lib/i18n'
 import { useSession, portalHome } from '@/lib/useSession'
 import CircularText from '@/components/CircularText.vue'
+import DemoForm from '@/components/DemoForm.vue'
 import LangSwitch from '@/components/LangSwitch.vue'
 import ImageTrail from '@/components/ImageTrail.vue'
 import Crosshair from '@/components/Crosshair.vue'

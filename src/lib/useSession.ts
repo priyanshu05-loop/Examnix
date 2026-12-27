@@ -95,7 +95,7 @@ export function staffHome(memberships: { role: string }[] | undefined): string {
   return "/institute"
 }
 
-/** Only the admin page, PDF to CBT and the sibling apps (Priza, Boarddeck) on this site are accepted as ?next= targets. */
+/** Only the admin page, PDF to CBT, a test and the sibling apps (Priza, Boarddeck) on this site are accepted as ?next= targets. */
 export function safeNextPath(next: unknown): string {
-  return typeof next === "string" && /^\/(?:priza|boarddeck|admin|extract|review)(?:[/?#]|$)/.test(next) ? next : ""
+  return typeof next === "string" && /^\/(?:priza|boarddeck|admin|extract|review|give-exam)(?:[/?#]|$)/.test(next) ? next : ""
 }

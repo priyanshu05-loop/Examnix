@@ -8,7 +8,7 @@ import { absoluteApiUrl, loadBrand, setBrand, type InstituteBrand } from "./prof
 
 // Owner/admin: the institute's logo, address and contact details. They appear on
 // receipts, pay slips, ID cards and parent reports.
-const props = defineProps<{ instituteId: string }>()
+const props = defineProps<{ instituteId: string; isOwner: boolean }>()
 const emit = defineEmits<{ renamed: [name: string] }>()
 
 const brand = ref<InstituteBrand | null>(null)
@@ -16,14 +16,14 @@ const editing = ref(false)
 const saving = ref(false)
 const error = ref("")
 const saved = ref(false)
-const form = ref({ name: "", address: "", phone: "", email: "", gstin: "" })
+const form = ref({ name: "", address: "", phone: "", email: "", gstin: "", upiId: "", showFeesToStudents: true })
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const logoSrc = computed(() => absoluteApiUrl(brand.value?.logoUrl ?? null))
 const incomplete = computed(() => Boolean(brand.value && (!brand.value.logoUrl || !brand.value.address || !brand.value.phone)))
 
 function fillForm(value: InstituteBrand) {
-  form.value = { name: value.name, address: value.address || "", phone: value.phone || "", email: value.email || "", gstin: value.gstin || "" }
+  form.value = { name: value.name, address: value.address || "", phone: value.phone || "", email: value.email || "", gstin: value.gstin || "", upiId: value.upiId || "", showFeesToStudents: value.showFeesToStudents }
 }
 
 async function load(force = false) {
@@ -131,6 +131,9 @@ watch(() => props.instituteId, () => {
       <label><span class="field-label">Phone</span><input v-model="form.phone" inputmode="tel" maxlength="14" class="field" placeholder="98xxxxxxxx" autocomplete="tel" /></label>
       <label><span class="field-label">Email <small class="text-ink/40">(optional)</small></span><input v-model="form.email" type="email" maxlength="254" class="field" autocomplete="email" /></label>
       <label class="sm:col-span-2"><span class="field-label">GSTIN <small class="text-ink/40">(optional, printed on fee receipts)</small></span><input v-model="form.gstin" maxlength="15" class="field uppercase" placeholder="27ABCDE1234F1Z5" /></label>
+      <label class="sm:col-span-2"><span class="field-label">UPI ID for fees <small class="text-ink/60">(optional)</small></span><input v-model.trim="form.upiId" maxlength="160" class="field read-only:bg-paper" placeholder="name@bank" autocapitalize="none" autocomplete="off" spellcheck="false" :readonly="!isOwner" />
+        <small class="mt-1 block text-ink/65">{{ isOwner ? "Parents see a QR code on their report and pay straight to this ID. Check every letter, then scan the QR once to test it." : "Only the owner can change this." }}</small></label>
+      <label class="flex min-h-[44px] items-center gap-3 sm:col-span-2"><input v-model="form.showFeesToStudents" type="checkbox" class="h-5 w-5 accent-pen" /><span class="text-sm font-bold">Students can see their own fees in the app</span></label>
       <div class="flex gap-2 sm:col-span-2">
         <button type="button" class="min-h-[48px] flex-1 rounded-xl border-2 border-ink/10 bg-white text-sm font-bold" @click="editing = false; brand && fillForm(brand)">Cancel</button>
         <button type="submit" class="min-h-[48px] flex-1 rounded-xl bg-pen text-sm font-bold text-white disabled:opacity-50" :disabled="saving">{{ saving ? "Saving…" : "Save details" }}</button>

@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import {
-  BookOpenCheck, Building2, CalendarCheck, CalendarDays, FileText, GraduationCap, House, IndianRupee, KeyRound, Library, ListChecks, Megaphone, ReceiptText, ShieldCheck, Smartphone, Trophy, Users,
+  BookOpenCheck, Building2, CalendarCheck, CalendarDays, FileText, GraduationCap, House, IndianRupee, KeyRound, Library, ListChecks, Megaphone, PhoneCall, ReceiptText, ShieldCheck, Smartphone, Trophy, Users,
 } from "lucide-vue-next"
 import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue"
 import ActionTile from "@/components/workspace/ActionTile.vue"
@@ -15,6 +15,7 @@ import type { NavGroup } from "@/components/workspace/types"
 import InstituteHome from "@/components/institute/InstituteHome.vue"
 import StudentsPanel from "@/components/institute/StudentsPanel.vue"
 import StudentResultsPanel from "@/components/institute/StudentResultsPanel.vue"
+import EnquiriesPanel from "@/components/institute/EnquiriesPanel.vue"
 import TeachersPanel from "@/components/institute/TeachersPanel.vue"
 import AccessCodeForm from "@/components/institute/AccessCodeForm.vue"
 import AttendancePanel from "@/components/institute/AttendancePanel.vue"
@@ -44,7 +45,7 @@ type SessionInfo = {
 
 const MANAGER_MENU: NavGroup[] = [
   { items: [{ id: "home", label: "Home", icon: House }] },
-  { label: "People", items: [{ id: "students", label: "Students", icon: Users }, { id: "teachers", label: "Teachers", icon: GraduationCap }] },
+  { label: "People", items: [{ id: "students", label: "Students", icon: Users }, { id: "enquiries", label: "Enquiries", icon: PhoneCall }, { id: "teachers", label: "Teachers", icon: GraduationCap }] },
   { label: "Every day", items: [{ id: "attendance", label: "Attendance", icon: CalendarCheck }, { id: "timetable", label: "Timetable", icon: CalendarDays }, { id: "notices", label: "Notices", icon: Megaphone }] },
   { label: "Tests and notes", items: [
     { id: "exams", label: "Exams & results", icon: ListChecks }, { id: "bank", label: "Question bank", icon: Library },
@@ -90,6 +91,7 @@ const { tab, detail, go, clear } = useWorkspaceTab(pages, mayLeave)
 const studentId = detail("student")
 const teacherId = detail("teacher")
 const part = detail("part")
+const enquiryId = detail("enquiry")
 const adding = computed(() => route.query.action === "add")
 
 function select(id: string) {
@@ -177,7 +179,8 @@ onMounted(loadSession)
 
     <template v-else-if="isManager">
       <InstituteHome v-if="tab === 'home'" :institute-id="instituteId" @open="(page, extra) => go(page, extra)" />
-      <StudentsPanel v-else-if="tab === 'students'" :institute-id="instituteId" :institute-name="instituteName" :student-id="studentId" :start-add="adding" @open="(id) => go('students', id ? { student: id } : {})" @fees="(id) => go('fees', { student: id })" @started="clear('action')" />
+      <StudentsPanel v-else-if="tab === 'students'" :institute-id="instituteId" :institute-name="instituteName" :student-id="studentId" :start-add="adding" :enquiry-id="enquiryId" @open="(id) => go('students', id ? { student: id } : {})" @fees="(id) => go('fees', { student: id })" @started="clear('action', 'enquiry')" />
+      <EnquiriesPanel v-else-if="tab === 'enquiries'" :institute-id="instituteId" :institute-name="instituteName" :start-add="adding" @started="clear('action')" @make-student="(id) => go('students', { action: 'add', enquiry: id })" @open-student="(id) => go('students', { student: id })" />
       <TeachersPanel v-else-if="tab === 'teachers'" :institute-id="instituteId" :institute-name="instituteName" :teacher-id="teacherId" :start-add="adding" @open="(id) => go('teachers', id ? { teacher: id } : {})" @pay="go('fees', { part: 'teachers' })" @started="clear('action')" />
       <AttendancePanel v-else-if="tab === 'attendance'" ref="attendancePanel" :institute-id="instituteId" :institute-name="instituteName" />
       <TimetablePanel v-else-if="tab === 'timetable'" :institute-id="instituteId" />
@@ -189,7 +192,7 @@ onMounted(loadSession)
       <FeesPanel v-else-if="tab === 'fees'" :key="part" :institute-id="instituteId" :institute-name="instituteName" :is-owner="membership.role === 'OWNER'" :student-id="studentId" :start-part="part === 'teachers' ? 'teachers' : 'students'" />
       <ExpensesPanel v-else-if="tab === 'expenses'" :institute-id="instituteId" :is-owner="membership.role === 'OWNER'" :start-add="adding" @started="clear('action')" @open="go($event)" />
       <template v-else-if="tab === 'profile'">
-        <InstituteProfileCard :institute-id="instituteId" @renamed="renamed" />
+        <InstituteProfileCard :institute-id="instituteId" :is-owner="membership.role === 'OWNER'" @renamed="renamed" />
         <PlanBilling v-if="BILLING_ENABLED" :institute-id="instituteId" />
       </template>
       <OurAppPanel v-else-if="tab === 'app'" :institute-id="instituteId" />

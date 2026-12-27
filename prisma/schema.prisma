@@ -71,6 +71,10 @@ model Institute {
   contactPhone   String?
   contactEmail   String?
   gstin          String?
+  // Parents pay fees to this UPI ID (QR on the parent report). Only the owner can change it.
+  upiId                String?
+  // Whether students see their own fees in the portal. Empty = yes.
+  showFeesToStudents   Boolean?
   subscriptionPayments SubscriptionPayment[]
   teacherProfiles      TeacherProfile[]
   attendanceSessions   AttendanceSession[]
@@ -694,6 +698,62 @@ model PushSubscription {
 }
 
 // Money the institute spent (rent, electricity…). Teacher pay lives in TeacherPayment. Never deleted, only voided.
+// A parent says "I have paid" by UPI. It never counts as money until the owner checks it and a FeePayment is saved.
+model PaymentClaim {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String    @db.ObjectId
+  studentProfileId String    @db.ObjectId
+  amount           Int
+  reference        String    // 12-digit UPI reference (UTR)
+  status           String    @default("PENDING") // PENDING | CONFIRMED | REJECTED
+  paymentId        String?   @db.ObjectId
+  checkedByName    String?
+  checkedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([instituteId, reference])
+  @@index([instituteId, status, createdAt])
+  @@index([studentProfileId, status])
+}
+
+// Someone who asked about admission (server/enquiries.ts).
+model Enquiry {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId      String    @db.ObjectId
+  name             String
+  phone            String
+  parentName       String?
+  standard         String?
+  subjects         String?
+  source           String
+  status           String    @default("NEW")
+  nextFollowUp     DateTime?
+  notes            String?
+  studentProfileId String?   @db.ObjectId
+  joinedAt         DateTime?
+  recordedByName   String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([instituteId, createdAt])
+  @@index([instituteId, phone])
+}
+
+// "Free demo" form on the Examnix home page, read on /admin.
+model DemoRequest {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  institute String
+  phone     String
+  city      String
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([createdAt])
+}
+
 model Expense {
   id               String    @id @default(auto()) @map("_id") @db.ObjectId
   instituteId      String    @db.ObjectId

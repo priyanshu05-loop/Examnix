@@ -20,8 +20,9 @@ import {
   whatsappLink,
   type DirectoryStudent,
 } from "./api"
+import type { Enquiry } from "@/config/enquiries"
 
-const props = defineProps<{ instituteId: string; instituteName: string; studentId?: string; startAdd?: boolean }>()
+const props = defineProps<{ instituteId: string; instituteName: string; studentId?: string; startAdd?: boolean; enquiryId?: string }>()
 watch(() => props.instituteId, (id) => void loadBrand(id), { immediate: true })
 const emit = defineEmits<{ changed: []; open: [studentId: string]; fees: [studentId: string]; started: [] }>()
 
@@ -114,7 +115,24 @@ const replacedCode = ref(false)
 const createdParentPhone = ref("")
 const createdParentName = ref("")
 
+// "Make student" on an enquiry: the form opens filled in, and saving marks the enquiry as joined.
+const fromEnquiry = ref("")
+async function fillFromEnquiry(id: string) {
+  try {
+    const { enquiry } = await instituteApi<{ enquiry: Enquiry }>(props.instituteId, `/enquiries/${id}`)
+    if (!formOpen.value || editing.value || created.value) return
+    Object.assign(form.value, {
+      name: enquiry.name, parentName: enquiry.parentName || "", parentPhone: enquiry.phone,
+      standard: enquiry.standard || form.value.standard, subjects: enquiry.subjects || "",
+    })
+    fromEnquiry.value = id
+  } catch (reason) {
+    formError.value = errorText(reason)
+  }
+}
+
 function openAdd() {
+  fromEnquiry.value = ""
   editing.value = null
   form.value = emptyForm()
   showMore.value = false
@@ -127,6 +145,7 @@ function openAdd() {
 }
 
 function openEdit(student: DirectoryStudent) {
+  fromEnquiry.value = ""
   editing.value = student
   form.value = {
     name: student.name, standard: student.standard, rollNumber: student.rollNumber || "", batch: student.batch || "",
@@ -185,6 +204,15 @@ async function saveStudent() {
       const result = await instituteApi<{ student: DirectoryStudent; accessCode: string; accessCodeExpiresAt: string }>(
         props.instituteId, "/students", { method: "POST", body },
       )
+      if (fromEnquiry.value) {
+        const enquiry = fromEnquiry.value
+        fromEnquiry.value = ""
+        try {
+          await instituteApi(props.instituteId, `/enquiries/${enquiry}`, { method: "PATCH", body: { studentProfileId: result.student.id } })
+        } catch (reason) {
+          showToast(`Student added, but the enquiry is not marked as joined: ${errorText(reason)}`)
+        }
+      }
       try {
         await savePhoto(result.student.id)
       } catch (reason) {
@@ -357,6 +385,7 @@ watch(() => props.instituteId, () => { codeQueue.value = []; toolsOpen.value = f
 watch(() => props.startAdd, (start) => {
   if (!start) return
   openAdd()
+  if (props.enquiryId) void fillFromEnquiry(props.enquiryId)
   emit("started")
 }, { immediate: true })
 

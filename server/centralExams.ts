@@ -320,37 +320,124 @@ export async function publishExam(input: {
     startsAt,
     endsAt,
     url,
-    devices: input.body.notify === true ? await pushNewExam(exam, startsAt, endsAt, url) : null,
+    devices: input.body.notify === true ? await pushNewExam(exam, startsAt, endsAt, `/give-exam?test=${exam.id}`) : null,
   }
 }
 
-export async function getPublicExam(token: string) {
-  if (token.length < 32 || token.length > 200) fail(404, "This exam link is invalid or unavailable.")
-  const exam = await prisma.exam.findUnique({
-    where: { shareTokenHash: hashOpaqueToken(token) },
-    select: {
-      id: true, title: true, subject: true, standard: true, batch: true, durationMinutes: true,
-      startsAt: true, endsAt: true, maxAttempts: true, status: true, paperBlobPath: true,
-    },
-  })
-  if (!exam || exam.status !== ExamStatus.PUBLISHED || !exam.paperBlobPath) fail(404, "This exam link is invalid or unavailable.")
-  const paper = await readPaper(exam.paperBlobPath)
+const OPEN_EXAM_SELECT = {
+  id: true, instituteId: true, title: true, subject: true, standard: true, batch: true, durationMinutes: true,
+  startsAt: true, endsAt: true, maxAttempts: true, status: true, paperBlobPath: true,
+} as const
+type OpenExam = Prisma.ExamGetPayload<{ select: typeof OPEN_EXAM_SELECT }>
+type ExamStudent = { id: string; instituteId: string; name: string; standard: string; batch: string | null; rollNumber: string | null }
+
+function examInfo(exam: OpenExam) {
   return {
-    exam: {
-      id: exam.id, title: exam.title, subject: exam.subject, standard: exam.standard,
-      batch: exam.batch, durationMinutes: exam.durationMinutes, startsAt: exam.startsAt,
-      endsAt: exam.endsAt, maxAttempts: exam.maxAttempts, status: exam.status,
-    },
-    paper: publicPaper(paper),
+    id: exam.id, title: exam.title, subject: exam.subject, standard: exam.standard,
+    batch: exam.batch, durationMinutes: exam.durationMinutes, startsAt: exam.startsAt,
+    endsAt: exam.endsAt, maxAttempts: exam.maxAttempts, status: exam.status,
   }
 }
 
+async function examByToken(token: string): Promise<OpenExam> {
+  if (token.length < 32 || token.length > 200) fail(404, "This exam link is invalid or unavailable.")
+  const exam = await prisma.exam.findUnique({ where: { shareTokenHash: hashOpaqueToken(token) }, select: OPEN_EXAM_SELECT })
+  if (!exam || exam.status !== ExamStatus.PUBLISHED || !exam.paperBlobPath) fail(404, "This exam link is invalid or unavailable.")
+  return exam
+}
+
+/** What anyone with the link may see. Never the questions: they are sent only when a checked student starts. */
+export async function getPublicExam(token: string) {
+  return { exam: examInfo(await examByToken(token)) }
+}
+
+function requireOpen(exam: OpenExam, now: Date): void {
+  if (now < exam.startsAt) fail(403, "This exam has not started yet.")
+  if (now > exam.endsAt) fail(410, "This exam has ended.")
+}
+
+const same = (left: string | null, right: string | null) => (left || "").trim().toLocaleLowerCase() === (right || "").trim().toLocaleLowerCase()
+
+function requireEnrolled(exam: OpenExam, student: ExamStudent): void {
+  if (exam.standard && !same(student.standard, exam.standard)) fail(403, "This student is not enrolled in the exam's standard.")
+  if (exam.batch && !same(student.batch, exam.batch)) fail(403, "This student is not enrolled in the exam's batch.")
+}
+
+function requestKey(value: unknown): string {
+  const key = requiredText(value, "Attempt request key", 100)
+  if (!/^[\w-]{20,100}$/.test(key)) fail(400, "Attempt request key must be a secure random value.")
+  return key
+}
+
+/** The student's unfinished attempt with time left, if there is one. */
+function runningAttempt(examId: string, studentId: string) {
+  return prisma.examAttempt.findFirst({
+    where: { examId, studentProfileId: studentId, status: AttemptStatus.IN_PROGRESS, deadlineAt: { gt: new Date() } },
+    orderBy: { startedAt: "desc" },
+  })
+}
+
+/** Starts a test, or carries on with the unfinished one. The caller has already checked who the student is. */
+async function beginAttempt(
+  exam: OpenExam, student: ExamStudent, startRequestKey: string,
+  details: () => { rollNumber: string; batch: string | null; email: string | null },
+) {
+  const now = new Date()
+  requireOpen(exam, now)
+  requireEnrolled(exam, student)
+  // Read the paper first, so a storage problem never uses up an attempt.
+  const paper = publicPaper(await readPaper(exam.paperBlobPath!))
+  const reply = (attempt: { id: string; deadlineAt: Date; answers: Prisma.JsonValue; timeSpent: Prisma.JsonValue }, attemptSecret: string) => ({
+    attemptId: attempt.id, attemptSecret, deadlineAt: attempt.deadlineAt, answers: attempt.answers, timeSpent: attempt.timeSpent, paper,
+    student: { name: student.name, standard: student.standard, rollNumber: student.rollNumber || "", batch: student.batch || "" },
+  })
+  const repeated = await prisma.examAttempt.findUnique({ where: { examId_startRequestKey: { examId: exam.id, startRequestKey } } })
+  if (repeated && repeated.studentProfileId !== student.id) fail(409, "This attempt request key is already in use.")
+  const existing = repeated ?? await runningAttempt(exam.id, student.id)
+  if (existing) {
+    const secret = attemptToken(exam.id, existing.startRequestKey)
+    if (existing.attemptSecretHash === hashOpaqueToken(secret)) return reply(existing, secret)
+    if (repeated) fail(409, "This attempt request key is already in use.")
+  }
+  // A paused institute: tests already running can be finished, new ones can't start.
+  await requireRunning(student.instituteId)
+  const { rollNumber, batch, email } = details()
+  const attemptSecret = attemptToken(exam.id, startRequestKey)
+  try {
+    const attempt = await prisma.$transaction(async (tx) => {
+      const count = await tx.examAttempt.count({ where: { examId: exam.id, studentProfileId: student.id } })
+      if (count >= exam.maxAttempts) fail(409, "You have used all allowed attempts for this exam.")
+      return tx.examAttempt.create({
+        data: {
+          examId: exam.id,
+          studentProfileId: student.id,
+          studentName: student.name,
+          standard: student.standard,
+          rollNumber,
+          batch,
+          email,
+          attemptNumber: count + 1,
+          attemptSecretHash: hashOpaqueToken(attemptSecret),
+          startRequestKey,
+          deadlineAt: new Date(Math.min(now.getTime() + exam.durationMinutes * 60_000, exam.endsAt.getTime())),
+        },
+      })
+    })
+    return reply(attempt, attemptSecret)
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2002" || error.code === "P2034")) {
+      fail(409, "This test was just started somewhere else. Open it again to continue.")
+    }
+    throw error
+  }
+}
+
+/** Exam link + student access code (no sign-in needed). */
 export async function startAttempt(token: string, bodyValue: unknown, headers: PlatformRequest["headers"]) {
   const body = bodyObject(bodyValue)
-  const publicExam = await getPublicExam(token)
+  const exam = await examByToken(token)
   const now = new Date()
-  if (now < publicExam.exam.startsAt) fail(403, "This exam has not started yet.")
-  if (now > publicExam.exam.endsAt) fail(410, "This exam has ended.")
+  requireOpen(exam, now)
   const studentCode = requiredText(body.studentCode, "Student access code", 100)
   await enforceStudentCodeRateLimit(headers)
   const profile = await prisma.studentProfile.findUnique({
@@ -358,71 +445,48 @@ export async function startAttempt(token: string, bodyValue: unknown, headers: P
   })
   if (!profile || !profile.isActive || profile.accessCodeRevokedAt ||
       (profile.accessCodeExpiresAt && profile.accessCodeExpiresAt <= now) ||
-      profile.instituteId !== (await prisma.exam.findUnique({ where: { id: publicExam.exam.id }, select: { instituteId: true } }))?.instituteId) {
+      profile.instituteId !== exam.instituteId) {
     fail(403, "The student access code is invalid for this institute.")
   }
   await resetStudentCodeRateLimit(headers)
-  if (publicExam.exam.standard && profile.standard !== publicExam.exam.standard) fail(403, "This student is not enrolled in the exam's standard.")
-  if (publicExam.exam.batch && profile.batch !== publicExam.exam.batch) fail(403, "This student is not enrolled in the exam's batch.")
-
-  const startRequestKey = requiredText(body.startRequestKey, "Attempt request key", 100)
-  if (!/^[\w-]{20,100}$/.test(startRequestKey)) fail(400, "Attempt request key must be a secure random value.")
-  const existing = await prisma.examAttempt.findUnique({
-    where: { examId_startRequestKey: { examId: publicExam.exam.id, startRequestKey } },
-  })
-  if (existing) {
-    const secret = attemptToken(existing.examId, existing.startRequestKey)
-    if (existing.attemptSecretHash !== hashOpaqueToken(secret) || existing.studentProfileId !== profile.id) fail(409, "This attempt request key is already in use.")
-    return { attemptId: existing.id, attemptSecret: secret, deadlineAt: existing.deadlineAt, paper: publicExam.paper }
-  }
-  // A paused institute: tests already running can be finished, new ones can't start.
-  await requireRunning(profile.instituteId)
-  const studentName = requiredText(body.name, "Full name", 100)
-  const standard = requiredText(body.standard, "Standard", 80)
-  const rollNumber = requiredText(body.rollNumber, "Roll number", 80)
-  const batch = optionalText(body.batch, "Batch", 100)
-  const email = optionalText(body.email, "Email", 254)?.toLowerCase() || null
-  if (studentName.toLocaleLowerCase() !== profile.name.toLocaleLowerCase() ||
-      standard.toLocaleLowerCase() !== profile.standard.toLocaleLowerCase() ||
-      rollNumber.toLocaleLowerCase() !== (profile.rollNumber || "").toLocaleLowerCase()) {
-    fail(403, "The registration details do not match the student profile for this access code.")
-  }
-  if (profile.batch && batch?.toLocaleLowerCase() !== profile.batch.toLocaleLowerCase()) {
-    fail(403, "The batch does not match the student profile for this access code.")
-  }
-
-  const attemptSecret = attemptToken(publicExam.exam.id, startRequestKey)
-  const attemptSecretHash = hashOpaqueToken(attemptSecret)
-  const maxEnd = Math.min(now.getTime() + publicExam.exam.durationMinutes * 60_000, publicExam.exam.endsAt.getTime())
-  try {
-    const attempt = await prisma.$transaction(async (tx) => {
-      const count = await tx.examAttempt.count({
-        where: { examId: publicExam.exam.id, studentProfileId: profile.id },
-      })
-      if (count >= publicExam.exam.maxAttempts) fail(409, "You have used all allowed attempts for this exam.")
-      return tx.examAttempt.create({
-        data: {
-          examId: publicExam.exam.id,
-          studentProfileId: profile.id,
-          studentName: profile.name,
-          standard: profile.standard,
-          rollNumber: profile.rollNumber || rollNumber,
-          batch: profile.batch || batch,
-          email: profile.email || email,
-          attemptNumber: count + 1,
-          attemptSecretHash,
-          startRequestKey,
-          deadlineAt: new Date(maxEnd),
-        },
-      })
-    })
-    return { attemptId: attempt.id, attemptSecret, deadlineAt: attempt.deadlineAt, paper: publicExam.paper }
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      fail(409, "An attempt was started at the same time. Refresh the link and try again.")
+  return await beginAttempt(exam, profile, requestKey(body.startRequestKey), () => {
+    const studentName = requiredText(body.name, "Full name", 100)
+    const standard = requiredText(body.standard, "Standard", 80)
+    const rollNumber = requiredText(body.rollNumber, "Roll number", 80)
+    const batch = optionalText(body.batch, "Batch", 100)
+    const email = optionalText(body.email, "Email", 254)?.toLowerCase() || null
+    if (!same(studentName, profile.name) || !same(standard, profile.standard) || !same(rollNumber, profile.rollNumber)) {
+      fail(403, "The registration details do not match the student profile for this access code.")
     }
-    throw error
-  }
+    if (profile.batch && !same(batch, profile.batch)) fail(403, "The batch does not match the student profile for this access code.")
+    return { rollNumber: profile.rollNumber || rollNumber, batch: profile.batch || batch, email: profile.email || email }
+  })
+}
+
+/** A test of the signed-in student's own institute, class and batch. */
+async function examForStudent(examId: string, student: ExamStudent): Promise<OpenExam> {
+  const exam = await prisma.exam.findFirst({ where: { id: examId, instituteId: student.instituteId }, select: OPEN_EXAM_SELECT })
+  if (!exam || exam.status !== ExamStatus.PUBLISHED || !exam.paperBlobPath) fail(404, "This test is not available.")
+  requireEnrolled(exam, student)
+  return exam
+}
+
+/** The page before the test, for a signed-in student: details and what they can still do, without questions. */
+export async function studentExam(examId: string, student: ExamStudent) {
+  const exam = await examForStudent(examId, student)
+  const [used, running] = await Promise.all([
+    prisma.examAttempt.count({ where: { examId: exam.id, studentProfileId: student.id } }),
+    runningAttempt(exam.id, student.id),
+  ])
+  return { exam: examInfo(exam), attemptsLeft: Math.max(0, exam.maxAttempts - used), running: Boolean(running), now: new Date() }
+}
+
+/** "Start test" in the student portal: the student session replaces the name and code form. */
+export async function startStudentAttempt(examId: string, student: ExamStudent, body: JsonRecord) {
+  const exam = await examForStudent(examId, student)
+  return await beginAttempt(exam, student, requestKey(body.startRequestKey), () => (
+    { rollNumber: student.rollNumber || "", batch: student.batch, email: null }
+  ))
 }
 
 export async function saveAttemptAnswers(attemptId: string, headers: PlatformRequest["headers"], bodyValue: unknown) {

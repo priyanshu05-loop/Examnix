@@ -21,6 +21,14 @@ const isSharedExam = ref(false)
 const examStarted = ref(false)
 const sharedLoadError = ref("")
 const centralExamToken = ref("")
+// "Start test" in the student portal: signed in, so no name or code to type.
+const portalExamId = ref("")
+const attemptsLeft = ref(0)
+const signInNeeded = ref(false)
+const starting = ref(false)
+const clock = ref(Date.now())
+let clockTimer: number | null = null
+let serverAhead = 0
 const centralExam = ref<{ id: string; title: string; subject: string; durationMinutes: number; startsAt: string; endsAt: string } | null>(null)
 const centralAttemptId = ref("")
 const centralAttemptSecret = ref("")
@@ -251,17 +259,37 @@ const total = computed(() => paper.value?.questions.length ?? 0)
 onMounted(async () => {
   const centralToken = new URLSearchParams(window.location.search).get("exam")
   const remotePaperId = new URLSearchParams(window.location.search).get("paper")
+  const portalTest = new URLSearchParams(window.location.search).get("test")
   const sharedPayload = new URLSearchParams(window.location.hash.slice(1)).get("exam")
-  if (centralToken) {
+  if (centralToken || portalTest) clockTimer = window.setInterval(() => { clock.value = Date.now() + serverAhead }, 1000)
+  if (portalTest && !centralToken) {
+    portalExamId.value = portalTest
+    isSharedExam.value = true
+    try {
+      const response = await fetch(platformApiUrl(`/api/platform/student/exams/${encodeURIComponent(portalTest)}`), { credentials: "same-origin" })
+      const result = await response.json() as { exam?: typeof centralExam.value; attemptsLeft?: number; running?: boolean; now?: string; error?: string }
+      signInNeeded.value = response.status === 401
+      if (!response.ok) throw new Error(result.error || `Could not load this test (${response.status}).`)
+      if (!result.exam) throw new Error("The exam service returned incomplete data.")
+      centralExam.value = result.exam
+      attemptsLeft.value = result.attemptsLeft ?? 0
+      if (result.now) serverAhead = new Date(result.now).getTime() - Date.now()
+      clock.value = Date.now() + serverAhead
+      // Refreshed or came back in the middle of the test: the clock is running, so go straight in.
+      if (result.running) await startPortalExam()
+    } catch (error) {
+      sharedLoadError.value = error instanceof Error ? error.message : String(error)
+      return
+    }
+  } else if (centralToken) {
     centralExamToken.value = centralToken
     isSharedExam.value = true
     try {
       const response = await fetch(platformApiUrl(`/api/platform/public/exams/${encodeURIComponent(centralToken)}`))
-      const result = await response.json() as { exam?: typeof centralExam.value; paper?: unknown; error?: string }
+      const result = await response.json() as { exam?: typeof centralExam.value; error?: string }
       if (!response.ok) throw new Error(result.error || `Could not load this exam (${response.status}).`)
-      if (!result.exam || !result.paper) throw new Error("The exam service returned incomplete data.")
+      if (!result.exam) throw new Error("The exam service returned incomplete data.")
       centralExam.value = result.exam
-      paper.value = parseSharedPaper(result.paper)
     } catch (error) {
       sharedLoadError.value = error instanceof Error ? error.message : String(error)
       return
@@ -291,7 +319,7 @@ onMounted(async () => {
             if (!isCentralGrade(state.attempt)) throw new Error("The result service returned an incomplete grade.")
             centralGrade.value = state.attempt
             const result = {
-              paper: state.paper || paper.value,
+              paper: state.paper,
               answers: state.answers || {},
               status: {},
               candidate: candidate.value,
@@ -313,6 +341,7 @@ onMounted(async () => {
             return
           }
           if (state.attempt?.deadlineAt) {
+            paper.value = parseSharedPaper(state.paper)
             centralDeadlineAt.value = new Date(state.attempt.deadlineAt).getTime()
             answers.value = state.attempt.answers || {}
             timeSpent.value = state.attempt.timeSpent || {}
@@ -364,7 +393,8 @@ onMounted(async () => {
       if (rec) paper.value = rec.paper
     }
   }
-  if (!paper.value || !paper.value.questions.length) return
+  // An institute test sends its questions only after the student starts.
+  if (!centralExam.value && !paper.value?.questions.length) return
   if (!isSharedExam.value) {
     try { practiceMode.value = localStorage.getItem("rpdf2cbt-practice") === "1" } catch {}
   }
@@ -375,6 +405,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
+  if (clockTimer) clearInterval(clockTimer)
   if (testListenersAttached) {
     window.removeEventListener("keydown", onKey)
     document.removeEventListener("visibilitychange", onVisibilityChange)
@@ -425,6 +456,51 @@ function beginTest() {
   }
 }
 
+type StartedAttempt = {
+  attemptId?: string; attemptSecret?: string; deadlineAt?: string; paper?: unknown
+  answers?: Record<string, string | string[]>; timeSpent?: Record<string, number>
+  student?: { name: string; standard: string; rollNumber: string; batch: string }
+}
+/** Takes the questions, the clock and any answers already saved for this attempt. */
+function openAttempt(result: StartedAttempt) {
+  if (!result.attemptId || !result.attemptSecret || !result.deadlineAt || !result.paper) throw new Error("The exam service returned an invalid attempt.")
+  paper.value = parseSharedPaper(result.paper)
+  centralAttemptId.value = result.attemptId
+  centralAttemptSecret.value = result.attemptSecret
+  centralDeadlineAt.value = new Date(result.deadlineAt).getTime() - serverAhead
+  answers.value = result.answers || {}
+  timeSpent.value = result.timeSpent || {}
+  status.value = Object.fromEntries(Object.entries(answers.value).map(([id, value]) => [id, value.length ? "answered" : "notAnswered"])) as typeof status.value
+}
+const notStarted = computed(() => Boolean(centralExam.value && clock.value < new Date(centralExam.value.startsAt).getTime()))
+const ended = computed(() => Boolean(centralExam.value && clock.value > new Date(centralExam.value.endsAt).getTime()))
+const examTime = (value: string) => new Date(value).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+
+async function startPortalExam() {
+  if (starting.value) return
+  starting.value = true
+  sharedLoadError.value = ""
+  try {
+    const response = await fetch(platformApiUrl(`/api/platform/student/exams/${encodeURIComponent(portalExamId.value)}/attempts`), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ startRequestKey: crypto.randomUUID() }),
+    })
+    const result = await response.json() as StartedAttempt & { error?: string }
+    signInNeeded.value = response.status === 401
+    if (!response.ok) throw new Error(result.error || `Could not start the test (${response.status}).`)
+    openAttempt(result)
+    candidate.value = result.student ?? null
+    examStarted.value = true
+    beginTest()
+  } catch (error) {
+    sharedLoadError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    starting.value = false
+  }
+}
+
 async function startSharedExam() {
   if (!isSharedExam.value || !studentName.value.trim() || !studentStandard.value.trim() || !studentRollNumber.value.trim()) return
   candidate.value = {
@@ -435,6 +511,8 @@ async function startSharedExam() {
     email: studentEmail.value.trim(),
   }
   if (centralExamToken.value) {
+    if (starting.value) return
+    starting.value = true
     sharedLoadError.value = ""
     try {
       const startRequestKey = crypto.randomUUID()
@@ -451,12 +529,9 @@ async function startSharedExam() {
           startRequestKey,
         }),
       })
-      const result = await response.json() as { attemptId?: string; attemptSecret?: string; deadlineAt?: string; error?: string }
+      const result = await response.json() as StartedAttempt & { error?: string }
       if (!response.ok) throw new Error(result.error || `Could not start the exam (${response.status}).`)
-      if (!result.attemptId || !result.attemptSecret || !result.deadlineAt) throw new Error("The exam service returned an invalid attempt.")
-      centralAttemptId.value = result.attemptId
-      centralAttemptSecret.value = result.attemptSecret
-      centralDeadlineAt.value = new Date(result.deadlineAt).getTime()
+      openAttempt(result)
       sessionStorage.setItem(`examnix-attempt-${centralExamToken.value}`, JSON.stringify({
         attemptId: result.attemptId,
         attemptSecret: result.attemptSecret,
@@ -465,6 +540,8 @@ async function startSharedExam() {
     } catch (error) {
       sharedLoadError.value = error instanceof Error ? error.message : String(error)
       return
+    } finally {
+      starting.value = false
     }
   }
   examStarted.value = true
@@ -487,17 +564,20 @@ async function saveCentralAnswers(keepalive = false) {
   centralSaveWarning.value = ""
 }
 
-function scheduleCentralSave() {
+function scheduleCentralSave(delay: number) {
   if (!centralAttemptId.value || submitted.value) return
   if (centralSaveTimer) clearTimeout(centralSaveTimer)
   centralSaveTimer = setTimeout(() => {
+    centralSaveTimer = null
     void saveCentralAnswers().catch((error: unknown) => {
       centralSaveWarning.value = error instanceof Error ? error.message : "Your latest answers could not be saved."
     })
-  }, 1200)
+  }, delay)
 }
 
-watch([answers, timeSpent], scheduleCentralSave, { deep: true })
+watch(answers, () => scheduleCentralSave(1200), { deep: true })
+// The time counter changes every second, so it must never push back a waiting save of the answers.
+watch(timeSpent, () => { if (!centralSaveTimer) scheduleCentralSave(30_000) }, { deep: true })
 
 function displayOption(option: string): string {
   return option.replace(/^\s*(?:\([A-D]\)|[A-D][.)])\s*/i, "")
@@ -765,7 +845,31 @@ watch(timeLeft, (val) => {
 </script>
 
 <template>
-  <div v-if="!paper" class="paper-page min-h-screen grid place-items-center text-ink">
+  <div v-if="portalExamId && !examStarted" class="paper-page grid min-h-dvh place-items-center px-4 py-6 text-ink">
+    <section class="w-full max-w-lg rounded-2xl bg-white p-5 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] sm:p-8">
+      <template v-if="centralExam">
+        <p class="text-sm font-bold text-pen">{{ centralExam.subject }}</p>
+        <h1 class="mt-1 break-words font-display text-2xl font-extrabold leading-tight sm:text-3xl">{{ centralExam.title }}</h1>
+        <dl class="mt-5 divide-y divide-ink/[0.07] rounded-xl bg-paper px-4 text-sm">
+          <div class="flex justify-between gap-4 py-3"><dt class="text-ink/65">Time to answer</dt><dd class="font-bold">{{ centralExam.durationMinutes }} minutes</dd></div>
+          <div class="flex justify-between gap-4 py-3"><dt class="text-ink/65">{{ notStarted ? "Starts" : "Open until" }}</dt><dd class="text-right font-bold">{{ examTime(notStarted ? centralExam.startsAt : centralExam.endsAt) }}</dd></div>
+        </dl>
+      </template>
+      <div v-else-if="!sharedLoadError" class="h-40 animate-pulse rounded-xl bg-paper" aria-busy="true" aria-label="Loading the test" />
+      <p v-if="sharedLoadError" class="mt-4 rounded-lg border border-redmargin/30 bg-redmargin/[0.06] px-3 py-2.5 text-sm text-redmargin" role="alert">{{ sharedLoadError }}</p>
+      <RouterLink v-if="signInNeeded" :to="{ path: '/student/portal', query: { next: `/give-exam?test=${portalExamId}` } }" class="mt-5 grid min-h-[52px] place-items-center rounded-xl bg-pen px-5 font-bold text-white">Sign in with your student code</RouterLink>
+      <template v-else-if="centralExam">
+        <p v-if="ended" class="mt-5 rounded-xl bg-paper p-4 text-center font-bold">This test has ended.</p>
+        <p v-else-if="!attemptsLeft" class="mt-5 rounded-xl bg-paper p-4 text-center font-bold">You have already taken this test.</p>
+        <template v-else>
+          <p class="mt-4 text-sm text-ink/70">The time starts when you press Start test, and it does not stop if you close this page. Keep your internet on.</p>
+          <button class="mt-5 min-h-[52px] w-full rounded-xl bg-pen px-5 text-base font-bold text-white hover:bg-pen/90 disabled:opacity-50" :disabled="notStarted || starting" @click="startPortalExam">{{ starting ? "Starting…" : notStarted ? "Not started yet" : "Start test" }}</button>
+        </template>
+      </template>
+      <RouterLink to="/student/portal" class="mt-3 grid min-h-[44px] place-items-center text-sm font-bold text-pen">Back to my portal</RouterLink>
+    </section>
+  </div>
+  <div v-else-if="!paper && !centralExam" class="paper-page min-h-screen grid place-items-center text-ink">
     <div class="text-center px-5">
       <img v-if="!sharedLoadError" src="/images/notebook/empty-state-mascot.webp" alt="" class="w-36 mx-auto mb-4" loading="lazy" />
       <p class="font-hand text-2xl text-ink/50 -rotate-2">{{ sharedLoadError || t('test.empty.hand') }}</p>
@@ -777,7 +881,8 @@ watch(timeLeft, (val) => {
     <form class="relative my-auto w-full max-w-lg overflow-hidden rounded-2xl bg-white/95 p-4 shadow-[0_14px_40px_-18px_rgba(27,30,60,0.28)] ring-1 ring-ink/[0.06] sm:p-6 md:p-8" @submit.prevent="startSharedExam">
       <span class="paper-sticker absolute right-6 top-5 text-2xl" aria-hidden="true">✏️</span>
       <div class="font-mono text-[11px] uppercase tracking-[0.25em] text-pen">{{ t('test.student.eyebrow') }}</div>
-      <h1 class="mt-2 break-words font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{{ paper.meta.title }}</h1>
+      <h1 class="mt-2 break-words font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">{{ paper?.meta.title ?? centralExam?.title }}</h1>
+      <p v-if="centralExam && notStarted" class="mt-3 rounded-lg bg-hlyellow/40 px-3 py-2.5 text-sm font-bold">This test starts on {{ examTime(centralExam.startsAt) }}.</p>
       <p class="mt-2 text-sm leading-relaxed text-ink/60">{{ t('test.student.intro') }}</p>
       <p v-if="sharedLoadError" class="mt-4 rounded-lg border border-redmargin/30 bg-redmargin/[0.06] px-3 py-2.5 text-sm text-redmargin" role="alert">{{ sharedLoadError }}</p>
       <div class="mt-6 grid gap-4">
@@ -810,11 +915,11 @@ watch(timeLeft, (val) => {
         </template>
       </div>
       <p class="mt-4 rounded-lg bg-hlyellow/20 px-3 py-2.5 text-xs leading-relaxed text-ink/70">{{ t('test.student.privacy') }}</p>
-      <button type="submit" class="mt-5 min-h-[46px] w-full rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-14px_rgba(61,91,217,0.7)] transition-transform hover:-translate-y-0.5 hover:bg-pen/90">{{ t('test.student.start') }} →</button>
+      <button type="submit" :disabled="starting" class="mt-5 min-h-[46px] w-full rounded-xl bg-pen px-5 py-3 text-sm font-bold text-white disabled:opacity-50 shadow-[0_12px_28px_-14px_rgba(61,91,217,0.7)] transition-transform hover:-translate-y-0.5 hover:bg-pen/90">{{ t('test.student.start') }} →</button>
       <RouterLink v-if="centralExamToken" to="/student/history" class="mt-4 block text-center text-sm font-semibold text-pen underline">Already submitted an exam? View your results</RouterLink>
     </form>
   </div>
-  <div id="test-root" v-else class="min-h-screen lg:h-screen lg:overflow-hidden bg-paper flex flex-col text-ink">
+  <div id="test-root" v-else-if="paper" class="min-h-screen lg:h-screen lg:overflow-hidden bg-paper flex flex-col text-ink">
     <div v-if="warningOpen" class="fixed inset-0 z-[100] grid place-items-center bg-ink/60 px-4 py-6" role="alertdialog" aria-modal="true" aria-labelledby="security-warning-title">
       <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
         <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-redmargin/10 text-xl text-redmargin">!</div>
