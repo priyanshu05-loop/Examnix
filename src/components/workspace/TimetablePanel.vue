@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue"
-import { CalendarCheck, ChevronLeft, ChevronRight, Plus } from "lucide-vue-next"
+import { CalendarCheck, ChevronLeft, ChevronRight, Plus, StickyNote } from "lucide-vue-next"
 import AppSheet from "@/components/institute/AppSheet.vue"
 import LectureCard from "./LectureCard.vue"
+import MonthCalendar from "./MonthCalendar.vue"
 import PortalToast from "./PortalToast.vue"
 import { portalGet, portalPath, type Lecture, type Timetable } from "./lectures"
 import { clock, dayLabel, errorText, indiaToday, instituteApi } from "@/components/institute/api"
 import { useToast } from "@/components/institute/useToast"
+import { festivalsBetween, festivalsOn, type Festival } from "@/config/festivals"
 
-// The week's lectures. Owners and admins edit; teachers and students see their own.
+// The week's or month's lectures, with festivals. Owners and admins edit; teachers and students see their own.
 const props = defineProps<{ instituteId: string | null; hideClass?: boolean }>()
 const emit = defineEmits<{ attendance: [lecture: Lecture] }>()
 
@@ -26,6 +28,18 @@ const today = ref(indiaToday())
 const selected = ref(today.value)
 const weekStart = computed(() => mondayOf(selected.value))
 const days = computed(() => WEEKDAYS.map(([, name], index) => ({ name, date: addDays(weekStart.value, index) })))
+const view = ref<"WEEK" | "MONTH">("WEEK")
+const month = computed(() => selected.value.slice(0, 7))
+const monthDays = computed(() => Array.from({ length: 42 }, (_, index) => addDays(mondayOf(`${month.value}-01`), index)))
+const from = computed(() => view.value === "MONTH" ? monthDays.value[0] : weekStart.value)
+const to = computed(() => addDays(from.value, view.value === "MONTH" ? 41 : 6))
+const periodLabel = computed(() => view.value === "MONTH"
+  ? new Date(`${month.value}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
+  : `${dayLabel(weekStart.value)} – ${dayLabel(to.value)}`)
+function move(step: 1 | -1) {
+  if (view.value === "WEEK") selected.value = addDays(selected.value, step * 7)
+  else selected.value = `${addDays(`${month.value}-01`, step === 1 ? 31 : -1).slice(0, 7)}-01`
+}
 const data = ref<Timetable | null>(null)
 const loading = ref(false)
 const loadError = ref("")
@@ -37,6 +51,11 @@ const classNames = computed(() => [...new Set((data.value?.lectures || []).map((
 const shown = computed(() => (data.value?.lectures || []).filter((lecture) =>
   (!classFilter.value || lecture.standard === classFilter.value) && (!teacherFilter.value || lecture.teacherProfileId === teacherFilter.value)))
 const on = (day: string) => shown.value.filter((lecture) => lecture.date === day)
+const counts = computed(() => {
+  const result = new Map<string, number>()
+  for (const lecture of shown.value) if (lecture.status === "ON") result.set(lecture.date, (result.get(lecture.date) || 0) + 1)
+  return result
+})
 
 let request = 0
 async function load() {
@@ -44,7 +63,7 @@ async function load() {
   loading.value = true
   loadError.value = ""
   try {
-    const result = await portalGet<Timetable>(`${portalPath(props.instituteId, "timetable")}?from=${weekStart.value}&to=${addDays(weekStart.value, 6)}`)
+    const result = await portalGet<Timetable>(`${portalPath(props.instituteId, "timetable")}?from=${from.value}&to=${to.value}`)
     if (current !== request) return
     data.value = result
     today.value = result.today
@@ -54,8 +73,78 @@ async function load() {
     if (current === request) loading.value = false
   }
 }
-watch(() => props.instituteId, () => { data.value = null; options.value = []; classFilter.value = teacherFilter.value = "" })
-watch([() => props.instituteId, weekStart], load, { immediate: true })
+watch(() => props.instituteId, () => { data.value = null; options.value = []; classFilter.value = teacherFilter.value = ""; dayOpen.value = "" })
+watch([() => props.instituteId, from, to], load, { immediate: true })
+
+// ── One date: festivals, lectures and the owner's private note ──────────────
+const notes = ref(new Map<string, string>())
+const notesReady = ref(false)
+const notesError = ref("")
+const dayOpen = ref("")
+const noteText = ref("")
+const noteError = ref("")
+const savingNote = ref(false)
+const noteChanged = computed(() => notesReady.value && noteText.value.trim() !== (notes.value.get(dayOpen.value) || ""))
+
+async function loadNotes() {
+  const id = props.instituteId
+  notes.value = new Map()
+  notesReady.value = false
+  notesError.value = ""
+  if (!id || !canManage.value) return
+  try {
+    const result = await instituteApi<{ notes: { date: string; text: string }[] }>(id, "/calendar-notes")
+    if (id !== props.instituteId) return
+    notes.value = new Map(result.notes.map((item) => [item.date, item.text]))
+    notesReady.value = true
+    if (dayOpen.value) noteText.value = notes.value.get(dayOpen.value) || ""
+  } catch (reason) {
+    if (id === props.instituteId) notesError.value = `Your notes could not be loaded. ${errorText(reason)}`
+  }
+}
+watch([() => props.instituteId, canManage], loadNotes, { immediate: true })
+
+function openDay(day: string) {
+  dayOpen.value = day
+  noteText.value = notes.value.get(day) || ""
+  noteError.value = ""
+}
+
+/** False when the person wants to keep writing the note. */
+function closeDay(): boolean {
+  if (noteChanged.value && !window.confirm("Close without saving your note?")) return false
+  dayOpen.value = ""
+  return true
+}
+
+async function saveNote() {
+  if (!props.instituteId || !dayOpen.value) return
+  const day = dayOpen.value
+  savingNote.value = true
+  noteError.value = ""
+  try {
+    const { note: saved } = await instituteApi<{ note: { date: string; text: string } }>(props.instituteId, "/calendar-notes", { method: "PUT", body: { date: day, text: noteText.value } })
+    const next = new Map(notes.value)
+    if (saved.text) next.set(day, saved.text)
+    else next.delete(day)
+    notes.value = next
+    noteText.value = saved.text
+    showToast(saved.text ? "Note saved." : "Note removed.")
+  } catch (reason) {
+    noteError.value = errorText(reason)
+  } finally {
+    savingNote.value = false
+  }
+}
+
+function addOnDay() {
+  const day = dayOpen.value
+  if (closeDay()) openAdd(day)
+}
+
+function pickFromDay(lecture: Lecture) {
+  if (canManage.value && closeDay()) pick(lecture)
+}
 
 // ── Add / edit ──────────────────────────────────────────────────────────────
 type ClassOption = { standard: string; batches: string[]; subjects: string[] }
@@ -74,6 +163,13 @@ const form = ref(emptyForm())
 const option = computed(() => options.value.find((item) => item.standard.toLowerCase() === form.value.standard.trim().toLowerCase()))
 watch(form, () => { clashes.value = [] }, { deep: true })
 
+// Festivals on the chosen date(s). Only a warning: it never stops saving.
+const formFestivals = computed<Festival[]>(() => form.value.repeat === "ONCE"
+  ? festivalsOn(form.value.date)
+  : festivalsBetween(form.value.startsOn > today.value ? form.value.startsOn : today.value, form.value.endsOn, form.value.weekdays))
+const formNote = computed(() => form.value.repeat === "ONCE" ? notes.value.get(form.value.date) || "" : "")
+const names = (items: Festival[]) => items.map((item) => item.name).join(", ")
+
 async function loadOptions() {
   if (options.value.length || !props.instituteId) return
   try {
@@ -83,9 +179,10 @@ async function loadOptions() {
   }
 }
 
-function openAdd() {
+/** With a day: starts as a lecture on that one day. */
+function openAdd(day = "") {
   editingId.value = ""
-  form.value = emptyForm()
+  form.value = { ...emptyForm(), ...(day ? { repeat: "ONCE" as const, date: day, weekdays: [new Date(`${day}T00:00:00Z`).getUTCDay()] } : {}) }
   formError.value = ""
   formOpen.value = true
   void loadOptions()
@@ -222,13 +319,16 @@ async function remove() {
   <section class="mt-6" aria-labelledby="timetable-heading">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 id="timetable-heading" class="font-display text-2xl font-bold">Timetable</h2>
-      <button v-if="canManage" class="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-pen px-5 text-sm font-bold text-white" @click="openAdd"><Plus class="h-4 w-4" aria-hidden="true" />Add lecture</button>
+      <button v-if="canManage" class="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-pen px-5 text-sm font-bold text-white" @click="openAdd()"><Plus class="h-4 w-4" aria-hidden="true" />Add lecture</button>
     </div>
 
-    <div class="mt-4 flex flex-wrap items-center gap-2">
-      <button class="grid h-11 w-11 place-items-center rounded-xl bg-white ring-1 ring-ink/10 hover:ring-pen/50" aria-label="Previous week" @click="selected = addDays(selected, -7)"><ChevronLeft class="h-5 w-5" /></button>
-      <button class="grid h-11 w-11 place-items-center rounded-xl bg-white ring-1 ring-ink/10 hover:ring-pen/50" aria-label="Next week" @click="selected = addDays(selected, 7)"><ChevronRight class="h-5 w-5" /></button>
-      <p class="px-1 text-sm font-bold" aria-live="polite">{{ dayLabel(weekStart) }} – {{ dayLabel(addDays(weekStart, 6)) }}</p>
+    <div class="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-white p-1 ring-1 ring-ink/10 sm:w-64">
+      <button v-for="[value, label] in ([['WEEK', 'Week'], ['MONTH', 'Month']] as const)" :key="value" type="button" :aria-pressed="view === value" class="min-h-[44px] rounded-lg text-sm font-bold" :class="view === value ? 'bg-pen text-white' : 'text-ink/65'" @click="view = value">{{ label }}</button>
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <button class="grid h-11 w-11 place-items-center rounded-xl bg-white ring-1 ring-ink/10 hover:ring-pen/50" :aria-label="view === 'MONTH' ? 'Previous month' : 'Previous week'" @click="move(-1)"><ChevronLeft class="h-5 w-5" /></button>
+      <button class="grid h-11 w-11 place-items-center rounded-xl bg-white ring-1 ring-ink/10 hover:ring-pen/50" :aria-label="view === 'MONTH' ? 'Next month' : 'Next week'" @click="move(1)"><ChevronRight class="h-5 w-5" /></button>
+      <p class="px-1 text-sm font-bold" aria-live="polite">{{ periodLabel }}</p>
       <button v-if="selected !== today" class="min-h-[44px] rounded-xl px-3 text-sm font-bold text-pen hover:bg-pen/10" @click="selected = today">Today</button>
       <template v-if="canManage">
         <select v-model="classFilter" aria-label="Show class" class="min-h-[44px] min-w-[40%] flex-1 sm:min-w-0 rounded-xl border border-ink/15 bg-white px-3 text-sm sm:ml-auto sm:flex-none"><option value="">All classes</option><option v-for="name in classNames" :key="name" :value="name">Class {{ name }}</option></select>
@@ -236,16 +336,20 @@ async function remove() {
       </template>
     </div>
 
+    <p v-if="notesError" class="mt-3 text-sm text-redmargin" role="alert">{{ notesError }}</p>
     <p v-if="loadError" class="mt-4 rounded-xl border border-redmargin/30 bg-white p-4 text-sm text-redmargin" role="alert">{{ loadError }}</p>
     <div v-else-if="!data" class="mt-4 h-48 animate-pulse rounded-2xl bg-white ring-1 ring-ink/[0.05]" aria-busy="true" />
+    <MonthCalendar v-else-if="view === 'MONTH'" class="mt-4" :class="loading ? 'opacity-60' : ''" :month="month" :days="monthDays" :today="today" :counts="counts" :notes="notes" @open="openDay" />
     <template v-else>
       <!-- Phones and tablets: one day at a time -->
       <div class="mt-4 xl:hidden" :class="loading ? 'opacity-60' : ''">
         <div class="grid grid-cols-7 gap-1">
-          <button v-for="day in days" :key="day.date" class="flex min-h-[58px] flex-col items-center justify-center rounded-xl text-xs font-bold" :class="selected === day.date ? 'bg-pen text-white' : day.date === today ? 'bg-hlblue text-ink' : 'bg-white text-ink/70 ring-1 ring-ink/[0.07]'" :aria-pressed="selected === day.date" :aria-label="`${dayLabel(day.date)}, ${on(day.date).length} lectures`" @click="selected = day.date">
-            {{ day.name }}<span class="text-base">{{ Number(day.date.slice(8)) }}</span><span class="h-1.5 w-1.5 rounded-full" :class="on(day.date).length ? 'bg-current' : ''" />
+          <button v-for="day in days" :key="day.date" class="flex min-h-[58px] flex-col items-center justify-center rounded-xl text-xs font-bold" :class="selected === day.date ? 'bg-pen text-white' : day.date === today ? 'bg-hlblue text-ink' : 'bg-white text-ink/70 ring-1 ring-ink/[0.07]'" :aria-pressed="selected === day.date" :aria-label="[dayLabel(day.date), ...festivalsOn(day.date).map((item) => item.name), `${on(day.date).length} lectures`].join(', ')" @click="selected = day.date">
+            {{ day.name }}<span class="text-base">{{ Number(day.date.slice(8)) }}</span><span class="flex h-1.5 gap-1"><span v-if="on(day.date).length" class="h-1.5 w-1.5 rounded-full bg-current" /><span v-if="festivalsOn(day.date).length" class="h-1.5 w-3 rounded-full" :class="festivalsOn(day.date).some((item) => item.holiday) ? 'bg-hlpink' : 'bg-hlyellow'" /></span>
           </button>
         </div>
+        <p v-if="festivalsOn(selected).length" class="mt-3 rounded-xl px-4 py-3 text-sm font-bold" :class="festivalsOn(selected).some((item) => item.holiday) ? 'bg-hlpink/60' : 'bg-hlyellow/60'">{{ names(festivalsOn(selected)) }}</p>
+        <button v-if="canManage" class="mt-3 flex min-h-[44px] w-full items-center gap-2 rounded-xl bg-white px-4 py-2 text-left text-sm ring-1 ring-ink/[0.07]" @click="openDay(selected)"><StickyNote class="h-4 w-4 shrink-0 text-pen" aria-hidden="true" /><span class="line-clamp-2 min-w-0 break-words">{{ notes.get(selected) || "Write a note for this day" }}</span></button>
         <ul v-if="on(selected).length" class="mt-4 space-y-2">
           <li v-for="lecture in on(selected)" :key="lecture.slotId">
             <LectureCard :lecture="lecture" :hide-class="hideClass" :clickable="canManage" @open="pick(lecture)">
@@ -258,7 +362,8 @@ async function remove() {
       <!-- Computers: the whole week -->
       <div class="mt-4 hidden grid-cols-7 items-start gap-2 xl:grid" :class="loading ? 'opacity-60' : ''">
         <div v-for="day in days" :key="day.date" class="min-w-0">
-          <p class="mb-2 rounded-xl px-2 py-2 text-center text-sm font-bold" :class="day.date === today ? 'bg-pen text-white' : 'bg-white ring-1 ring-ink/[0.07]'">{{ day.name }} {{ Number(day.date.slice(8)) }}</p>
+          <button class="mb-2 flex w-full items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-sm font-bold hover:ring-2 hover:ring-pen/50" :class="day.date === today ? 'bg-pen text-white' : 'bg-white ring-1 ring-ink/[0.07]'" :aria-label="`Open ${dayLabel(day.date)}${notes.has(day.date) ? ', has a note' : ''}`" @click="openDay(day.date)">{{ day.name }} {{ Number(day.date.slice(8)) }}<StickyNote v-if="notes.has(day.date)" class="h-3.5 w-3.5" aria-hidden="true" /></button>
+          <p v-for="item in festivalsOn(day.date)" :key="item.name" class="mb-2 break-words rounded-lg px-2 py-1.5 text-center text-xs font-bold" :class="item.holiday ? 'bg-hlpink/60' : 'bg-hlyellow/60'">{{ item.name }}</p>
           <div class="space-y-2">
             <LectureCard v-for="lecture in on(day.date)" :key="lecture.slotId" :lecture="lecture" :hide-class="hideClass" :clickable="canManage" compact @open="pick(lecture)">
               <button v-if="lecture.canTakeAttendance && lecture.mine && lecture.status === 'ON' && lecture.date <= today" class="mt-2 min-h-[40px] w-full rounded-lg bg-pen/10 text-xs font-bold text-pen" @click="emit('attendance', lecture)">Take attendance</button>
@@ -269,6 +374,25 @@ async function remove() {
       </div>
       <p v-if="canManage && !data.slots?.length" class="mt-4 rounded-2xl bg-hlyellow/50 p-4 text-sm">Add a lecture once and it repeats every week. Teachers and students see it in their own portal.</p>
     </template>
+
+    <AppSheet :open="Boolean(dayOpen)" :title="dayOpen ? dayLabel(dayOpen) : ''" @close="closeDay">
+      <div v-if="dayOpen" class="space-y-5">
+        <div v-if="festivalsOn(dayOpen).length" class="space-y-1 rounded-xl p-4 text-sm" :class="festivalsOn(dayOpen).some((item) => item.holiday) ? 'bg-hlpink/60' : 'bg-hlyellow/60'">
+          <p v-for="item in festivalsOn(dayOpen)" :key="item.name"><b>{{ item.name }}</b>{{ item.holiday ? ", public holiday" : "" }}<template v-if="item.moon">. Depends on the moon; may change by a day</template></p>
+        </div>
+        <form v-if="canManage" @submit.prevent="saveNote">
+          <label class="block"><span class="field-label">My note (only the owner and admins see it)</span><textarea v-model="noteText" rows="4" maxlength="1000" :disabled="!notesReady" class="field !py-3" placeholder="e.g. Half day, call the guest teacher" /></label>
+          <p v-if="notesError || noteError" class="mt-2 text-sm text-redmargin" role="alert">{{ noteError || notesError }}</p>
+          <button type="submit" :disabled="savingNote || !noteChanged" class="mt-2 min-h-[46px] w-full rounded-xl bg-pen text-sm font-bold text-white disabled:opacity-40">{{ savingNote ? "Saving…" : noteChanged && !noteText.trim() ? "Remove note" : "Save note" }}</button>
+        </form>
+        <div>
+          <h3 class="font-bold">Lectures</h3>
+          <ul v-if="on(dayOpen).length" class="mt-2 space-y-2"><li v-for="lecture in on(dayOpen)" :key="lecture.slotId"><LectureCard :lecture="lecture" :hide-class="hideClass" :clickable="canManage" @open="pickFromDay(lecture)" /></li></ul>
+          <p v-else class="mt-1 text-sm text-ink/65">No lectures on this day.</p>
+          <button v-if="canManage" type="button" class="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-bold ring-1 ring-ink/15" @click="addOnDay"><Plus class="h-4 w-4" aria-hidden="true" />Add lecture on this day</button>
+        </div>
+      </div>
+    </AppSheet>
 
     <AppSheet :open="formOpen" :title="editingId ? 'Edit lecture' : 'Add lecture'" @close="formOpen = false">
       <form id="slot-form" class="space-y-4" @submit.prevent="save(false)">
@@ -297,6 +421,21 @@ async function remove() {
           </div>
         </template>
         <label v-else class="block"><span class="field-label">Date *</span><input v-model="form.date" type="date" required class="field" /></label>
+        <div aria-live="polite" class="space-y-3 empty:hidden">
+          <div v-if="formFestivals.length" class="rounded-xl bg-hlpink/60 p-3 text-sm">
+            <template v-if="form.repeat === 'ONCE'">
+              <p class="font-bold">{{ dayLabel(form.date) }} is {{ names(formFestivals) }}{{ formFestivals.some((item) => item.holiday) ? ", a public holiday" : "" }}.</p>
+              <p v-if="formFestivals.some((item) => item.moon)" class="mt-1">A festival that depends on the moon may change by a day.</p>
+              <p class="mt-1">You can still {{ editingId ? "save" : "add" }} this lecture.</p>
+            </template>
+            <template v-else>
+              <p class="font-bold">This lecture will also fall on:</p>
+              <ul class="mt-1 max-h-44 list-disc overflow-y-auto pl-5" tabindex="0" aria-label="Festivals on these days"><li v-for="item in formFestivals" :key="item.date + item.name">{{ dayLabel(item.date) }}: {{ item.name }}{{ item.holiday ? " (public holiday)" : "" }}</li></ul>
+              <p class="mt-1">You can still {{ editingId ? "save" : "add" }} it. To skip one of these days, open the lecture on that day and cancel it.</p>
+            </template>
+          </div>
+          <p v-if="formNote" class="whitespace-pre-line break-words rounded-xl bg-hlblue/50 p-3 text-sm"><b>Your note for this day:</b> {{ formNote }}</p>
+        </div>
         <label class="block"><span class="field-label">Room</span><input v-model.trim="form.room" maxlength="40" class="field" placeholder="e.g. Room 2" /></label>
         <div v-if="clashes.length" ref="clashBox" class="rounded-xl bg-hlyellow p-3 text-sm" role="alert">
           <p class="font-bold">The time clashes with another lecture:</p>
