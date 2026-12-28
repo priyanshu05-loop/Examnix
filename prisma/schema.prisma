@@ -659,6 +659,19 @@ model TimetableChange {
   @@index([instituteId, date])
 }
 
+// The owner's and admins' private note on a calendar date.
+model CalendarNote {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  instituteId     String   @db.ObjectId
+  date            DateTime
+  text            String
+  updatedByUserId String   @db.ObjectId
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([instituteId, date])
+}
+
 model Notice {
   id              String    @id @default(auto()) @map("_id") @db.ObjectId
   instituteId     String    @db.ObjectId

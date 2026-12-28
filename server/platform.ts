@@ -17,6 +17,7 @@ import { dispatchPaperTestsRequest } from "./paperTests.js"
 import { dispatchFeesRequest } from "./fees.js"
 import { dispatchTimetableRequest } from "./timetable.js"
 import { dispatchNoticesRequest } from "./notices.js"
+import { dispatchCalendarNotesRequest } from "./calendarNotes.js"
 import { dispatchExpensesRequest } from "./expenses.js"
 import { dispatchEnquiriesRequest } from "./enquiries.js"
 import { dispatchPushRequest } from "./push.js"
@@ -400,6 +401,9 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
 
     const timetableResult = await dispatchTimetableRequest(request, path, body)
     if (timetableResult) return timetableResult
+
+    const calendarNotesResult = await dispatchCalendarNotesRequest(request, path, body)
+    if (calendarNotesResult) return calendarNotesResult
 
     const noticesResult = await dispatchNoticesRequest(request, path, body)
     if (noticesResult) return noticesResult
