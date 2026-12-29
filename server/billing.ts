@@ -257,6 +257,14 @@ export async function dispatchBillingRequest(
   return noStore(await billingSummary(instituteId, membership.role))
 }
 
+/** Stops a subscription at once, for an institute that is being deleted. */
+export async function endSubscriptionNow(subscriptionId: string): Promise<void> {
+  const path = `/subscriptions/${encodeURIComponent(subscriptionId)}`
+  const { status } = await razorpay<RazorpaySubscription>("GET", path)
+  if (["cancelled", "completed", "expired"].includes(status ?? "")) return
+  await razorpay<RazorpaySubscription>("POST", `${path}/cancel`, { cancel_at_cycle_end: 0 })
+}
+
 /** Razorpay webhook: keeps plans in step with renewals, failures and cancellations. */
 export async function handleRazorpayWebhook(rawBody: Buffer, signature: string): Promise<{ status: number; json: unknown }> {
   const secret = getEnv("RAZORPAY_WEBHOOK_SECRET").trim()

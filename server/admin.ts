@@ -2,6 +2,7 @@ import { MembershipRole } from "../generated/prisma/index.js"
 import { getEnv } from "./core.js"
 import { prisma } from "./db.js"
 import { appChanges } from "./instituteApp.js"
+import { deleteInstitute } from "./instituteDelete.js"
 import { BRAND_SELECT, logoChanges, profileChanges, publicBrand } from "./instituteProfile.js"
 import { invitationOrigin, newOwnerInvitation } from "./invitations.js"
 import { optionalEmail, optionalPhone } from "./people.js"
@@ -10,7 +11,7 @@ import { enforceRateLimit } from "./studentPortal.js"
 import { currentUser, normalizeEmail, WITH_USER, type PlatformUser } from "./platformAuth.js"
 import type { PlatformRequest, PlatformResponse } from "./platform.js"
 
-/* Examnix's own page (/admin): add an institute that was sold, hand it to its owner, pause it.
+/* Examnix's own page (/admin): add an institute that was sold, hand it to its owner, pause it, delete it.
    Shows counts only, never an institute's students, marks or fees. */
 
 type JsonRecord = Record<string, unknown>
@@ -157,11 +158,20 @@ export async function dispatchAdminRequest(request: PlatformRequest, path: strin
     if (!updated.count) fail(404, "This request was not found.")
     return ok(await listDemos())
   }
-  const route = /^\/admin\/institutes\/([a-f\d]{24})(\/owner-link)?$/.exec(path)
+  const route = /^\/admin\/institutes\/([a-f\d]{24})(\/owner-link|\/delete)?$/.exec(path)
   if (!route) fail(404, "Page not found.")
   const institute = await prisma.institute.findUnique({ where: { id: route[1] }, select: SELECT })
   if (!institute) fail(404, "Institute not found.")
-  if (route[2] && method === "POST") {
+  if (route[2] === "/delete" && method === "POST") {
+    // Stopped first, so nobody is adding data while it is being removed.
+    const target = await prisma.institute.findUnique({ where: { id: institute.id }, select: { id: true, name: true, stoppedAt: true, razorpaySubscriptionId: true } })
+    if (!target) fail(404, "Institute not found.")
+    if (!target.stoppedAt) fail(409, "Stop this institute first, then delete it.")
+    if (typeof body.confirmName !== "string" || body.confirmName.trim() !== target.name.trim()) fail(400, "The name does not match. Type the institute's full name.")
+    await deleteInstitute(target)
+    return ok({ institutes: await listInstitutes() })
+  }
+  if (route[2] === "/owner-link" && method === "POST") {
     const result = await ownerLink(request, admin, institute, body)
     return ok({ ...result, institutes: await listInstitutes() })
   }
