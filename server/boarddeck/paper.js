@@ -242,6 +242,7 @@
   }
   function secFor(q, src, marks) {
     if (src === 'pyq') return q.section_id;
+    if (q.section_id && hasSec(q.section_id)) return q.section_id; // SSC Social Studies textbook questions carry one
     if (q.is_mcq && q.options && q.options.length && hasSec('mcq')) return 'mcq';
     const want = marks <= 1 ? 'vsa' : marks <= 2 ? 'sa2' : marks <= 3 ? 'sa3' : 'la4';
     if (hasSec(want)) return want;
@@ -253,7 +254,8 @@
     let marks = defaultMarks(q, 'tb');
     const sec = secFor(q, 'tb', marks);
     const fixed = app().stream && app().stream.tbSectionMarks;
-    if (fixed && fixed[sec] > 0) marks = fixed[sec];
+    if (q.section_id && q.marks > 0) marks = q.marks;
+    else if (fixed && fixed[sec] > 0) marks = fixed[sec];
     return { marks, sec };
   }
   function makeItem(q, src) {
@@ -1672,6 +1674,7 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
   function markUnits() {
     const out = [];
     for (const s of sections()) {
+      if (/older pattern/i.test(s[2] || '')) continue; // past-paper section the current board paper no longer has
       const k = s[0];
       const mark = secMark(k), at = secAttempt(k);
       if (!mark || !at) return null;
