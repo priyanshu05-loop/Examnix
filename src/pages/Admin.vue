@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 import { useHead } from "@vueuse/head"
-import { Copy, ExternalLink, ImagePlus, LogOut, MessageCircle, Pause, Pencil, Play, Plus, Send } from "lucide-vue-next"
+import { Copy, ExternalLink, ImagePlus, LogOut, MessageCircle, Pause, Pencil, Play, Plus, Send, Trash2 } from "lucide-vue-next"
 import AppSheet from "@/components/institute/AppSheet.vue"
 import ColorPicker from "@/components/institute/ColorPicker.vue"
 import PortalToast from "@/components/workspace/PortalToast.vue"
@@ -148,6 +148,24 @@ function toggle(item: Institute) {
     showToast(`${item.brand.name} is ${stop ? "stopped" : "running again"}`)
   })
 }
+
+// Delete for good. Only a stopped institute, and only after typing its full name.
+const deleting = ref<Institute | null>(null)
+const typedName = ref("")
+const nameMatches = computed(() => Boolean(deleting.value) && typedName.value.trim() === deleting.value!.brand.name.trim())
+function openDelete(item: Institute) {
+  deleting.value = item
+  typedName.value = ""
+  error.value = ""
+}
+const closeDelete = () => { if (!busy.value) deleting.value = null }
+const removeInstitute = () => run(async () => {
+  if (!deleting.value || !nameMatches.value) return
+  const { id, name } = deleting.value.brand
+  await api(`/institutes/${id}/delete`, "POST", { confirmName: typedName.value })
+  deleting.value = null
+  showToast(`${name} is deleted`)
+})
 const demoMessage = (demo: Demo) => `Hello ${demo.name}! You asked for a free demo of Examnix for ${demo.institute}. When can we show it to you?`
 const setDone = (demo: Demo) => run(async () => { await api(`/demos/${demo.id}`, "PATCH", { done: !demo.doneAt }) })
 async function signOut() {
@@ -183,7 +201,7 @@ async function signOut() {
             <button class="action border-2 border-ink/10 bg-white" aria-label="Sign out" @click="signOut"><LogOut class="h-4 w-4" aria-hidden="true" /></button>
           </div>
         </header>
-        <p v-if="error && !formOpen && !sending" class="mt-4 rounded-xl border border-redmargin/30 bg-white p-3 text-sm text-redmargin" role="alert">{{ error }}</p>
+        <p v-if="error && !formOpen && !sending && !deleting" class="mt-4 rounded-xl border border-redmargin/30 bg-white p-3 text-sm text-redmargin" role="alert">{{ error }}</p>
         <section v-if="demos.length" class="mt-5 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.07]" aria-labelledby="demos-heading">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 id="demos-heading" class="font-display text-lg font-bold">Demo requests <span class="text-ink/50">{{ waiting.length || "" }}</span></h2>
@@ -217,6 +235,8 @@ async function signOut() {
               <button class="action col-span-2 bg-[#1C7C3C] text-white" @click="openSend(item)"><Send class="h-4 w-4" aria-hidden="true" />{{ item.owner.status === "EXPIRED" ? "Send new access code" : "Send to owner" }}</button>
               <button class="action border-2 border-ink/10" @click="openForm(item)"><Pencil class="h-4 w-4" aria-hidden="true" />Edit</button>
               <button class="action border-2 border-ink/10" :disabled="busy" @click="toggle(item)"><component :is="item.brand.stopped ? Play : Pause" class="h-4 w-4" aria-hidden="true" />{{ item.brand.stopped ? "Start" : "Stop" }}</button>
+              <button v-if="item.brand.stopped" class="action col-span-2 border-2 border-redmargin/30 text-redmargin" :disabled="busy" @click="openDelete(item)"><Trash2 class="h-4 w-4" aria-hidden="true" />Delete institute</button>
+              <p v-else class="col-span-2 text-center text-xs text-ink/60">To delete this institute, stop it first.</p>
             </div>
           </li>
         </ul>
@@ -263,6 +283,29 @@ async function signOut() {
         <p v-if="error" class="rounded-xl border border-redmargin/30 bg-white p-3 text-sm text-redmargin" role="alert">{{ error }}</p>
         <button class="action w-full bg-pen text-white" :disabled="busy">{{ busy ? "Preparing…" : "Prepare message" }}</button>
       </form>
+    </AppSheet>
+    <AppSheet :open="Boolean(deleting)" title="Delete institute" :subtitle="deleting?.brand.name" @close="closeDelete">
+      <form v-if="deleting" id="delete-form" class="space-y-4" @submit.prevent="removeInstitute">
+        <div class="rounded-xl border border-redmargin/30 bg-white p-4 text-sm">
+          <p class="font-bold text-redmargin">This cannot be undone.</p>
+          <p class="mt-1">These are deleted for good:</p>
+          <ul class="mt-1 list-disc space-y-1 pl-5">
+            <li>{{ deleting.students }} active student{{ deleting.students === 1 ? "" : "s" }}, and all old students</li>
+            <li>Attendance, tests, marks, notes and files</li>
+            <li>Fees, receipts, expenses and teacher pay</li>
+            <li>The app link, which stops working on every phone</li>
+          </ul>
+          <p class="mt-2">If the institute pays Examnix by autopay, that is cancelled now.</p>
+        </div>
+        <label class="block"><span class="field-label">Type <b class="select-all break-words">{{ deleting.brand.name }}</b> to confirm</span><input v-model="typedName" required autocomplete="off" autocapitalize="off" spellcheck="false" class="field" /></label>
+        <p v-if="error" class="rounded-xl border border-redmargin/30 bg-white p-3 text-sm text-redmargin" role="alert">{{ error }}</p>
+      </form>
+      <template #footer>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="action border-2 border-ink/10 bg-white" :disabled="busy" @click="closeDelete">Keep it</button>
+          <button type="submit" form="delete-form" class="action bg-redmargin text-white" :disabled="busy || !nameMatches">{{ busy ? "Deleting…" : "Delete for good" }}</button>
+        </div>
+      </template>
     </AppSheet>
     <PortalToast :message="toast" />
   </main>
