@@ -33,6 +33,34 @@
     'For each MCQ, write the correct option letter along with the answer.'
   ].join('\n');
 
+  // SSC History & Civics / Geography, worded as on the 2022–2026 board papers.
+  // The `full` lines name question numbers, so they are only used on a paper that has every board question.
+  const SST_INSTRUCTIONS = {
+    'ssc-hist': {
+      base: ['All questions are compulsory.', 'Figures to the right indicate full marks.', 'Write complete statements as answers to the objective questions.'].join('\n'),
+      full: [
+        'All questions are compulsory.',
+        'Figures to the right indicate full marks.',
+        'Question Nos. 1 to 5 are based on History and Question Nos. 6 to 9 are based on Political Science.',
+        'It is mandatory to write a complete statement as the answer in Question No. 1 (A) and Question No. 6.',
+        'In Question Nos. 2 (A) and 8 (B), write the answers in the concept map with a pen.',
+        'If the answers of Question No. 1 (A), 1 (B) and Question No. 6 are repeated, only the first attempted answer will be considered.'
+      ].join('\n')
+    },
+    'ssc-geog': {
+      base: ['All questions are compulsory.', 'Figures to the right indicate full marks.', 'Draw neat diagrams and sketches wherever necessary.', 'Answers written in pencil will not be considered. Pencil / colour pencil is allowed for diagrams, sketches and map work.'].join('\n'),
+      full: [
+        'All questions are compulsory.',
+        'Figures to the right indicate full marks.',
+        'For Q. No. 4 (A) use the outline map supplied and tie it to your answer book.',
+        'For Q. No. 6 use the graph paper supplied and attach it to the answer book.',
+        'Use of a stencil is allowed for drawing maps.',
+        'Draw neat diagrams and sketches wherever necessary.',
+        'Answers written in pencil will not be considered. Pencil / colour pencil is allowed for diagrams, sketches and map work.'
+      ].join('\n')
+    }
+  };
+
   const CET_INSTRUCTIONS = [
     'All questions are compulsory. Each question has exactly one correct option.',
     'Physics and Chemistry carry 1 mark per question; Mathematics carries 2 marks per question.',
@@ -91,6 +119,13 @@
 
   // SSC Class 10 streams are textbook-only, 40-mark, 2-hour papers.
   function isSsc() { const st = app() && app().stream; return !!(st && st.group === 'ssc'); }
+  // SSC Social Studies (History & Civics, Geography): the board words every question heading differently.
+  function isSst() { return !!(app() && SST_INSTRUCTIONS[app().streamId]); }
+  // Swaps one of our own default instruction texts; anything the teacher wrote stays.
+  function setSstInstructions(paper, full) {
+    const d = SST_INSTRUCTIONS[app().streamId];
+    if (d && [SSC_INSTRUCTIONS, d.base, d.full].includes(paper.instructions)) paper.instructions = full ? d.full : d.base;
+  }
   // SSC stream with no board papers yet: textbook is the only question source.
   function tbOnly() { return isSsc() && !app().stream.papersCount; }
   // MHT CET streams: MCQ-only, shift-wise papers with sharded HTML.
@@ -126,7 +161,7 @@
       pages: 0,
       hideMarks: false,
       remark: '',
-      instructions: cet ? CET_INSTRUCTIONS : neet ? NEET_INSTRUCTIONS : ssc ? SSC_INSTRUCTIONS : DEFAULT_INSTRUCTIONS,
+      instructions: cet ? CET_INSTRUCTIONS : neet ? NEET_INSTRUCTIONS : isSst() ? SST_INSTRUCTIONS[app().streamId].base : ssc ? SSC_INSTRUCTIONS : DEFAULT_INSTRUCTIONS,
       secNotes: {},
       secTitles: {},
       saveOnDownload: true
@@ -176,6 +211,7 @@
       };
     }
     syncPyqSecs(d.items);
+    if (isSst() && d.paper.instructions === SSC_INSTRUCTIONS) setSstInstructions(d.paper, false);
     if (st.group === 'ssc' && !st.papersCount) d.source = 'tb';
     else if (!app().streamHasTextbook(sid) && d.source !== 'pyq') d.source = 'pyq';
     return d;
@@ -431,8 +467,49 @@
     return tr(String(title).replace(/[:.\s]+$/, '')) + (attempt ? anyText(attempt) : '') + ':';
   }
 
-  function groupInstr(id, info, lay, attempt) {
-    let base;
+  /* ───────────── SSC Social Studies board wording ───────────── */
+  const RW_RE = /right or wrong|true or false|correct or incorrect/i;
+  const SST_HEADS = {
+    'ssc-hist': {
+      mcq: 'Choose the correct option from the given options and complete the sentences',
+      pair: 'Identify the wrong pair in every set and rewrite',
+      hmap: 'Do as directed',
+      hnote: 'Write short notes',
+      sa2: 'Explain the following statements with reasons',
+      la4: 'Read the following passage and answer the questions',
+      sa3: 'Answer the following questions in detail',
+      cmcq: 'Choose the correct option from the given options and complete the statements',
+      ctf: 'State whether the following statements are true or false. Give reasons for your answers',
+      ccon: 'Explain the following concepts',
+      cmap: 'Do as directed',
+      cans: 'Answer the following questions in brief'
+    },
+    'ssc-geog': {
+      mcq: 'Choose the correct alternative and complete the sentences',
+      vsa: (qs) => qs.every(q => /odd (man|one|factor)/i.test(q.prompt_text)) ? 'Find the odd one out'
+        : qs.every(q => /wrong pair/i.test(q.prompt_text)) ? 'Identify the wrong pair'
+          : qs.every(q => /match the/i.test(q.prompt_text)) ? 'Match the columns' : 'Do as directed',
+      one: (qs) => qs.every(q => RW_RE.test(q.prompt_text)) ? 'State whether the following sentences are right or wrong'
+        : qs.some(q => RW_RE.test(q.prompt_text)) ? 'Do as directed' : 'Answer the following questions in one sentence',
+      sa2: 'Write short notes',
+      // Board map questions list 5 or 6 items and count any four; textbook ones have no such choice.
+      gmap: (qs) => 'Mark the following on the outline map and give an index' + (qs.length && qs.every(q => q.paper_url) ? ' (any four)' : ''),
+      gmap2: (qs) => 'Observe the map and answer the questions' + (qs.length && qs.every(q => q.paper_url) ? ' (any four)' : ''),
+      sa3: 'Give geographical reasons',
+      graph: 'Do as directed',
+      la4: 'Answer the following questions in detail'
+    }
+  };
+  function sstHead(id, qs) {
+    const h = (SST_HEADS[app().streamId] || {})[id];
+    return typeof h === 'function' ? h(qs) : h || '';
+  }
+  // The board prints the two Geography graph questions as alternatives: (i) OR (ii).
+  function isOrBlock(b) { return isSst() && b.sec === 'graph' && b.attempt === 1 && b.entries.length === 2; }
+
+  function groupInstr(id, info, lay, attempt, qs) {
+    let base = sstHead(id, qs || []);
+    if (base) return base + (attempt ? anyText(attempt) : '') + ':';
     if (lay.part) base = /multiple choice/i.test(info.name) ? 'Choose the correct alternative' : info.name.replace(/[:.\s]+$/, '');
     else if (GROUPED_SECTIONS[id]) base = GROUPED_SECTIONS[id].replace(/[:.\s]+$/, '');
     if (base) return tr(base) + (attempt ? anyText(attempt) : '') + ':';
@@ -534,7 +611,9 @@
       const hasOpts = !!(q.is_mcq && q.options && q.options.length);
       let perm = hasOpts ? q.options.map((_, i) => i) : [];
       if (hasOpts && set > 1 && paper.shuffleOpts) perm = shuffled(perm, rand);
-      entries.push({ q, it, hasOpts, perm, correct: hasOpts && q.correct_idx >= 0 ? perm.indexOf(q.correct_idx) : -1 });
+      // "True / False" is asked in the heading of these questions, never printed as options.
+      const noOpts = hasOpts && isSst() && q.options.every(o => /^\s*(right|wrong|true|false|correct|incorrect)\s*$/i.test(o));
+      entries.push({ q, it, hasOpts, noOpts, perm, correct: hasOpts && q.correct_idx >= 0 ? perm.indexOf(q.correct_idx) : -1 });
     }
     const bySec = new Map();
     for (const e of entries) {
@@ -573,7 +652,7 @@
             else block.qno = qno++;
             block.part = part;
             lastQ = split ? null : { src: lay.q, qno: block.qno, part: lay.part };
-            block.instr = split ? partInstr(partTitle(paper, k, part), sm.attempt) : groupInstr(k, info, lay, sm.attempt);
+            block.instr = split ? partInstr(partTitle(paper, k, part), sm.attempt) : groupInstr(k, info, lay, sm.attempt, sub.map(e => e.q));
             // The "any N" is already in the question line; show any other note text after it.
             block.note = sm.attempt && isOnlyAttempt(note) ? '' : note;
             sub.forEach((e, i) => block.entries.push(Object.assign({}, e, { label: '(' + toRoman(i + 1) + ')' })));
@@ -616,6 +695,47 @@
   }
   // Inside a grouped MCQ question the heading already says "Choose the correct alternative".
   const REDUNDANT_MCQ = /^(\s*<div[^>]*>)?\s*<p[^>]*>\s*(?:(?:choose|select)\s+(?:and\s+write\s+)?the\s+correct\s+(?:option|alternative|answer)|सही\s+विकल्प\s+चुन)[^<]{0,60}<\/p>/i;
+  /* Social Studies questions repeat their heading ("Explain the statement with its reasons. …").
+     Inside a grouped question the heading already says it, so drop that sentence. */
+  const SST_LEAD = new RegExp('^\\s*(?:' + [
+    '(?:explain|write) (?:the )?(?:following|given)?\\s*(?:statements?|sentences?|concepts?)?(?: with (?:an? |its |their |the )?reasons?)?(?=\\s*[.:\\n])',
+    'explain (?:the )?(?:following|given)?\\s*(?:statements?|sentences?)?\\s*with (?:an? |its |their |the )?reasons?',
+    '(?:state|explain) whether (?:the )?(?:following )?(?:statements?|sentences?|it)?\\s*(?:is|are)?\\s*(?:right or wrong|true or false)(?: with reasons?)?',
+    '(?:is|are) (?:this|the following|these) sentences? right or wrong\\s*\\?',
+    '(?:the )?sentences? (?:is|are) right or wrong\\s*\\?',
+    '(?:rewrite|correct) the wrong (?:ones?|sentences?)',
+    'give (?:an? |the )?reasons?(?: for your answers?)?(?=\\s*[.:])',
+    '(?:give|write) (?:an? |the )?geographical reasons?(?: for the following)?',
+    'write (?:an? )?(?:short )?notes?(?: on)?',
+    '(?:identify|find)(?: and write)? the (?:wrong|incorrect) pair(?: in (?:the following|every)(?: sets?)?)?(?:,? correct it,?)?(?: and (?:re)?write(?: it| the correct one)?)?',
+    '(?:find|identify|choose)(?: the)? odd (?:man|one|factor) out',
+    'answer the following(?: questions?)? in (?:one sentence|25-30 words)'
+  ].join('|') + ')\\s*[.:\\-–]*\\s*', 'i');
+  function sstCore(text) {
+    let t = String(text || '');
+    for (let i = 0; i < 3; i++) { const n = t.replace(SST_LEAD, ''); if (n === t || n.trim().length < 3) break; t = n; }
+    return t;
+  }
+  // Same on the question's HTML: removes the lead-in's characters from its text nodes, keeps the rest.
+  function dropSstLead(html) {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    const full = box.textContent.replace(/\u00a0/g, ' ');
+    const core = sstCore(full);
+    let cut = full.length - core.length;
+    if (cut <= 0 || (!core.trim() && !box.querySelector('img,table'))) return html;
+    const walk = document.createTreeWalker(box, 4 /* text nodes */);
+    const nodes = [];
+    while (walk.nextNode()) nodes.push(walk.currentNode);
+    for (const n of nodes) {
+      const k = Math.min(cut, n.data.length);
+      n.data = n.data.slice(k);
+      cut -= k;
+      if (!cut) break;
+    }
+    box.querySelectorAll('p,strong,b,em,i,span').forEach(el => { if (!el.textContent.trim() && !el.querySelector('img,table')) el.remove(); });
+    return box.innerHTML;
+  }
   function promptHtml(q, inGroup) {
     const hi = hiOf(q);
     let h = cleanHtml(hi && hi.p ? hi.p : q.prompt_html);
@@ -624,6 +744,7 @@
     if (inGroup) {
       const cut = h.replace(REDUNDANT_MCQ, '$1');
       if (textLen(cut)) h = cut;
+      if (isSst()) h = dropSstLead(h);
     }
     return h;
   }
@@ -637,7 +758,7 @@
 
   // narrow = the question sits in one column of a 2-column paper, so options get less room.
   function optionsHtml(e, style, markCorrect, narrow) {
-    if (!e.hasOpts) return '';
+    if (!e.hasOpts || e.noOpts) return '';
     const q = e.q;
     const lens = e.perm.map(i => textLen(q.options_html && q.options_html[i] ? q.options_html[i] : q.options[i]));
     const maxLen = Math.max.apply(null, lens.concat([0]));
@@ -697,6 +818,7 @@
         const gq = '<span class="gq"' + (b.cont ? ' style="visibility:hidden"' : '') + '>' + QL() + b.qno + '</span>';
         html += '<div class="grp-h" data-keep="next">' + gq + '<span class="gt">' + (b.part ? '(' + esc(letter(b.part)) + ') ' : '') + esc(b.instr) + (b.note ? ' <i>(' + esc(b.note) + ')</i>' : '') + '</span><span class="gm">' + mk + '</span></div>';
         for (const e of b.entries) {
+          if (e !== b.entries[0] && isOrBlock(b)) html += '<div class="or" data-keep="next">OR</div>';
           html += '<div class="q sub"><div class="qn">' + e.label + '</div><div class="qb">' + promptHtml(e.q, true) + optionsHtml(e, style, false, narrow) + '</div>' + marksTag(e.it.marks, true) + '</div>';
         }
       } else {
@@ -716,7 +838,7 @@
     let qno = Math.max(1, parseInt(ctx.paper.numStart, 10) || 1);
     for (const b of ctx.resolved.blocks) for (const e of b.entries) {
       html += '<div class="q dpp-q"><div class="qn">Q' + qno++ + '</div><div class="qb">' +
-        promptHtml(e.q) + optionsHtml(e, style, false, true) + '</div></div>';
+        promptHtml(e.q) + optionsHtml(Object.assign({}, e, { noOpts: false }), style, false, true) + '</div></div>';
     }
     return { head: '', flow: html };
   }
@@ -724,7 +846,7 @@
   function keyBody(ctx) {
     const style = ctx.profile.optStyle;
     const rows = [];
-    for (const b of ctx.resolved.blocks) for (const e of b.entries) rows.push(e);
+    for (const b of ctx.resolved.blocks) for (const e of b.entries) rows.push(e !== b.entries[0] && isOrBlock(b) ? Object.assign({}, e, { ref: 'OR ' + e.ref }) : e);
     const mcq = rows.filter(e => e.hasOpts);
     const desc = rows.filter(e => !e.hasOpts);
     let html = '';
@@ -732,7 +854,7 @@
       html += '<div class="grp-h plain" data-keep="next"><span class="gt">' + tr('Objective Answers') + '</span></div><table class="key"><colgroup><col style="width:12%"><col style="width:38%"><col style="width:12%"><col style="width:38%"></colgroup><thead><tr><th>' + tr('Q. No.') + '</th><th>' + tr('Answer') + '</th><th>' + tr('Q. No.') + '</th><th>' + tr('Answer') + '</th></tr></thead><tbody>';
       const cell = (e) => {
         if (!e) return '<td></td><td></td>';
-        const ans = e.correct >= 0 ? '<b>' + optLabel(e.correct, style) + '</b> ' + optionBody(e.q, e.perm[e.correct]) : '<i>' + tr('Refer solution') + '</i>';
+        const ans = e.correct >= 0 ? (e.noOpts ? '' : '<b>' + optLabel(e.correct, style) + '</b> ') + optionBody(e.q, e.perm[e.correct]) : '<i>' + tr('Refer solution') + '</i>';
         return '<td class="kq">' + esc(e.ref) + '</td><td>' + ans + '</td>';
       };
       for (let i = 0; i < mcq.length; i += 2) html += '<tr>' + cell(mcq[i]) + cell(mcq[i + 1]) + '</tr>';
@@ -755,10 +877,11 @@
     let lastLetter = null;
     for (const b of ctx.resolved.blocks) {
       if (b.letter && b.letter !== lastLetter) { html += '<div class="sec-h" data-span="1" data-keep="next">' + tr('SECTION – ') + esc(letter(b.letter)) + '</div>'; lastLetter = b.letter; }
-      if (b.name) html += '<div class="grp-h plain" data-keep="next"><span class="gt">' + esc(b.grouped ? QL() + b.qno + (b.part ? ' (' + letter(b.part) + ')' : '') + ' ' + (LANG === 'hi' ? b.instr : b.name) : b.name) + '</span></div>';
+      if (b.name) html += '<div class="grp-h plain" data-keep="next"><span class="gt">' + esc(b.grouped ? QL() + b.qno + (b.part ? ' (' + letter(b.part) + ')' : '') + ' ' + (LANG === 'hi' || isSst() ? b.instr : b.name) : b.name) + '</span></div>';
       for (const e of b.entries) {
+        if (e !== b.entries[0] && isOrBlock(b)) html += '<div class="or" data-keep="next">OR</div>';
         const ans = e.hasOpts && e.correct >= 0
-          ? '<div class="ans"><b>' + tr('Answer:') + '</b> ' + optLabel(e.correct, style) + ' ' + optionBody(e.q, e.perm[e.correct]) + '</div>' : '';
+          ? '<div class="ans"><b>' + tr('Answer:') + '</b> ' + (e.noOpts ? '' : optLabel(e.correct, style) + ' ') + optionBody(e.q, e.perm[e.correct]) + '</div>' : '';
         const sol = solutionHtml(e.q) ? cleanHtml(solutionHtml(e.q)) : '<p><i>' + tr('No worked solution available for this question.') + '</i></p>';
         html += '<div class="q sol"><div class="qn">' + esc(b.grouped ? e.label : e.label) + '</div><div class="qb">' + promptHtml(e.q) + optionsHtml(e, style, true) + ans +
           '<div class="solbox"><div class="sl">' + tr('Solution') + '</div>' + sol + '</div></div>' + marksTag(e.it.marks, false) + '</div>';
@@ -818,7 +941,7 @@ hr.rule { border: 0; border-top: 1.4px solid #000; margin: 2mm 0 2.5mm; }
 .instr ol { margin: .5mm 0 0; padding-left: 7mm; }
 .remark { border: 1px dashed #555; padding: 1.5mm 3mm; font-size: .92em; margin-bottom: 2mm; }
 .blk { margin: 0 !important; }
-.sec-h, .wish, .glue, .kwrap, .solp { display: flow-root; }
+.sec-h, .wish, .or, .glue, .kwrap, .solp { display: flow-root; }
 .band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .col { min-width: 0; }
 .col.l { padding-right: 3mm; }
@@ -828,6 +951,7 @@ hr.rule { border: 0; border-top: 1.4px solid #000; margin: 2mm 0 2.5mm; }
 .grp-h.plain { grid-template-columns: 1fr auto; }
 .grp-h.plain .gt { text-decoration: underline; }
 .grp-h i { font-weight: 400; }
+.or { text-align: center; font-weight: 700; padding: calc(.6mm * var(--k)) 0 calc(1.2mm * var(--k)); }
 .gm, .qm { white-space: nowrap; font-weight: 700; }
 .q { display: grid; grid-template-columns: 2.5em minmax(0, 1fr) auto; gap: 1.2mm; padding-bottom: calc(var(--qg) * var(--k)); }
 .q.sub { grid-template-columns: 2.1em minmax(0, 1fr); padding-left: 1.2em; }
@@ -1723,7 +1847,7 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
   function unitLabel(u) {
     const info = secInfo(u.sec);
     const lay = secLayout(u.sec);
-    const q = lay.q ? 'Q.' + lay.q + (u.part ? ' (' + u.part + ')' : '') + ' · ' : '';
+    const q = lay.q ? 'Q.' + lay.q + (u.part || (isSst() && lay.part) ? ' (' + (u.part || lay.part) + ')' : '') + ' · ' : '';
     const c = u.part ? partsCfg(u.sec) : null;
     return q + (c ? c[u.part].title : info.name);
   }
@@ -1775,7 +1899,50 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
   // Math-only stems all read "[math]" as text, so dedupe those by id instead.
   function dedupeKey(e) {
     const txt = String(e.q.prompt_text || '');
+    if (isSst()) {
+      // "Complete the concept map" / "Identify the wrong pair" read alike: the picture or the options differ.
+      const core = sstCore(txt).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const id = (String(e.q.solution_url || '').match(/_(\d+)(?:#|$)/) || [])[1] || e.q.uid;
+      if (e.sec !== 'mcq' && e.sec !== 'cmcq' && e.q.options && e.q.options.length && !e.q.options.every(o => /^(right|wrong|true|false)$/i.test(String(o).trim()))) {
+        return core.slice(0, 40) + '|' + e.q.options.map(o => String(o).toLowerCase().replace(/[^a-z0-9]+/g, '')).sort().join('|');
+      }
+      if (core.length < 12 || SST_PICTURE.test(core)) {
+        // The same chart comes back in other years under a new id, but with the same solution picture or text.
+        const sol = String(e.q.solution_html || '');
+        const img = (sol.match(/<img[^>]*src="([^"]+)"/) || [])[1];
+        const txt2 = sol.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        return 'pic:' + (img || (txt2.length > 40 ? txt2.slice(0, 160) : id));
+      }
+      return core.slice(0, 160);
+    }
     return !txt || txt.includes('[math]') ? 'uid:' + e.q.uid : txt.toLowerCase().replace(/\s+/g, ' ').slice(0, 160);
+  }
+  const SST_PICTURE = /^(complete|observe|read|study|fill|look|prepare)\b/;
+  /* One question type per paper, as the board does: Geography Q.2 is four "odd one out" (or one 4M
+     "match the columns"), Q.3 is all right/wrong or all one-sentence. Sets u.only, and for a match
+     question turns the unit into 1 × 4M. */
+  function pickSstTypes(plan, pool) {
+    if (app().streamId !== 'ssc-geog') return;
+    const distinct = (sec, test) => new Set(pool.filter(e => e.sec === sec && test(e)).map(dedupeKey)).size;
+    for (const u of plan) {
+      if (!u.count) continue;
+      if (u.sec === 'vsa') {
+        const whole = (e) => e.marks >= 4;
+        const pair = (e) => !whole(e) && /wrong pair/i.test(e.q.prompt_text), odd = (e) => !whole(e) && !pair(e);
+        const types = [odd, pair].filter(t => distinct('vsa', t) >= u.count);
+        const fits = u.attempt * u.mark === 4 && distinct('vsa', whole) > 0;
+        if (fits && (!types.length || Math.random() < 0.4)) { u.only = whole; u.mark = 4; u.attempt = u.count = 1; }
+        else if (types.length) u.only = types[types.length > 1 && Math.random() < 0.25 ? 1 : 0];
+        else u.only = (e) => !whole(e);
+      } else if (u.sec === 'sa3') {
+        u.only = (e) => /reasons?\b/i.test(e.q.prompt_text);
+      } else if (u.sec === 'one') {
+        const rw = (e) => RW_RE.test(e.q.prompt_text), sent = (e) => !rw(e);
+        const nr = distinct('one', rw), n1 = distinct('one', sent);
+        if (nr >= u.count && n1 >= u.count) u.only = Math.random() < 0.6 ? rw : sent;
+        else if (Math.max(nr, n1) >= u.attempt) u.only = nr >= n1 ? rw : sent;
+      }
+    }
   }
   // Candidates for a unit, best first: own section and part, questions already worth the unit's mark first.
   function unitCands(pool, u) {
@@ -1783,16 +1950,20 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
     const home = homeOf(u.sec);
     const list = pool.filter(e => {
       if (e.sec !== u.sec && e.sec !== home) return false;
+      if (u.only && !u.only(e)) return false;
       if (c) return (u.part === 'A') === c.A.re.test(poolText(e));
       return true;
     });
     const rank = (e) => (e.sec === u.sec ? 0 : 2) + (Math.abs(e.marks - u.mark) < 0.01 ? 0 : 1)
-      + (home && ACTIVITY_RE.test(poolText(e)) ? 4 : 0);
+      + (home && ACTIVITY_RE.test(poolText(e)) ? 4 : 0)
+      // In-text prompts and projects are not board questions; use them only when nothing else is left.
+      + (isSst() && /intext|project|activit/i.test(e.q.exercise || '') ? 8 : 0);
     return shuffled(list, Math.random).map(e => ({ e, r: rank(e) })).sort((a, b) => a.r - b.r).map(x => x.e);
   }
   // Fills the plan's units from the pool; a short unit hands its missing marks to units that still have questions.
   function generateByPlan(cfg, pool) {
     const plan = cfg.plan.map(u => Object.assign({}, u, { got: [] }));
+    pickSstTypes(plan, pool);
     const seen = new Set();
     const cands = plan.map(u => unitCands(pool, u));
     const take = (i) => {
@@ -1843,7 +2014,9 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
       if (u.part) titles[u.key] = partsCfg(u.sec)[u.part].title;
     }
     for (const it of items) if (!it.part) delete it.part;
-    return { items, notes, titles, shortUnits, missing };
+    // Units that should offer a choice but got no spare question.
+    const noChoice = isSst() ? plan.filter(u => u.count > u.attempt && u.got.length <= u.attempt).map(u => unitLabel(u).replace(/ · .*/, '')) : [];
+    return { items, notes, titles, shortUnits, noChoice, missing, full: plan.every(u => u.got.length) };
   }
   // Subjects without fixed marks per section: take questions across sections until the marks add up.
   function generateByMarks(cfg, pool) {
@@ -2121,7 +2294,15 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
 
   function addItem(q, src) {
     if (S.items.length >= maxPaperQuestions()) { toast('A paper can have at most ' + maxPaperQuestions() + ' questions.', 'err'); return false; }
-    S.items.push(makeItem(q, src));
+    const it = makeItem(q, src);
+    S.items.push(it);
+    // Social Studies: a hand-picked section gets the board's "Attempt any N" (it only counts once more
+    // than N are picked). A note the teacher typed or cleared is left alone.
+    if (isSst() && activeMode !== 'dpp') {
+      const notes = S.paper.secNotes || (S.paper.secNotes = {});
+      const hint = attemptHint(it.sec);
+      if (hint && notes[it.sec] === undefined) notes[it.sec] = hint;
+    }
     return true;
   }
 
@@ -2235,11 +2416,13 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
         if (!isCet() && !isNeet()) S.paper.groupSections = true;
         S.paper.secNotes = r.notes;
         S.paper.secTitles = r.titles;
+        if (isSst()) setSstInstructions(S.paper, !!r.full);
         S.ui.randomOpen = false;
         S.ui.openCh = '__sel';
         persistDraft(); rerender();
         const got = paperTotals(S.items, S.paper).marks;
-        if (got === c.target) toast('Generated a ' + got + '-mark paper (' + S.items.length + ' questions).', 'ok');
+        const few = r.noChoice && r.noChoice.length ? ' No “attempt any” choice in ' + r.noChoice.join(', ') + ': the chosen chapters have too few questions.' : '';
+        if (got === c.target) toast('Generated a ' + got + '-mark paper (' + S.items.length + ' questions).' + few, few ? 'err' : 'ok');
         else toast('Only ' + got + ' of ' + c.target + ' marks possible with the chosen chapters' + (r.shortUnits.length ? ' — short: ' + r.shortUnits.join(', ') : '') + '.', 'err');
         return;
       }
