@@ -12,7 +12,7 @@ import { useToast } from "@/components/institute/useToast"
 import { APP_NAME_MAX, DEFAULT_COLOR } from "@/config/brand"
 import type { Brand } from "@/lib/brand"
 import { platformApiUrl } from "@/lib/platformApi"
-import { SIGN_OUT_FAILED, signOutStaff } from "@/lib/useSession"
+import { SIGN_OUT_FAILED, refreshSession, signOutStaff, useSession } from "@/lib/useSession"
 
 // Examnix's own page: add a sold institute, hand it to its owner, pause or start it.
 type Institute = {
@@ -24,6 +24,7 @@ type Message = { phone: string; message: string; code: string | null }
 type Result = { institutes?: Institute[]; demos?: Demo[]; send?: Message }
 
 const router = useRouter()
+const { staff } = useSession()
 const state = ref<"loading" | "ready" | "missing" | "error">("loading")
 const institutes = ref<Institute[]>([])
 const demos = ref<Demo[]>([])
@@ -52,11 +53,18 @@ async function load() {
   } catch (reason) {
     const status = (reason as { status?: number }).status
     if (status === 401) return void router.replace({ path: "/platform/sign-in", query: { next: "/admin" } })
+    if (status === 404) await refreshSession() // to say which email is signed in
     state.value = status === 404 ? "missing" : "error"
-    error.value = errorText(reason)
+    error.value = status === 404 ? "" : errorText(reason)
   }
 }
 onMounted(load)
+
+// Signed in, but not with the founder's email: sign out and come straight back here.
+const switchAccount = () => run(async () => {
+  await signOutStaff()
+  await router.replace({ path: "/platform/sign-in", query: { next: "/admin" } })
+})
 
 async function run(action: () => Promise<void>) {
   if (busy.value) return
@@ -158,9 +166,13 @@ async function signOut() {
       <div v-if="state === 'loading'" class="h-40 animate-pulse rounded-2xl bg-white" aria-busy="true" aria-label="Loading" />
       <div v-else-if="state !== 'ready'" class="mx-auto mt-20 max-w-sm text-center">
         <h1 class="font-display text-2xl font-bold">{{ state === "missing" ? "Page not found" : "Could not load this page" }}</h1>
-        <p v-if="state === 'error'" class="mt-2 text-sm text-redmargin" role="alert">{{ error }}</p>
+        <p v-if="state === 'missing' && staff" class="mt-2 text-sm text-ink/70">You are signed in as <b class="break-all">{{ staff.user.email }}</b>. This email cannot open this page.</p>
+        <p v-if="error" class="mt-2 text-sm text-redmargin" role="alert">{{ error }}</p>
         <button v-if="state === 'error'" class="action mt-5 bg-pen text-white" @click="load">Try again</button>
-        <RouterLink v-else to="/" class="action mt-5 bg-pen text-white">Go to home</RouterLink>
+        <div v-else class="mt-5 flex flex-wrap justify-center gap-2">
+          <button v-if="staff" class="action bg-pen text-white" :disabled="busy" @click="switchAccount">Sign in with another email</button>
+          <RouterLink to="/" class="action" :class="staff ? 'bg-white' : 'bg-pen text-white'">Go to home</RouterLink>
+        </div>
       </div>
 
       <template v-else>
