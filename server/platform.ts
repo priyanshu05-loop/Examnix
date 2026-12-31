@@ -28,6 +28,7 @@ import { dispatchInstituteAppRequest } from "./instituteApp.js"
 import { dispatchAdminRequest, isAdminEmail, signupOpen } from "./admin.js"
 import { dispatchAppInvitesRequest } from "./appInvites.js"
 import { acceptInvitation, invitationOrigin, invitationUrl, saveInvitation, useOwnerCode, waitingOwnerCodes } from "./invitations.js"
+import { enforceRateLimit } from "./studentPortal.js"
 import { staffTools } from "./toolAccess.js"
 import { noStudentWhenStopped, staffMemberships, stoppedMessage } from "./platformAuth.js"
 import {
@@ -109,7 +110,7 @@ async function sendInvitation(email: string, instituteId: string, role: Membersh
   })
 }
 
-async function requestCode(body: Record<string, unknown>) {
+async function requestCode(body: Record<string, unknown>, headers: IncomingHttpHeaders) {
   const email = normalizeEmail(text(body.email, "Email", 254))
   const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : ""
   const instituteName = typeof body.instituteName === "string" ? body.instituteName.trim().slice(0, 120) : ""
@@ -136,6 +137,8 @@ async function requestCode(body: Record<string, unknown>) {
     payload = { name, instituteName }
   }
 
+  // createChallenge limits one email; this stops one computer from sending codes to many emails.
+  await enforceRateLimit(headers, "sign-in-code", 40, "Too many verification requests. Try again in 15 minutes.")
   const { id, code, createdAt } = await createChallenge({ email, purpose, payload })
   try {
     // Asked from an institute's own app: the email carries its name.
@@ -257,7 +260,7 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
     const body = method === "GET" ? {} : objectBody(request.body === undefined || request.body === null || request.body === "" ? {} : request.body)
 
     if (path === "/auth/request-code" && method === "POST") {
-      return { status: 202, headers: { "Cache-Control": "no-store" }, json: await requestCode(body) }
+      return { status: 202, headers: { "Cache-Control": "no-store" }, json: await requestCode(body, request.headers) }
     }
     if (path === "/auth/verify-code" && method === "POST") {
       const verified = await verifyCode(body)
@@ -350,7 +353,7 @@ export async function dispatchPlatformRequest(request: PlatformRequest): Promise
       const role = roleValue as MembershipRole
       const status = body.status == null ? target.status : text(body.status, "Membership status", 10).toUpperCase()
       if (status !== "ACTIVE" && status !== "REVOKED") fail(400, "Choose ACTIVE or REVOKED.")
-      if (actor.role === "ADMIN" && (role === "OWNER" || role === "ADMIN" || target.role === "OWNER")) {
+      if (actor.role === "ADMIN" && (role === "OWNER" || role === "ADMIN" || target.role === "OWNER" || target.role === "ADMIN")) {
         fail(403, "Only an owner can manage owner or admin memberships.")
       }
       if (target.role === "OWNER" && (role !== "OWNER" || status !== "ACTIVE")) {

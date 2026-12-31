@@ -309,6 +309,11 @@ const streakInfo = computed(() => {
   } catch { return null }
 })
 
+/** For text inside attributes too: esc() leaves quotes as they are. */
+function escAttr(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+}
+
 function renderLatex(text: string): string {
   return renderMath(text || "")
 }
@@ -451,7 +456,7 @@ function buildMistakesHTML(): string {
       return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 10px;margin:4px 0 0 18px;border:1px solid #1B1E3C12;border-radius:8px;${bg}"><span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:700;min-width:18px;color:${isCorrect || isYourCorrect ? '#0F9488' : isYourWrong ? '#E5534B' : '#1B1E3C55'}">${letter}.</span><span style="flex:1;min-width:0;word-break:break-word;font-size:13px;">${renderLatex(o || '')}${badge}</span></div>`
     }).join('') : ''
     const diagHTML = ((q as unknown as { diagrams?: string[] }).diagrams || []).map(d =>
-      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
+      `<div style="margin:8px 0 0 18px;"><img src="${escAttr(d)}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
     ).join('')
     const yourLine = `<div style="margin:7px 0 0 18px; padding:7px 10px; border-radius:8px; background:#E5534B0c; border:1px solid #E5534B22; font-size:12px;"><span style="font-weight:700; color:#E5534B;">You:</span> ${renderLatex(your)} <span style="color:#E5534B;">✗</span></div>`
     const correctLine = `<div style="margin:4px 0 0 18px; padding:7px 10px; border-radius:8px; background:#0F94880c; border:1px solid #0F948822; font-size:12px;"><span style="font-weight:700; color:#0F9488;">Correct:</span> ${renderLatex(correct)} <span style="color:#0F9488;">✓</span></div>`
@@ -459,16 +464,16 @@ function buildMistakesHTML(): string {
     html += `
       <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid #1B1E3C10; border-radius:10px; background:${qi%2===0 ? '#F7F8FC' : '#fff'};">
         <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
+          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${escAttr(q.number)}</span>
           <span style="flex:1;min-width:0;font-size:13px;line-height:1.5;word-break:break-word;">${renderLatex(q.text)}</span>
-          <span style="font-size:10px;color:#1B1E3C55;white-space:nowrap;margin-left:6px;">[${q.type.toUpperCase()}]</span>
+          <span style="font-size:10px;color:#1B1E3C55;white-space:nowrap;margin-left:6px;">[${escAttr(q.type.toUpperCase())}]</span>
         </div>
         ${diagHTML}
         ${optsHTML}
         ${yourLine}
         ${correctLine}
         ${revisionHTML}
-        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · '+esc(q.topic):''} · ${q.marks} marks${q.negativeMarks ? ' · −'+q.negativeMarks:''}</div>
+        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · '+esc(q.topic):''} · ${escAttr(q.marks)} marks${q.negativeMarks ? ' · −' + escAttr(q.negativeMarks):''}</div>
       </div>
     `
     if ((qi+1)%6===0 && qi!==mistakes.length-1) {
@@ -534,7 +539,7 @@ function buildFullReportHTML(): string {
       return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 10px;margin:4px 0 0 18px;border:1px solid #1B1E3C12;border-radius:8px;${bg}"><span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:700;min-width:18px;color:${lc}">${letter}.</span><span style="flex:1;min-width:0;word-break:break-word;font-size:13px;">${renderLatex(o || '')}${tag}</span></div>`
     }).join('') : ''
     const diagHTML = ((q as unknown as { diagrams?: string[] }).diagrams || []).map(d =>
-      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
+      `<div style="margin:8px 0 0 18px;"><img src="${escAttr(d)}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
     ).join('')
     const youBg = v === 'c' ? 'background:#0F94880c;border:1px solid #0F948822;' : v === 'w' ? 'background:#E5534B0c;border:1px solid #E5534B22;' : 'background:#1B1E3C08;border:1px solid #1B1E3C12;'
     const youColor = v === 'c' ? '#0F9488' : v === 'w' ? '#E5534B' : '#1B1E3C60'
@@ -543,7 +548,7 @@ function buildFullReportHTML(): string {
     html += `
       <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid ${border}; border-radius:10px; background:${qi % 2 === 0 ? '#F7F8FC' : '#fff'};">
         <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
+          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${escAttr(q.number)}</span>
           <span style="flex:1;min-width:0;font-size:13px;line-height:1.5;word-break:break-word;">${renderLatex(q.text)}</span>
           ${badge}
         </div>
@@ -552,7 +557,7 @@ function buildFullReportHTML(): string {
         <div style="margin:7px 0 0 18px; padding:7px 10px; border-radius:8px; ${youBg} font-size:12px;"><span style="font-weight:700; color:${youColor};">You:</span> ${renderLatex(your)} <span style="color:${youColor};">${youIcon}</span></div>
         <div style="margin:4px 0 0 18px; padding:7px 10px; border-radius:8px; background:#0F94880c; border:1px solid #0F948822; font-size:12px;"><span style="font-weight:700; color:#0F9488;">Correct:</span> ${renderLatex(correct)} <span style="color:#0F9488;">✓</span></div>
         ${revisionHTML}
-        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${q.marks} marks${q.negativeMarks ? ' · −' + q.negativeMarks : ''}</div>
+        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${escAttr(q.marks)} marks${q.negativeMarks ? ' · −' + escAttr(q.negativeMarks) : ''}</div>
       </div>
     `
     if ((qi + 1) % 6 === 0 && qi !== result.value!.paper.questions.length - 1) {

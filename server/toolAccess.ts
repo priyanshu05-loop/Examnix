@@ -1,6 +1,7 @@
 import type { IncomingHttpHeaders } from "node:http"
 import { isAdminEmail } from "./admin.js"
 import { currentStudent, currentUser, isTestGuest, noStudentWhenStopped, staffMemberships, validateRequestOrigin, type PlatformUser } from "./platformAuth.js"
+import { enforceRateLimit } from "./studentPortal.js"
 import { teacherPermissions } from "./teacherPermissions.js"
 
 /* PDF to CBT belongs to institutes: owners, admins and teachers (and Examnix itself). It also spends paid AI keys,
@@ -22,16 +23,25 @@ export async function staffTools(user: PlatformUser): Promise<StaffTools> {
   return tools
 }
 
+// Per internet address, so a whole class on one Wi-Fi still fits.
+const limitTutor = (headers: IncomingHttpHeaders) => enforceRateLimit(headers, "ai-tutor", 300, "The AI tutor is getting too many questions from here. Please try again in 15 minutes.")
+
 type Need = "extract" | "review" | "ai"
 /** null = allowed. "ai" also lets students and people taking a test use the tutor on their results. */
 export async function refuseTool(headers: IncomingHttpHeaders, need: Need): Promise<{ status: number; json: { error: string } } | null> {
   try {
     validateRequestOrigin(headers)
-    if (need === "ai" && isTestGuest(headers)) return null
+    if (need === "ai" && isTestGuest(headers)) {
+      await limitTutor(headers)
+      return null
+    }
     const user = await currentUser(headers)
     if (user && (await staffTools(user))[need === "ai" ? "review" : need]) return null
     const student = need === "ai" || !user ? await currentStudent(headers).catch(noStudentWhenStopped) : null
-    if (need === "ai" && student) return null
+    if (need === "ai" && student) {
+      await limitTutor(headers)
+      return null
+    }
     return user || student
       ? { status: 403, json: { error: "Only the institute's owner, admins and teachers can use this." } }
       : { status: 401, json: { error: "Please sign in with your institute account to use this." } }
