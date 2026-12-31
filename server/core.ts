@@ -6,9 +6,9 @@ import path from "node:path"
 import YAML from "yaml"
 import OpenAI from "openai"
 
-type YamlFile = { providers?: { id: string; endpoint: string }[] }
+type YamlFile = { providers?: { id: string; endpoint: string; envKey?: string }[] }
 
-export function allowedEndpoints(): string[] {
+function allowedProviders(): { endpoint: string; envKey: string }[] {
   const candidates = [
     path.join(process.cwd(), "src/config/providers.yaml"),
     path.join(process.cwd(), "../src/config/providers.yaml"),
@@ -17,7 +17,7 @@ export function allowedEndpoints(): string[] {
   for (const p of candidates) {
     try {
       const f = YAML.parse(fs.readFileSync(p, "utf8")) as YamlFile
-      return (f.providers || []).map((x) => x.endpoint.replace(/\/+$/, ""))
+      return (f.providers || []).map((x) => ({ endpoint: x.endpoint.replace(/\/+$/, ""), envKey: x.envKey || "" }))
     } catch { /* next */ }
   }
   return []
@@ -68,9 +68,8 @@ export async function handleStatus(): Promise<{ status: number; json: unknown }>
   const allKeys = new Set([...presets.map(p=>p.envKey).filter(Boolean) as string[], ...FIXED_KEYS])
   const envKeys: Record<string, boolean> = {}
   for (const k of allKeys) envKeys[k] = !!getEnv(k)
-  // Debug: list which env keys exist in process.env without exposing values
-  const envSeen = Object.keys(process.env).filter(k => k.includes("API_KEY")).sort()
-  return jsonOut(200, { presets, envKeys, debug: { yamlOk, yamlError, cwd: process.cwd(), envSeen, nodeEnv: process.env.VERCEL_ENV || process.env.NODE_ENV || null } })
+  if (!yamlOk) console.error("Could not read providers.yaml.", yamlError)
+  return jsonOut(200, { presets, envKeys })
 }
 
 /** Real provider health — tries tiny request with the server key, not just env presence */
@@ -120,18 +119,27 @@ export async function handleHealth(): Promise<{ status: number; json: unknown }>
   return jsonOut(200, { health: results })
 }
 
+const MAX_CHAT_CHARS = 400_000
+const MAX_CHAT_TOKENS = 65_536
+
 export async function handleChat(opts: {
-  endpoint: string; response?: string; envKey?: string; model: string
+  endpoint: string; response?: string; model: string
   messages: { role: string; content: string }[]
   temperature?: number; max_tokens?: number; response_format?: unknown
   authHeader?: string
 }): Promise<{ status: number; json: unknown }> {
   const endpoint = String(opts.endpoint || "").replace(/\/+$/, "")
-  if (!allowedEndpoints().includes(endpoint)) return jsonOut(403, { error: "Endpoint not in providers.yaml — add it to the repo file first" })
+  const provider = allowedProviders().find((item) => item.endpoint === endpoint)
+  if (!provider) return jsonOut(403, { error: "Endpoint not in providers.yaml — add it to the repo file first" })
   const authHeader = opts.authHeader ?? ""
   let key = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : ""
-  if (!key && opts.envKey && /^[A-Z0-9_]+$/.test(opts.envKey)) key = getEnv(opts.envKey)
-  if (!key) return jsonOut(401, { error: `Missing key — set ${opts.envKey || "the env var"} on Vercel/.env.local or send Authorization header` })
+  // Only this provider's own key. The browser must never choose which server secret is used.
+  if (!key && provider.envKey) key = getEnv(provider.envKey)
+  if (!key) return jsonOut(401, { error: `Missing key — set ${provider.envKey || "the env var"} on Vercel/.env.local or send Authorization header` })
+
+  if (typeof opts.model !== "string" || !opts.model || opts.model.length > 200) return jsonOut(400, { error: "Choose a model." })
+  if (!Array.isArray(opts.messages) || !opts.messages.length || JSON.stringify(opts.messages).length > MAX_CHAT_CHARS) return jsonOut(413, { error: "This request is empty or too long." })
+  const maxTokens = typeof opts.max_tokens === "number" && opts.max_tokens > 0 ? Math.min(opts.max_tokens, MAX_CHAT_TOKENS) : undefined
 
   const timeout = endpoint.includes("generativelanguage.googleapis.com") ? 25000 : 8000
   const client = new OpenAI({ apiKey: key, baseURL: endpoint, maxRetries: 0, timeout })
@@ -139,14 +147,14 @@ export async function handleChat(opts: {
     if (opts.response === "openai-responses") {
       const instructions = opts.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n") || undefined
       const input = opts.messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))
-      const r = await client.responses.create({ model: opts.model, instructions, input, temperature: opts.temperature ?? 0.2, max_output_tokens: Math.min(opts.max_tokens ?? 6000, 65536) } as never)
+      const r = await client.responses.create({ model: opts.model, instructions, input, temperature: opts.temperature ?? 0.2, max_output_tokens: maxTokens ?? 6000 } as never)
       const text = r.output_text ?? (r as unknown as { output?: { content?: { text?: string } }[] }).output?.flatMap((o) => o.content || []).map((c) => c.text || "").join("") ?? ""
       return jsonOut(200, { content: text })
     }
-    const r = await client.chat.completions.create({ model: opts.model, messages: opts.messages as never, temperature: opts.temperature ?? 0.2, max_tokens: opts.max_tokens, response_format: opts.response_format as never })
+    const r = await client.chat.completions.create({ model: opts.model, messages: opts.messages as never, temperature: opts.temperature ?? 0.2, max_tokens: maxTokens, response_format: opts.response_format as never })
     return jsonOut(200, r)
   } catch (e: unknown) {
     const status = (e as { status?: number }).status ?? 502
-    return jsonOut(status >= 400 && status < 600 ? status : 502, { error: `${status} ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) })
+    return jsonOut(status >= 400 && status < 600 ? status : 502, { error: `${status} ${e instanceof Error ? e.message : String(e)}`.replaceAll(key, "***").slice(0, 500) })
   }
 }

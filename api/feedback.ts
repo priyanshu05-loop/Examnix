@@ -4,13 +4,11 @@ import type { VercelRequest, VercelResponse } from "@vercel/node"
 // Free-tier + open-source safe: no DB, no paid service.
 // If owner sets FEEDBACK_WEBHOOK_URL (Discord/Telegram/Sheet), we forward; else we just accept (no secrets in repo).
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method === "OPTIONS") {
-    res.setHeader("Access-Control-Allow-Origin", "*")
-    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS")
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type")
-    return res.status(204).end()
-  }
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" })
+  // Checked here, not with platformAuth: this function is deployed without the database client.
+  const origin = req.headers.origin
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim()
+  if (origin && URL.parse(origin)?.host !== host) return res.status(403).json({ error: "Cross-origin requests are not allowed." })
 
   const body = (req.body ?? {}) as Record<string, unknown>
   const text = String(body.text ?? body.message ?? "").slice(0, 2000).trim()
@@ -32,8 +30,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (webhook) {
     const isDiscord = webhook.includes("discord.com/api/webhooks") || webhook.includes("discordapp.com/api/webhooks")
     const discordBody = isDiscord
-      ? JSON.stringify({ content: payload.slice(0, 1900), embeds: [{ description: text.slice(0, 1000) || mood || hardest || "feedback", fields: [{ name: "Exam", value: exam || "-", inline: true }, { name: "Hardest", value: hardest || "-", inline: true }, { name: "Mood/NPS", value: `${mood || "-"} / ${nps || "-"}`, inline: true }, { name: "Path", value: path || "-", inline: false }], color: 3092790, timestamp: new Date().toISOString() }] })
-      : JSON.stringify({ text: payload, ...body, _at: new Date().toISOString() })
+      ? JSON.stringify({ content: payload.slice(0, 1900), allowed_mentions: { parse: [] }, embeds: [{ description: text.slice(0, 1000) || mood || hardest || "feedback", fields: [{ name: "Exam", value: exam || "-", inline: true }, { name: "Hardest", value: hardest || "-", inline: true }, { name: "Mood/NPS", value: `${mood || "-"} / ${nps || "-"}`, inline: true }, { name: "Path", value: path || "-", inline: false }], color: 3092790, timestamp: new Date().toISOString() }] })
+      : JSON.stringify({ text: payload, mood, hardest, exam, nps, path, _at: new Date().toISOString() })
     forwards.push(fetch(webhook, { method: "POST", headers: { "Content-Type": "application/json" }, body: discordBody }).catch(() => {}))
   }
   if (tgToken && tgChat) {
@@ -42,6 +40,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // best-effort wait 1.5s but don't fail user if webhook down — free-tier friendly
   if (forwards.length) await Promise.race([Promise.allSettled(forwards), new Promise(r => setTimeout(r, 1500))])
 
-  res.setHeader("Access-Control-Allow-Origin", "*")
   return res.status(200).json({ ok: true, forwarded: forwards.length > 0 })
 }

@@ -520,22 +520,22 @@ function buildExportHTML() {
     }
 
     const diagHTML = (q.diagrams || []).map(d =>
-      `<div style="margin:8px 0 0 18px;"><img src="${d}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
+      `<div style="margin:8px 0 0 18px;"><img src="${escAttr(d)}" style="max-height:150px;max-width:100%;border:1px solid #1B1E3C14;border-radius:8px;display:block;" /></div>`
     ).join('')
 
     // passage / match rendering: keep full text; options handled above
     html += `
       <div style="page-break-inside:avoid; margin-bottom:12px; padding:12px 12px 10px; border:1px solid #1B1E3C10; border-radius:10px; background:${qi % 2 === 0 ? '#F7F8FC' : '#fff'};">
         <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${q.number}</span>
+          <span style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;background:#1B1E3C;color:#fff;padding:2px 7px;border-radius:999px;white-space:nowrap;">Q${escAttr(q.number)}</span>
           <span style="flex:1;min-width:0;font-size:13px;line-height:1.5;word-break:break-word;">${renderLatex(q.text)}</span>
-          <span style="font-size:10px;color:#1B1E3C55;white-space:nowrap;margin-left:6px;">[${q.type.toUpperCase()}]</span>
+          <span style="font-size:10px;color:#1B1E3C55;white-space:nowrap;margin-left:6px;">[${escAttr(q.type.toUpperCase())}]</span>
         </div>
         ${diagHTML}
         ${optsHTML}
         ${answerLine}
         ${blankLine}
-        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${q.marks} mark${q.marks !== 1 ? 's' : ''}${q.negativeMarks ? ' · −' + q.negativeMarks : ''}${q.pageNo ? ' · p.' + q.pageNo : ''}</div>
+        <div style="font-size:10px;color:#1B1E3C55;margin-top:6px;padding-left:18px;">${esc(q.subject || 'General')}${q.topic ? ' · ' + esc(q.topic) : ''} · ${escAttr(q.marks)} mark${q.marks !== 1 ? 's' : ''}${q.negativeMarks ? ' · −' + escAttr(q.negativeMarks) : ''}${q.pageNo ? ' · p.' + escAttr(q.pageNo) : ''}</div>
       </div>
       ${(qi+1) % 10 === 0 && qi !== p.questions.length - 1 ? `<div style="text-align:center; margin:8px 0 14px; padding:8px; font-size:10px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:#3D5BD9; background:#3D5BD90d; border:1px dashed #3D5BD930; border-radius:8px;">Examnix PDF2CBT · Question Paper</div>` : ''}
     `
@@ -548,7 +548,7 @@ function buildExportHTML() {
         <div style="columns:2; column-gap:18px;">
     `
     p.questions.forEach(q => {
-      html += `<div style="break-inside:avoid; padding:4px 0; font-size:11.5px; border-bottom:1px dashed #1B1E3C10; display:flex; gap:8px;"><span style="font-family:ui-monospace,monospace;font-weight:700;min-width:36px;">Q${q.number}.</span><b style="flex:1; word-break:break-word;">${ansMap[q.id]}</b></div>`
+      html += `<div style="break-inside:avoid; padding:4px 0; font-size:11.5px; border-bottom:1px dashed #1B1E3C10; display:flex; gap:8px;"><span style="font-family:ui-monospace,monospace;font-weight:700;min-width:36px;">Q${escAttr(q.number)}.</span><b style="flex:1; word-break:break-word;">${ansMap[q.id]}</b></div>`
     })
     html += `</div></div>`
   }
@@ -575,6 +575,11 @@ function buildExportHTML() {
 
   div.innerHTML = html
   return div
+}
+
+/** For text inside attributes too: esc() leaves quotes as they are. */
+function escAttr(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 }
 
 function renderLatex(text: string): string {
