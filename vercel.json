@@ -9,7 +9,7 @@
     { "source": "/priza/:path*", "destination": "https://examnix-priza.vercel.app/priza/:path*" },
     { "source": "/boarddeck", "destination": "https://examnix-boarddeck.vercel.app/" },
     { "source": "/boarddeck/:path*", "destination": "https://examnix-boarddeck.vercel.app/:path*" },
-    { "source": "/((?!api/|examnix-compressor/|priza|boarddeck).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|examnix-compressor/|priza|boarddeck).*)", "destination": "/" }
   ],
   "headers": [
     {
